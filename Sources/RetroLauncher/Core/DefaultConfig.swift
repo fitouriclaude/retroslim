@@ -4,7 +4,7 @@ import Foundation
 enum DefaultConfig {
     static let json = ###"""
 {
-  "version": 9,
+  "version": 11,
   "hinweise": [
     "RetroLauncher-Konfiguration. Liegt unter ~/Library/Application Support/RetroLauncher/config.json.",
     "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
