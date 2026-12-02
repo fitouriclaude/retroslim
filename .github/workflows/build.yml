@@ -31,7 +31,7 @@ jobs:
       - name: App bauen
         run: ./scripts/build-app.sh
       - name: Selbsttest
-        run: ./build/RetroLauncher.app/Contents/MacOS/RetroLauncher --selftest
+        run: ./build/RetroSlim.app/Contents/MacOS/RetroSlim --selftest
       - name: DMG erstellen
         if: matrix.arch == 'arm64'
         run: ./scripts/make-dmg.sh
@@ -39,6 +39,6 @@ jobs:
         if: matrix.arch == 'arm64'
         uses: actions/upload-artifact@v4
         with:
-          name: RetroLauncher-dmg
+          name: RetroSlim-dmg
           path: build/*.dmg
           retention-days: 14

@@ -3,7 +3,7 @@
     "HD-Texturen-Katalog. Jeder Eintrag: Spiel (match = Titel ohne Sonderzeichen), Spiel-IDs je Region, Download, Inhalt im Archiv, Ziel.",
     "contentFolder = Ordnername im Archiv, contentMarker = Datei, deren Ordner der Inhalt ist; sonst Archivwurzel (Hüllordner werden übersprungen).",
     "target wird relativ zum Texturordner des Emulators angelegt; {id} = erkannte Spiel-ID.",
-    "Eigene Einträge: Datei textures.json in ~/Library/Application Support/RetroLauncher/ anlegen (gleiches Format), sie ergänzt diesen Katalog."
+    "Eigene Einträge: Datei textures.json in ~/Library/Application Support/RetroSlim/ anlegen (gleiches Format), sie ergänzt diesen Katalog."
   ],
   "emulators": {
     "pcsx2": {
@@ -102,8 +102,7 @@
           "value": "\"True\"",
           "create": true
         }
-      ],
-      "unavailable": "Auf dem Mac zeigt der N64-Emulator mit HD-Texturen (GLideN64/OpenGL) nur ein schwarzes Bild. Das Spiel läuft deshalb mit ParaLLEl-RDP, das keine HD-Texturen lädt."
+      ]
     }
   },
   "packs": [
@@ -233,7 +232,7 @@
       "download": "https://github.com/GhostlyDark/SM64-Reloaded/archive/refs/heads/master.zip",
       "contentFolder": "SUPER MARIO 64",
       "target": "{id}",
-      "note": "Das ganze Spiel in HD (GLideN64). Großer Download."
+      "note": "Das ganze Spiel in HD. RetroSlim startet das Spiel dafür automatisch mit GLideN64 (OpenGL). Großer Download."
     },
     {
       "id": "tekken6-hd",

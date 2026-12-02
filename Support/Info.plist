@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>de</string>
-	<key>CFBundleExecutable</key><string>RetroLauncher</string>
+	<key>CFBundleExecutable</key><string>RetroSlim</string>
 	<key>CFBundleIdentifier</key><string>local.retrolauncher.app</string>
-	<key>CFBundleName</key><string>RetroLauncher</string>
-	<key>CFBundleDisplayName</key><string>RetroLauncher</string>
+	<key>CFBundleName</key><string>RetroSlim</string>
+	<key>CFBundleDisplayName</key><string>RetroSlim</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
 	<key>CFBundleVersion</key><string>__VERSION__</string>

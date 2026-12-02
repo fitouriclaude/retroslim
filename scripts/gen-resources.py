@@ -6,7 +6,7 @@
 import json, pathlib, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-src = root / "Sources" / "RetroLauncher"
+src = root / "Sources" / "RetroSlim"
 
 def raw(text: str) -> str:
     if '"###' in text or '\\###' in text:

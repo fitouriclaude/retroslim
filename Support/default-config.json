@@ -1,7 +1,7 @@
 {
-  "version": 11,
+  "version": 13,
   "hinweise": [
-    "RetroLauncher-Konfiguration. Liegt unter ~/Library/Application Support/RetroLauncher/config.json.",
+    "RetroSlim-Konfiguration. Liegt unter ~/Library/Application Support/RetroSlim/config.json.",
     "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
     "Systemerkennung: Ordnername passt zu 'aliases' ODER die Dateiendung gehört eindeutig zu einem System.",
     "Platzhalter: {rom} {romDir} {romName} {core} {coresDir} {bios} {factor} {shader} {w4x3} {h4x3} {appendconfig} {fullscreen} {Fullscreen} {winX} {winY} {winW} {winH} {port} {fps} {resume}; ganze Elemente {upscale}, {shaderArgs}, {fullscreenArgs} und {extra}.",
@@ -29,7 +29,7 @@
     "downloaded_media",
     "manuals"
   ],
-  "biosDir": "~/Library/Application Support/RetroLauncher/BIOS",
+  "biosDir": "~/Library/Application Support/RetroSlim/BIOS",
   "appearance": "light",
   "resume": true,
   "upscaling": {
@@ -92,31 +92,31 @@
         "id": "retrorgb",
         "name": "RetroRGB",
         "url": "https://www.retrorgb.com/feed",
-        "category": "retro"
+        "category": "mods"
       },
       {
         "id": "hackaday",
         "name": "Hackaday Retro",
         "url": "https://hackaday.com/category/retrocomputing/feed/",
-        "category": "nerd"
+        "category": "mods"
       },
       {
-        "id": "nintendolife",
-        "name": "Nintendo Life",
-        "url": "https://www.nintendolife.com/feeds/latest",
-        "category": "nintendo"
-      },
-      {
-        "id": "pushsquare",
-        "name": "Push Square",
-        "url": "https://www.pushsquare.com/feeds/latest",
-        "category": "playstation"
+        "id": "nicoleexpress",
+        "name": "Nicole Express",
+        "url": "https://nicole.express/feed.xml",
+        "category": "mods"
       },
       {
         "id": "indieretronews",
         "name": "Indie Retro News",
         "url": "https://www.indieretronews.com/feeds/posts/default?alt=rss",
         "category": "homebrew"
+      },
+      {
+        "id": "libretro",
+        "name": "Libretro",
+        "url": "https://www.libretro.com/index.php/feed/",
+        "category": "emulation"
       }
     ]
   },
@@ -1271,6 +1271,7 @@
       "screenScraperId": 19,
       "wikiTitle": "32X",
       "wikidataPlatform": "Q1063978",
+      "logoScale": 0.78,
       "enabled": true
     },
     {
@@ -1404,6 +1405,10 @@
       "screenScraperId": 57,
       "wikiTitle": "PlayStation_(console)",
       "wikidataPlatform": "Q10677",
+      "logoFiles": [
+        "PlayStation wordmark (1994-2009).svg",
+        "PlayStation Wordmark.svg"
+      ],
       "enabled": true,
       "iniPatches": [
         {

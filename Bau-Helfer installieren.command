@@ -21,7 +21,7 @@ cd "$DEV/project" || exit 1
 echo "running $(date '+%Y-%m-%d %H:%M:%S')" > "$DEV/build-status"
 {
   ./scripts/build-app.sh &&
-  ./build/RetroLauncher.app/Contents/MacOS/RetroLauncher --selftest &&
+  ./build/RetroSlim.app/Contents/MacOS/RetroSlim --selftest &&
   ./scripts/make-dmg.sh &&
   rm -rf build/obj
 } > "$DEV/build.log" 2>&1

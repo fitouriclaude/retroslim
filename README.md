@@ -1,11 +1,11 @@
-# RetroLauncher 5
+# RetroSlim 5
 
 macOS-Launcher für Retro-Konsolen (SwiftUI, macOS 14+, Apple Silicon). ROM-Ordner wählen – fertig.
 
 ## Bauen
 
 Doppelklick auf **Bauen.command** (einmalig vorher: `xcode-select --install`).
-Ergebnis: `build/RetroLauncher.app` und `build/RetroLauncher-<Version>.dmg`. Der Selbsttest läuft automatisch mit, das Protokoll steht in `build.log`.
+Ergebnis: `build/RetroSlim.app` und `build/RetroSlim-<Version>.dmg`. Der Selbsttest läuft automatisch mit, das Protokoll steht in `build.log`.
 
 ## Was die App automatisch macht
 
@@ -21,7 +21,7 @@ Ergebnis: `build/RetroLauncher.app` und `build/RetroLauncher-<Version>.dmg`. Der
 
 ## Startseite
 
-Titelbild mit Weiterspielen, „Die 100 besten Spiele aller Zeiten“ (redaktionelle Bestenliste mit Abgleich gegen die eigene Sammlung, nach Konsole filterbar), Favoriten, Systeme (offizielle Logos) und täglich wechselnde Vorschläge. Der Aufbau hängt vom Theme ab. Der Würfel oben rechts schlägt ein zufälliges Spiel vor.
+Titelbild mit Weiterspielen, „Die 100 besten Spiele aller Zeiten“ (redaktionelle Bestenliste mit Abgleich gegen die eigene Sammlung, nach Konsole filterbar), Favoriten, Systeme (offizielle Logos) und täglich wechselnde Vorschläge. Der Aufbau hängt vom Theme ab. Die Rubriken unter dem Titelbild (Zuletzt gespielt, Top 100, Favoriten, Systeme, Entdecken, Homebrew, Retronews) lassen sich unter Einstellungen → Startseite per Drag & Drop sortieren und ausblenden. Der Würfel oben rechts schlägt ein zufälliges Spiel vor.
 
 ## Spielen
 
@@ -37,21 +37,19 @@ Einstellungen → Themes. Ein Theme bestimmt den Aufbau der Oberfläche, nicht n
 |---|---|---|
 | Klassisch | Titelbild, Regale, Kacheln | hell und ruhig wie apple.com |
 | Showcase | Cover-Karussell als Bühne | dunkel, Polarlicht-Hintergrund, Spiegelungen |
-| TV-Modus | große Bühne, Reihen pro System | wie Apple TV, ideal mit Controller |
-| Kompakt | Listen statt Kacheln | viele Spiele auf einen Blick |
+| TV-Modus | Kinobühne mit Screenshot und Konsolenlogo, Reihen pro System | wie Apple TV: Kamerazoom, Seitenpunkte, Kacheln mit Lichtreflex |
 | Vaporwave | Showcase | Sonnenuntergang mit bewegtem Neon-Gitter |
-| Arcade-Automat | TV | Röhrenzeilen, Leuchtschrift, „PRESS START“ |
-| Retro-Magazin | Klassisch | Papier, Serifen, 90er-Magazin-Gefühl |
+| Mitternacht | Klassisch | tiefes Schwarz, kühles Blau, dezentes Polarlicht |
 
-Dazu Farbvarianten (Mitternacht, Graphit, Game Boy, Famicom). Eigene Themes sind JSON-Dateien mit `layout` (classic, showcase, tv, compact), `effect` (none, vaporwave, arcade, paper, aurora) und `colors`, siehe `Support/Skins`.
+Eigene Themes sind JSON-Dateien mit `layout` (classic, showcase, tv), `effect` (none, vaporwave, aurora) und `colors`, siehe `Support/Skins`.
 
-## Gaming-News
+## Retronews
 
-Eigene Seite mit Aufmacher, Kategorien (Retro, Nintendo, PlayStation, Nerdkram) und Artikelansicht; die neuesten Schlagzeilen stehen links in der Seitenleiste. Quellen: Time Extension, Retro Dodo, RetroRGB, Hackaday Retro, Nintendo Life, Push Square (RSS, in `config.json` unter `news` änderbar). Geladen wird einmal und dann nur, wenn die Daten älter als 6 Stunden sind oder auf „Aktualisieren“.
+Eigene Seite nur mit Retro-Themen: Szene (Time Extension, Retro Dodo), Hardware & Mods (RetroRGB, Hackaday Retro, Nicole Express), Homebrew (Indie Retro News) und Emulation (Libretro). Aufmacher, Rubriken mit Anzahl und Artikelansicht. Vorschaubilder werden durch die größte verfügbare Fassung ersetzt; zu kleine Bilder werden nicht hochgezogen, sondern in Originalgröße auf einem ruhigen Farbgrund gezeigt. „Aktualisieren“ meldet, wie viele Meldungen neu sind. Quellen in `config.json` unter `news`.
 
 ## Homebrew
 
-Eigene Seite mit neuen, kostenlosen Spielen für Game Boy, Game Boy Color, GBA und NES aus Homebrew Hub (gbdev.io, nesdev.org): großes Titelbild mit Highlights, Reihen „Neu erschienen“ und pro Konsole, Details mit Screenshots, Lizenz und Webseite. „Holen“ lädt das Spiel in den ROM-Ordner des Systems (Unterordner „Homebrew“), danach erscheint es in der Bibliothek. Darunter Neuigkeiten aus der Homebrew-Szene. Der Katalog wird einmal geladen und nur auf „Aktualisieren“ neu geholt.
+Eigene Seite mit neuen, kostenlosen Spielen für Game Boy, Game Boy Color, GBA und NES aus Homebrew Hub (gbdev.io, nesdev.org): großes Titelbild mit Highlights, Reihen „Neu erschienen“ und pro Konsole, Details mit Screenshots, Lizenz und Webseite. „Holen“ lädt das Spiel in den ROM-Ordner des Systems (Unterordner „Homebrew“), danach erscheint es in der Bibliothek. Darunter Neuigkeiten aus der Homebrew-Szene. Der Katalog wird einmal geladen; „Aktualisieren“ prüft auf neue Spiele (mit Fortschritt), meldet „x neue Spiele“ oder „Alles aktuell“ und zeigt Neues in einer eigenen Reihe.
 
 Alle Reihen und Titelbilder lassen sich mit den Pfeilen links und rechts blättern.
 
@@ -66,7 +64,9 @@ Einstellungen → Texturen oder direkt in den Spieldetails. Ein Klick lädt das 
 | PPSSPP | `~/.config/ppsspp/PSP/TEXTURES/<ID>` | aus UMD_DATA.BIN im ISO, sonst Region im Dateinamen |
 | RetroArch (N64) | `<BIOS-Ordner>/Mupen64plus/hires_texture/<Name>` | interner Spielname |
 
-Ist die Fassung nicht erkennbar, wird das Paket einmal gespeichert und für die anderen Regionen verlinkt. Der Katalog liegt in `Support/textures.json`; eigene Einträge gehören in `~/Library/Application Support/RetroLauncher/textures.json`.
+N64: Der offizielle Mupen64Plus-Next zeigt mit GLideN64 auf dem Mac nur ein schwarzes Bild. RetroSlim bringt deshalb einen korrigierten Core mit (libretro/mupen64plus-libretro-nx PR #664, einmalig gebaut mit „N64-Core bauen.command“) und startet N64-Spiele mit installiertem Paket automatisch damit (GLideN64, OpenGL). Beim ersten Start wird das Paket einmalig in eine .hts-Datei umgewandelt (`<BIOS>/Mupen64plus/cache`), danach lädt es sofort.
+
+Ist die Fassung nicht erkennbar, wird das Paket einmal gespeichert und für die anderen Regionen verlinkt. Der Katalog liegt in `Support/textures.json`; eigene Einträge gehören in `~/Library/Application Support/RetroSlim/textures.json`.
 
 ## Detailseite
 
@@ -86,13 +86,13 @@ Die Reiter heißen Übersicht, Wissenswertes (Wikipedia-Abschnitte und Mitwirken
 
 ## Konfiguration
 
-Alles steht in `~/Library/Application Support/RetroLauncher/config.json` (Einstellungen → Allgemein → „Im Editor öffnen“). Die Vorlage liegt in `Support/default-config.json`.
+Alles steht in `~/Library/Application Support/RetroSlim/config.json` (Einstellungen → Allgemein → „Im Editor öffnen“). Die Vorlage liegt in `Support/default-config.json`.
 
 - **systems**: Aliase, Endungen, Emulator/Core, Alternativen (`options`), BIOS-Prüfung, Upscaling-Patches
 - **emulators**: Pfad, Suchnamen, Startparameter mit Platzhaltern, `basePatches`, `iniPatches` (Upscaling), `controllerPatches` (pro Profil), `appendConfig` (RetroArch), `install` (Download-Quelle)
 - Ein neues System ist ein neuer Eintrag. Code muss dafür nicht geändert werden.
 
-Daten der App: `userdata.json` (Favoriten, Spielzeit) und `metadata/` in Application Support. Cover und Konsolenbilder liegen in `~/Library/Caches/RetroLauncher`.
+Daten der App: `userdata.json` (Favoriten, Spielzeit) und `metadata/` in Application Support. Cover und Konsolenbilder liegen in `~/Library/Caches/RetroSlim`.
 
 ## Rechtliches
 

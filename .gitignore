@@ -3,4 +3,4 @@ build/
 *.dmg
 build.log
 Support/local-secrets.json
-Sources/RetroLauncher/Core/LocalSecrets.swift
+Sources/RetroSlim/Core/LocalSecrets.swift

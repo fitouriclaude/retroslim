@@ -1,19 +1,21 @@
 {
   "id": "midnight",
-  "order": 8,
+  "order": 5,
   "name": "Mitternacht",
-  "description": "Tiefes Schwarz, kühles Blau – für lange Abende.",
+  "description": "Tiefes Schwarz, kühles Blau und ein Hauch Polarlicht – für lange Abende.",
   "appearance": "dark",
   "font": "default",
   "cornerRadius": 18,
   "shadowOpacity": 0.4,
   "colors": {
-    "page": "#08080B",
-    "card": "#15151B",
-    "sidebar": "#0E0E12",
+    "page": "#07070A",
+    "card": "#14141B",
+    "sidebar": "#0C0C11",
     "text": "#F2F2F7",
-    "secondaryText": "#8E8E99",
-    "accent": "#0A84FF"
+    "secondaryText": "#8E8E9A",
+    "accent": "#0A84FF",
+    "accent2": "#5E5CE6"
   },
-  "layout": "classic"
+  "layout": "classic",
+  "effect": "aurora"
 }

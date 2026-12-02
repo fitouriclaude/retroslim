@@ -1,7 +1,7 @@
-RetroLauncher – Installation
+RetroSlim – Installation
 
-1. RetroLauncher.app in den Ordner „Applications“ ziehen.
-2. Die App ist nicht signiert. Beim ersten Start: Rechtsklick auf RetroLauncher.app → „Öffnen“ → „Öffnen“.
+1. RetroSlim.app in den Ordner „Applications“ ziehen.
+2. Die App ist nicht signiert. Beim ersten Start: Rechtsklick auf RetroSlim.app → „Öffnen“ → „Öffnen“.
    (macOS 15+: falls kein „Öffnen“ angeboten wird: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.)
 3. In der App deine ROM-Ordner wählen und „Alles einrichten“ klicken. Emulatoren, Cores, Cover, Infos und das
    PS4-Controller-Profil werden automatisch eingerichtet.
