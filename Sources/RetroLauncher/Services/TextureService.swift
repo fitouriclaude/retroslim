@@ -222,10 +222,16 @@ final class TextureService {
                                            resolution: GameIdentifier.Resolution) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        // Reste abgebrochener Installationen entfernen (auch schreibgeschützte)
+        for stale in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        where stale.lastPathComponent.hasPrefix(".retrolauncher-work-") {
+            makeWritable(stale)
+            try? fm.removeItem(at: stale)
+        }
         // Arbeitsordner auf demselben Laufwerk wie das Ziel → Verschieben statt Kopieren
         let work = root.appendingPathComponent(".retrolauncher-work-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: work) }
+        defer { makeWritable(work); try? fm.removeItem(at: work) }
 
         try extract(archive, to: work)
         let content = try contentRoot(in: work, pack: pack)
@@ -244,6 +250,16 @@ final class TextureService {
             }
         }
         return destination
+    }
+
+    /// Gibt dem Besitzer Schreib- und Leserechte auf alles unterhalb des Ordners.
+    nonisolated static func makeWritable(_ folder: URL) {
+        let chmod = Process()
+        chmod.executableURL = URL(fileURLWithPath: "/bin/chmod")
+        chmod.arguments = ["-R", "u+rwX", folder.path]
+        chmod.standardError = FileHandle.nullDevice
+        try? chmod.run()
+        chmod.waitUntilExit()
     }
 
     /// Entpackt zip mit ditto, alles andere (7z, rar, tar.gz, tar.xz …) mit bsdtar (libarchive).
@@ -267,7 +283,11 @@ final class TextureService {
             try process.run()
             let errorData = errors.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
-            if process.terminationStatus == 0 { return }
+            if process.terminationStatus == 0 {
+                // Archive aus Windows (7z, rar) setzen oft keine Rechte – sonst lassen sich die Dateien nicht verschieben
+                makeWritable(folder)
+                return
+            }
             lastError = String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         throw SimpleError("Entpacken fehlgeschlagen: \(lastError.isEmpty ? archive.lastPathComponent : lastError)")

@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "hinweise": [
     "RetroLauncher-Konfiguration. Liegt unter ~/Library/Application Support/RetroLauncher/config.json.",
     "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
@@ -1009,7 +1009,7 @@
           "file": "~/Library/Application Support/RetroArch/config/Mupen64Plus-Next/Mupen64Plus-Next.opt",
           "section": "",
           "key": "mupen64plus-rdp-plugin",
-          "value": "\"gliden64\"",
+          "value": "\"parallel\"",
           "create": true
         }
       ]

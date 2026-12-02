@@ -348,11 +348,14 @@ enum SelfTest {
             try? fm.createDirectory(at: src.appendingPathComponent("font"), withIntermediateDirectories: true)
             fm.createFile(atPath: src.appendingPathComponent("textures.ini").path, contents: Data("[options]\n".utf8))
             fm.createFile(atPath: src.appendingPathComponent("font/a.png").path, contents: Data([9]))
+            // Ordner ohne Schreibrecht im Archiv (wie bei Windows-7z) – muss trotzdem verschoben werden können
+            try? fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: src.appendingPathComponent("font").path)
             let tgz = base.appendingPathComponent("pack.tar.gz")
             let tar = Process()
             tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
             tar.arguments = ["-czf", tgz.path, "-C", base.appendingPathComponent("tarsrc").path, "Pack"]
             try? tar.run(); tar.waitUntilExit()
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: src.appendingPathComponent("font").path)
             let pspRoot = base.appendingPathComponent("PSP/TEXTURES")
             let resolution = GameIdentifier.Resolution(primary: "UCES00001", alsoLink: [], how: "Test")
             do {
