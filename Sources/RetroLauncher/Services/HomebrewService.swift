@@ -29,7 +29,19 @@ struct HomebrewGame: Codable, Identifiable, Hashable {
     }
 
     var screenshotURLs: [URL] { screenshots.compactMap(fileURL) }
-    var year: String? { date.map { String($0.prefix(4)) } }
+    /// Jahr aus Datumsangaben wie „2025-12-25“ oder „01-29-2016“
+    var year: String? {
+        guard let date, let range = date.range(of: "(19|20)[0-9]{2}", options: .regularExpression) else { return nil }
+        return String(date[range])
+    }
+
+    /// Sortierschlüssel JJJJ-MM-TT, auch wenn das Datum anders geschrieben ist
+    var sortDate: String {
+        guard let date else { return "" }
+        let parts = date.split(separator: "-").map(String.init)
+        if parts.count == 3, parts[2].count == 4 { return "\(parts[2])-\(parts[0])-\(parts[1])" }
+        return date
+    }
 }
 
 /// Lädt den Homebrew-Katalog einmal, speichert ihn und holt Spiele per Klick in die Bibliothek.
@@ -174,11 +186,11 @@ final class HomebrewService {
     }
 
     func newest(_ count: Int) -> [HomebrewGame] {
-        Array(games.sorted { ($0.date ?? "") > ($1.date ?? "") }.prefix(count))
+        Array(games.sorted { $0.sortDate > $1.sortDate }.prefix(count))
     }
 
     func games(platform: String, count: Int) -> [HomebrewGame] {
-        Array(games.filter { $0.platform == platform }.sorted { ($0.date ?? "") > ($1.date ?? "") }.prefix(count))
+        Array(games.filter { $0.platform == platform }.sorted { $0.sortDate > $1.sortDate }.prefix(count))
     }
 
     // MARK: In die Bibliothek holen

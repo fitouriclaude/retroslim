@@ -74,7 +74,10 @@ final class NewsService {
     func refreshIfStale(config: NewsConfig?) {
         guard let config, config.enabled else { return }
         let age = lastUpdate.map { Date().timeIntervalSince($0) } ?? .infinity
-        if items.isEmpty || (config.refreshHours > 0 && age > config.refreshHours * 3600) {
+        // Neu hinzugekommene Quellen sofort laden
+        let known = Set(items.map(\.sourceId))
+        let hasNewFeed = config.feeds.contains { ($0.enabled ?? true) && !known.contains($0.id) }
+        if items.isEmpty || hasNewFeed || (config.refreshHours > 0 && age > config.refreshHours * 3600) {
             refresh(config: config)
         }
     }

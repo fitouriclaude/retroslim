@@ -5,10 +5,24 @@ import SwiftUI
 struct PixelImage: View {
     let url: URL?
     var contentMode: ContentMode = .fit
+    /// Text für die Ersatzgrafik, wenn es kein Bild gibt
+    var fallback: String? = nil
     @State private var image: NSImage?
+    @State private var failed = false
 
     var body: some View {
-        Color.black
+        LinearGradient(colors: [Theme.accent.opacity(0.45), Theme.accent2.opacity(0.35), .black],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                if image == nil, failed || url == nil {
+                    Text(fallback ?? "")
+                        .font(.system(size: 22, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.4)
+                        .padding(14)
+                }
+            }
             .overlay {
                 if let image {
                     Image(nsImage: image)
@@ -21,8 +35,10 @@ struct PixelImage: View {
             .clipped()
             .task(id: url) {
                 image = nil
-                guard let url, let file = await NewsImageCache.file(for: url.absoluteString) else { return }
+                failed = false
+                guard let url, let file = await NewsImageCache.file(for: url.absoluteString) else { failed = true; return }
                 let loaded = NSImage(contentsOf: file)
+                failed = loaded == nil
                 withAnimation(.easeOut(duration: 0.25)) { image = loaded }
             }
     }
@@ -133,7 +149,7 @@ struct HomebrewPage: View {
                 }
                 .frame(maxWidth: 520, alignment: .leading)
                 Spacer(minLength: 0)
-                PixelImage(url: game.screenshotURLs.first)
+                PixelImage(url: game.screenshotURLs.first, fallback: game.title)
                     .frame(width: 400, height: 330)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
@@ -209,7 +225,7 @@ struct HomebrewTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            PixelImage(url: game.screenshotURLs.first, contentMode: .fill)
+            PixelImage(url: game.screenshotURLs.first, contentMode: .fill, fallback: game.title)
                 .frame(width: 240, height: 216)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                 .overlay(alignment: .topLeading) {

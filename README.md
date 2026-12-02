@@ -49,6 +49,12 @@ Dazu Farbvarianten (Mitternacht, Graphit, Game Boy, Famicom). Eigene Themes sind
 
 Eigene Seite mit Aufmacher, Kategorien (Retro, Nintendo, PlayStation, Nerdkram) und Artikelansicht; die neuesten Schlagzeilen stehen links in der Seitenleiste. Quellen: Time Extension, Retro Dodo, RetroRGB, Hackaday Retro, Nintendo Life, Push Square (RSS, in `config.json` unter `news` änderbar). Geladen wird einmal und dann nur, wenn die Daten älter als 6 Stunden sind oder auf „Aktualisieren“.
 
+## Homebrew
+
+Eigene Seite mit neuen, kostenlosen Spielen für Game Boy, Game Boy Color, GBA und NES aus Homebrew Hub (gbdev.io, nesdev.org): großes Titelbild mit Highlights, Reihen „Neu erschienen“ und pro Konsole, Details mit Screenshots, Lizenz und Webseite. „Holen“ lädt das Spiel in den ROM-Ordner des Systems (Unterordner „Homebrew“), danach erscheint es in der Bibliothek. Darunter Neuigkeiten aus der Homebrew-Szene. Der Katalog wird einmal geladen und nur auf „Aktualisieren“ neu geholt.
+
+Alle Reihen und Titelbilder lassen sich mit den Pfeilen links und rechts blättern.
+
 ## HD-Texturen
 
 Einstellungen → Texturen oder direkt in den Spieldetails. Ein Klick lädt das Paket, entpackt es (zip, 7z, rar, tar), sucht im Archiv den richtigen Ordner und legt ihn dort ab, wo der Emulator ihn erwartet. Das Laden eigener Texturen wird im Emulator eingeschaltet.
