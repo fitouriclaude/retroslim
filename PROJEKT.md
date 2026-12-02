@@ -81,7 +81,23 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - GTA San Andreas: HD-Texturen im eigentlichen Spiel mit dem PS4-Controller prüfen (der Nutzer).
 - Wenn PR #664 im offiziellen Core landet, kann der mitgelieferte N64-Core entfallen.
 
-## Aktueller Arbeitsstand (2.12.2026, 22:55 Uhr)
-5.5.0 gebaut, Selbsttests grün, liegt in `build/`, auf GitHub gepusht. Getestet: Liquid, Popup mit Weichzeichner, vollständige Cover, Sprachanzeige (5.581 → 5.548 Einträge). Aktives Theme: Liquid (vorher Showcase).
+## Aktueller Arbeitsstand (2.12.2026, 23:20 Uhr)
+5.5.0 gebaut, Selbsttests grün, liegt in `build/`, auf GitHub gepusht. Aktives Theme beim Nutzer: Liquid (wird gelöscht, siehe unten) – danach auf Klassisch/„Glas hell“ umstellen.
 
-**Nächster Auftrag (vom Nutzer gewünscht, noch offen):** Einstellungen → Allgemein: App-Sprache Deutsch/Englisch wählbar, gesamte Oberfläche übersetzen (Vorschlag: `Localizable.xcstrings` bzw. eigene `L10n`-Tabelle, da swiftc ohne Xcode-Bundle-Ressourcen baut → Texte als Swift-Wörterbuch, Umschalten ohne Neustart über eine Observable-Einstellung).
+## NÄCHSTE AUFGABEN (5.6.0) – im neuen Chat der Reihe nach umsetzen
+Arbeitsweise wie oben: erst alles umsetzen, bauen (~2 Min.), dann testen. Vor UI-Tests auf dem MacBook-Display NICHT mehr fragen (Nutzer hat es freigegeben). Sauber und geordnet, Aufgabenliste führen.
+
+1. **Nur Deutsch.** Keine Mehrsprachigkeit (der frühere Auftrag „Deutsch/Englisch umschaltbar“ entfällt). Alle Texte der Oberfläche prüfen, dass sie deutsch sind.
+2. **Retronews auf Deutsch.** Die besten deutschsprachigen Seiten der Retro- und Homebrew-Szene recherchieren (RSS-Feeds prüfen, z. B. per WebFetch) und die englischen Quellen ersetzen; Rubriken (Szene, Hardware & Mods, Homebrew, Emulation) beibehalten.
+3. **Retronews: mehr Medien im Artikel.** Im Artikel mehr Bilder aus dem Beitrag zeigen (alle `<img>` aus content:encoded, größte Fassung über `HTMLText.largerImage`), Videos einbetten, wenn möglich (YouTube/Vimeo-Links aus dem Inhalt erkennen und als Vorschau mit Wiedergabe ohne Werbung, z. B. youtube-nocookie/Embed in WKWebView mit Inhaltsblocker). **Werbung ist verboten** – keine Werbebilder, keine Tracker, im Zweifel weglassen.
+4. **Darkmeta überarbeiten** (Referenz: `Referenzen/darkmeta-glas-referenz.png`):
+   - Punktkugeln raus (nicht spannend genug). Hintergrund wie in der Referenz: dunkles Grau/Schwarz mit geriffeltem, verzerrtem Glas-Raster (Lichtstreifen in Schwarz-Weiß), ruhig und hochwertig, performant (einmal gezeichnet).
+   - Glaseffekt viel präsenter, „wie ein Tropfen“: Flächen und Knöpfe deutlich erhaben, innen ein weicher Lichtpunkt, kräftige helle Kante oben, tiefere Schatten darunter (wie die Kapsel und der runde X-Knopf in der Referenz). Ab macOS 26 echtes `glassEffect` nutzen, wo es passt.
+   - Farbgebung Schwarz/Grau/Weiß wie die Referenz.
+   - Serifenschrift raus. Stattdessen fette Helvetica-Optik wie im App-Icon (macOS: `Helvetica Neue` Bold bzw. SF; keine Mono-/Pixelschrift).
+5. **Neues helles Theme „Glas“** statt Liquid: Liquid und den Farbregler komplett entfernen (Skin, `LiquidBackdrop`, `LiquidCardShape`, `LiquidPill`, `GlassTitle`, `AccentColorSection`, `accentAdjustable`, `customAccent`). Stattdessen eine Variante des klassischen hellen Apple-Themes mit mehr Fokus auf Glas: edel, ruhig, gläserne Karten/Knöpfe/Seitenleiste, Apple-Blau.
+6. **Cover überall vollständig.** Jedes ROM-Titelbild komplett zeigen (auch Kacheln in Reihen/Rastern, Top 100, Favoriten, TV-Kacheln, Suche). Die Kärtchen darunter (Titel/Untertitel) bleiben gleich groß und bündig. `CoverArt(style: .card)` als Grundlage; Kachelhöhe einheitlich, Cover darin unten bündig.
+7. **Rubriken auf jeder Seite verschiebbar.** Wie bei der Startseite (Einstellungen → Startseite) für alle Seiten mit Rubriken: Homebrew, Retronews, Top 100, Systemseiten, Detail-Popup (Übersicht-Abschnitte). In den Einstellungen übersichtlich: ein Reiter „Seiten“ mit Auswahl der Seite und Drag-&-Drop-Liste darunter.
+8. **Mehr Bilder in den Spieldetails** („Bilder“): bis zu 5 Bilder, vor allem Ingame-Screenshots, keine doppelten (Bild-Hash vergleichen). Quellen: libretro-thumbnails (Snaps, Titles), SteamGridDB, Wikimedia Commons; Titel- und Boxbild nur, wenn sonst nichts da ist.
+9. **Prüfen: startet die gewählte Sprachfassung wirklich?** `RootView.play` → `library.effective(game)`; testen mit einem Spiel, das mehrere Fassungen hat (Sprache wählen, starten, im Emulatorfenster bzw. `launcher.running?.game.fileName` prüfen). Auch Start aus Spielleiste/Zufallsspiel/Kontextmenü prüfen.
+
