@@ -11,6 +11,9 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 mkdir -p build/obj
 find Sources -name '*.swift' -print0 | xargs -0 xcrun --sdk macosx swiftc \
   -O -parse-as-library -swift-version 5 \
+  -Xfrontend -solver-expression-time-threshold=40 \
+  -Xfrontend -warn-long-expression-type-checking=1500 \
+  -Xfrontend -warn-long-function-bodies=3000 \
   -target "${ARCH:-arm64}"-apple-macosx14.0 -sdk "$SDK" \
   -module-name RetroSlim -module-cache-path build/obj/ModuleCache \
   -o build/obj/RetroSlim

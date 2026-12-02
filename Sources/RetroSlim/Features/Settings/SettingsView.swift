@@ -629,6 +629,14 @@ struct SkinPreview: View {
             .opacity(0.8)
         case .aurora:
             Ellipse().fill((skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.45)).blur(radius: 26).frame(width: 140, height: 60).offset(x: 60, y: -10)
+        case .meta:
+            ZStack(alignment: .topTrailing) {
+                RadialGradient(colors: [(skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.18), Color.clear], center: .topTrailing, startRadius: 0, endRadius: 160)
+                MetaDotField(count: 160, seed: 3)
+                    .frame(width: 90, height: 90)
+                    .opacity(0.8)
+                    .offset(x: 16, y: -14)
+            }
         case .none:
             EmptyView()
         }

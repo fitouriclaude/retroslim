@@ -1,6 +1,6 @@
 # RetroSlim – Übergabe für neue Chats
 
-Stand: 2. Dezember 2026, 20:40 Uhr, Version 5.3.0 (gebaut, getestet), Konfiguration v13.
+Stand: 2. Dezember 2026, 22:10 Uhr, Version 5.4.0 (gebaut, getestet), Konfiguration v13.
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
 ## Arbeitsweise des Nutzers
@@ -12,6 +12,9 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - **Effizient arbeiten** (Wunsch des Nutzers): wenig Fehler, sparsam mit Tokens, trotzdem Qualität. Konkret:
   - Nur die nötigen Dateiausschnitte lesen (grep/sed -n), nicht ganze Dateien; Änderungen gebündelt per Skript.
   - Vor dem Bauen Code gründlich prüfen (exhaustive switch, Optional-Bindings), damit ein Bau reicht.
+  - **Compiler-Bremse vermeiden** (5.4.0 kostete das 14 statt 2 Minuten): keine mehrdeutigen Ausdrücke wie `[.white.opacity(…), .clear]` oder lange Modifier-Ketten mit Verläufen; Farben als `Color.white.opacity(…)`, Verläufe als typisierte `static let` (siehe `enum Glass`), große Ansichten in kleine Unteransichten mit typisierten `let` zerlegen. `build-app.sh` bricht nach 40 s pro Ausdruck ab und warnt ab 1,5 s – ein Bau dauert normal ~2:10 Min. Nie das Projekt während eines laufenden Baus austauschen (Absturz/hängende Prozesse).
+  - Beim Ändern von Skripten per sed: danach `chmod +x` prüfen (sed -i entfernt das Ausführungsrecht).
+  - Vor UI-Tests auf dem MacBook-Display kurz im Chat um Erlaubnis fragen.
   - Bauen: Am besten direkt auf dem Mac arbeiten (device_bash in `~/mnt/Retro-Emulator/RetroSlim`, neue Dateien per device_commit_files). Dann `tar czf ~/mnt/RetroLauncherDev/src.tgz --exclude=build --exclude=.DS_Store .`, in `~/mnt/RetroLauncherDev` die Schritte aus `redeploy.sh` von Hand ausführen (redeploy.sh selbst scheitert in der VM an /tmp; local-secrets.json über `$HOME` sichern), `touch requests/build`, ~160 s warten, `build-status`/`build.log` lesen.
   - Den Bau-Helfer (`auto-build.sh`, LaunchAgent) und `build-app.sh` nicht für beliebige Befehle erweitern – das wird blockiert. Zusätzliche Bau-Schritte auf dem Mac als `.command` vorbereiten und den Nutzer bitten, sie per Doppelklick auszuführen.
   - UI-Tests sparsam: Screenshots mit scale 0.4–0.5, Aktionen bündeln (computer_batch). Das App-Fenster liegt oft auf dem Retina-Display. Spielleiste bei hängendem RetroArch per Accessibility (app_click mit element_index im Leisten-Fenster) bedienen. Das RetroArch-Menü reagiert träge auf Tasten – möglichst vermeiden.
@@ -46,7 +49,8 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - Flüssiges Scrollen (5.1.0): keine `blur()`-Filter in Listen und Titelbildern (stattdessen winzige, weich hochskalierte Bilder, `CoverArt`-Stil `.glow`), Kachel-Schatten nur bei Hover, Platzhalter nur ohne Cover, Polarlicht ruhend, Startseite als `LazyVStack`, fehlende Infos im Speicher gemerkt.
 
 ## Funktionen (Stand)
-- **Themes** (`Support/Skins/*.json`: layout classic/showcase/tv, effect none/vaporwave/aurora): Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht. (Gelöscht in 5.3.0: Kompakt, Arcade-Automat, Retro-Magazin, Graphit, Game Boy, Famicom, Sammlerregal samt Verpackungs-Code.)
+- **Themes** (`Support/Skins/*.json`: layout classic/showcase/tv, effect none/vaporwave/aurora/meta, `headlineFont`): Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta.
+- **Darkmeta** (5.4.0, Stil nach oberhaeuser.info): Fast-Schwarz, Elfenbein-Akzent, Serifen-Überschriften (`headlineFont: serif`, New York medium), `Theme.glass`: Karten/Knöpfe/Titelbild als Glas ohne Blur (`enum Glass`, `GlassCardShape`, `HeroGlassEdge`), gedämpftes Titelbild. Hintergrund `MetaBackdrop`: Lichtfelder, Rasterlinien, Filmkorn (gekachelte Textur), zwei Fibonacci-Punktkugeln (`MetaDotField`, einmal gezeichnet, nur gedreht, TimelineView 30 fps, pausiert wenn die App inaktiv ist). Aktiv beim Nutzer. (Gelöscht in 5.3.0: Kompakt, Arcade-Automat, Retro-Magazin, Graphit, Game Boy, Famicom, Sammlerregal samt Verpackungs-Code.)
 - **TV-Modus** (`Features/Home/TVHome.swift`): Kinobühne (68 % der Fensterhöhe) mit Screenshot rechts (pixelgenau, langsamer Kamerazoom), Konsolenlogo, Titel, Info-Chips, Spielen/Details/Favorit, Seitenpunkte, Auto-Wechsel alle 9 s. Reihen: Weiterspielen als breite Screenshot-Karten, Hochformat-Kacheln mit tvOS-Fokus und Lichtreflex, Konsolen-Kacheln, je System eine Reihe.
 - **Startseiten-Rubriken** (`Features/Home/HomeSections.swift`): Reihenfolge/Sichtbarkeit in UserDefaults `homeSections` („recent,-top100,…“), Einstellungen → Startseite mit Drag & Drop (List.onMove) und Schaltern. Gilt für alle drei Aufbauten.
 - Überall System-Logos statt Gerätefotos (Wikidata P154), einfarbig freigestellt (`Services/LogoProcessor.swift`, Cache `logo-<system>-mono6.png`, Verläufe werden voll deckend): hell auf dunklem, dunkel auf hellem Erscheinungsbild. Pro System in der Konfiguration: `logoFiles` (eigene Dateien, über en.wikipedia `Special:FilePath`, z. B. PlayStation-Schriftzug 1994–2009) und `logoScale` (32X: 0.78). Konfiguration v12. Seitenleiste ohne Symbole vor den Konsolen. Nintendo DS standardmäßig aus.
@@ -60,8 +64,8 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
   - Getestet: WipEout Fusion (SLUS-20462) und GTA San Andreas (SLUS-20946) für PCSX2.
 - **Erster Klick** (5.0.1): `App/FirstMouse.swift` lässt Klicks in inaktive Fenster sofort wirken. Das Fenster der Spielleiste ist größer als die Leiste (Hinweise, Schatten) und nimmt Klicks nur an, wenn die Maus auf der Leiste ist (`updateMouseThrough`), damit der „Beenden“-Knopf darunter erreichbar bleibt. Getestet mit 720° (NES).
 - **Umbenennung (5.2.0)**: RetroSlim; Bundle-ID `local.retrolauncher.app`, Zertifikat „RetroLauncher Local“, LaunchAgent und `~/RetroLauncherDev` bewusst unverändert. Daten wandern beim Start von `Application Support/RetroLauncher` nach `…/RetroSlim` (Symlink am alten Ort).
-- **Popups statt Sheets** (`DesignSystem/Popup.swift`): X oben rechts, Esc, Klick daneben schließt (`OutsideClickWatcher`, NSEvent-Monitor, Klick wird verschluckt, Titelleiste ausgenommen).
-- **Cheats** (`Services/CheatService.swift`, libretro-database): Übersicht mit Häkchen, Spielleiste „Cheats“, Umschalten per CHEAT_INDEX_PLUS/MINUS + CHEAT_TOGGLE, eingeschaltet ~6 s nach Start. Datei pro Start in `Application Support/RetroSlim/cheats-active/<Core>/<ROM>.cht`.
+- **Popups statt Sheets** (`DesignSystem/Popup.swift`): X oben rechts, Esc, Klick daneben schließt. `OutsideClickWatcher` (NSEvent-Monitor) prüft innen/außen an einer unsichtbaren AppKit-Fläche unter dem Popup (`PopupFrameAnchor`), Titelleiste ausgenommen. Die dunkle Fläche dahinter fängt Klicks nur ab und schließt nicht selbst (sonst schlossen Bildflächen im Popup es).
+- **Cheats** (`Services/CheatService.swift`, libretro-database): Rubriken per Stichwort (`CheatCategory`: Leben & Energie, Items & Waffen, Geld & Punkte, Aussehen & Figuren, Level & Freischalten, Spielwerte, Master-Codes, Sonstiges). Detailseite: Suche, Filter-Chips mit Anzahl, „Aktiv“, Liste mit fester Höhe (LazyVStack, angeheftete Rubrik-Köpfe), Laden im Hintergrund – flüssig auch bei 1.700+ Cheats (SM64). Spielleiste: aktive oben, Rest in Untermenüs je Rubrik. Übersicht mit Häkchen, Spielleiste „Cheats“, Umschalten per CHEAT_INDEX_PLUS/MINUS + CHEAT_TOGGLE, eingeschaltet ~6 s nach Start. Datei pro Start in `Application Support/RetroSlim/cheats-active/<Core>/<ROM>.cht`.
 - **Spielleiste** gruppiert (Spiel / Spielstand / Cheats / Bild / Ton / „Mehr“).
 - **Spielstände** importieren/exportieren (`Services/SaveStateService.swift`) für RetroArch-Systeme; PS2/Dolphin: Hinweis auf Memory-Card-Manager.
 - Arcade-Schriftzug als Vektor (`DesignSystem/ArcadeWordmark.swift`).
@@ -71,5 +75,5 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - GTA San Andreas: HD-Texturen im eigentlichen Spiel mit dem PS4-Controller prüfen (der Nutzer).
 - Wenn PR #664 im offiziellen Core landet, kann der mitgelieferte N64-Core entfallen.
 
-## Aktueller Arbeitsstand (2.12.2026, 20:40 Uhr)
-5.3.0 gebaut, Selbsttests grün, liegt in `build/`, auf GitHub gepusht. Getestet: N64-HD (SM64), Popup schließt per Klick daneben (Klick wird verschluckt), Homebrew-Aktualisieren, Retronews, Startseiten-Drag-&-Drop, TV-Modus. Aktives Theme beim Nutzer: TV-Modus.
+## Aktueller Arbeitsstand (2.12.2026, 22:10 Uhr)
+5.4.0 gebaut, Selbsttests grün, liegt in `build/`, auf GitHub gepusht. Getestet auf dem MacBook-Display: Popup bleibt bei Klick ins Popup offen und schließt bei Klick daneben, Cheats (Rubriken, 1.753 bei SM64), Darkmeta. Offen/Idee: Titelbild (Klassisch) wechselt manchmal genau beim Klick auf „Mehr erfahren“ – Auto-Wechsel bei Hover pausieren.

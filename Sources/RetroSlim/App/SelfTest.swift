@@ -226,9 +226,15 @@ enum SelfTest {
         // 6d. Themes mit eigenem Aufbau
         let layouts = Set(SkinCatalog.builtIn.map(\.themeLayout))
         check(layouts == Set(ThemeLayout.allCases), "Themes decken alle Aufbauten ab", "\(layouts)")
-        check(Set(SkinCatalog.builtIn.map(\.id)) == ["classic", "showcase", "tv", "vaporwave", "midnight"],
-              "Themes: Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht", "\(SkinCatalog.builtIn.map(\.id))")
+        check(Set(SkinCatalog.builtIn.map(\.id)) == ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta"],
+              "Themes: Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta", "\(SkinCatalog.builtIn.map(\.id))")
         check(SkinCatalog.builtIn.first { $0.id == "vaporwave" }?.themeEffect == .vaporwave, "Vaporwave mit eigenem Hintergrund")
+        let darkmeta: Skin? = SkinCatalog.builtIn.first { $0.id == "darkmeta" }
+        let darkmetaOK: Bool = darkmeta?.themeEffect == ThemeEffect.meta && darkmeta?.headlineDesign == Font.Design.serif
+        check(darkmetaOK, "Darkmeta: Punktfeld und Serifen-Überschriften")
+        let cheatTitles: [String] = ["Infinite Lives", "Start on Level 5", "Max Money", "Master Code"]
+        let cheatKinds: [CheatCategory] = cheatTitles.map { CheatCategory.of($0) }
+        check(cheatKinds == [CheatCategory.health, CheatCategory.progress, CheatCategory.money, CheatCategory.master], "Cheats: Rubriken", "\(cheatKinds)")
 
         // 6e. Retronews
         check(HTMLText.largerImage("https://images.timeextension.com/abc/small.jpg") == "https://images.timeextension.com/abc/large.jpg"

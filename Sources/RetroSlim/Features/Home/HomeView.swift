@@ -186,7 +186,6 @@ struct EmptyLibraryCard: View {
 
 struct SystemCard: View {
     @Environment(\.gameActions) private var actions
-    @AppStorage(HomeSectionOrder.key) private var sectionOrder = ""
     let system: SystemConfig
     let count: Int
     @State private var hovering = false
@@ -224,11 +223,40 @@ struct SystemCard: View {
 
 // MARK: - Titelbild
 
+/// Hintergrund des Titelbilds: Systemfarbe mit Farbschein des Covers – bei Darkmeta gedämpft und dunkel.
+private struct HeroBackdrop: View {
+    let game: Game
+    let accent: Color
+
+    var body: some View {
+        let glass: Bool = Theme.glass
+        let top: [Color] = glass ? [Theme.card, Color.black] : [accent, Color.black]
+        let shade: [Color] = glass ? [Color.black.opacity(0.2), Color.black.opacity(0.75)] : [Color.black.opacity(0.05), Color.black.opacity(0.7)]
+        ZStack {
+            LinearGradient(colors: top, startPoint: .topLeading, endPoint: .bottomTrailing)
+            CoverArt(game: game, style: .glow)
+                .opacity(glass ? 0.3 : 0.65)
+                .scaleEffect(1.4)
+            LinearGradient(colors: shade, startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
+/// Feine Lichtkante um das Titelbild (nur Darkmeta).
+private struct HeroGlassEdge: View {
+    var body: some View {
+        if Theme.glass {
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .strokeBorder(Glass.cardStroke, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 /// Großes Titelbild im Stil der Apple-Startseite, wechselt automatisch mit weicher Überblendung.
 struct HeroBanner: View {
     @Environment(ConfigStore.self) private var store
     @Environment(\.gameActions) private var actions
-    @AppStorage(HomeSectionOrder.key) private var sectionOrder = ""
     let games: [Game]
     let eyebrow: String
     @State private var index = 0
@@ -243,13 +271,7 @@ struct HeroBanner: View {
         let showSnap = hasSnap[game.id] == true
         ZStack {
             // Hintergrund: Systemfarbe + unscharfes Cover
-            ZStack {
-                LinearGradient(colors: [accent, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
-                CoverArt(game: game, style: .glow)
-                    .opacity(0.65)
-                    .scaleEffect(1.4)
-                LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-            }
+            HeroBackdrop(game: game, accent: accent)
             .id("bg-\(game.id)")
             .transition(.opacity)
 
@@ -308,7 +330,8 @@ struct HeroBanner: View {
         }
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .shadow(color: .black.opacity(0.15), radius: 30, y: 14)
+        .overlay { HeroGlassEdge() }
+        .shadow(color: Color.black.opacity(Theme.glass ? 0.4 : 0.15), radius: 30, y: 14)
         .overlay(alignment: .bottomTrailing) { dots }
         .overlay(alignment: .leading) {
             RowArrow(direction: -1, visible: games.count > 1) { index = (index - 1 + games.count) % games.count }

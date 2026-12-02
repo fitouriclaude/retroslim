@@ -135,6 +135,30 @@ enum BuiltInSkins {
   "layout": "classic",
   "effect": "aurora"
 }
+"""###,
+        ###"""
+{
+  "id": "darkmeta",
+  "order": 6,
+  "name": "Darkmeta",
+  "description": "Dunkel und erwachsen: Serifen-Typografie, gläserne Flächen, feines Korn und ein langsam kreisendes Punktfeld.",
+  "appearance": "dark",
+  "font": "default",
+  "headlineFont": "serif",
+  "cornerRadius": 16,
+  "shadowOpacity": 0.35,
+  "layout": "classic",
+  "effect": "meta",
+  "colors": {
+    "page": "#0C0C0F",
+    "card": "#16161B",
+    "sidebar": "#09090B",
+    "text": "#ECE9E2",
+    "secondaryText": "#8D8B94",
+    "accent": "#ECE6D8",
+    "accent2": "#8FA6C9"
+  }
+}
 """###
     ]
 }

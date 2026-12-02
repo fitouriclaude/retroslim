@@ -4,7 +4,73 @@ import Foundation
 struct CheatEntry: Hashable, Sendable, Identifiable {
     let index: Int
     let title: String
+    let category: CheatCategory
     var id: Int { index }
+
+    init(index: Int, title: String) {
+        self.index = index
+        self.title = title
+        self.category = CheatCategory.of(title)
+    }
+}
+
+/// Grobe Einordnung nach Stichwörtern im Namen – macht lange Cheat-Listen überschaubar.
+enum CheatCategory: String, CaseIterable, Sendable, Identifiable {
+    case health, items, money, look, progress, gameplay, master, other
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .health: return "Leben & Energie"
+        case .items: return "Items & Waffen"
+        case .money: return "Geld & Punkte"
+        case .look: return "Aussehen & Figuren"
+        case .progress: return "Level & Freischalten"
+        case .gameplay: return "Spielwerte"
+        case .master: return "Master-Codes"
+        case .other: return "Sonstiges"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .health: return "heart.fill"
+        case .items: return "shippingbox.fill"
+        case .money: return "dollarsign.circle.fill"
+        case .look: return "person.crop.circle.fill"
+        case .progress: return "flag.checkered"
+        case .gameplay: return "slider.horizontal.3"
+        case .master: return "key.fill"
+        case .other: return "ellipsis.circle.fill"
+        }
+    }
+
+    /// Reihenfolge der Prüfung: spezifische Begriffe zuerst.
+    private static let rules: [(CheatCategory, [String])] = [
+        (.master, ["master code", "must be on", "enable code", "(m)", "master"]),
+        (.health, [" live", "lives", "life", "health", "energy", " hp", "invinc", "invuln", "god mode", "damage", "hit point", "heart", "vitality",
+                   "leben", "energie", "unverwundbar", "continue", "oxygen", " air "]),
+        (.money, ["money", "gold", "coin", "cash", "rupee", " ring", "score", "point", "gil", "zenny", "dollar", " exp ", "experience", " xp", "credit",
+                  "geld", "punkte", "munze", "münze"]),
+        (.items, ["item", "weapon", "ammo", "inventory", "key", "armor", "armour", "bomb", "potion", "power", "missile", "bullet",
+                  "grenade", "magic", " mp ", "card", "have all", "have ", "equip", "shield", "sword", "spell", " star ", "stars"]),
+        (.look, ["play as", "looking", "giant", "tiny", " big ", "small", "color", "colour", "costume", " hat", "model", "size",
+                 "invisible", "outfit", "palette", "texture", "wireframe", "metal", "head", "body", "appearance", "skin", "clothes",
+                 "aussehen", "farbe", "figur"]),
+        (.progress, ["level", "stage", "world", "unlock", "select", "start on", "start at", "start in", "debug", "area", "map", "mode",
+                     "chapter", "round", "mission", "course", "track", "character", "ending", "boss", "clear", "warp"]),
+        (.gameplay, ["time", "timer", "speed", "jump", "gravity", "always", "walk", "moon", "fly", "fast", "slow", "stat", "strength",
+                     "agility", "luck", "attack", "defen", "max ", "infinite", "unlimited", "no ", "camera", "music", "sound",
+                     "fps", "widescreen", "anywhere", "physics", "ai ", "enemy", "enemies", "cpu", "difficulty", "frame", "resolution"]),
+    ]
+
+    static func of(_ title: String) -> CheatCategory {
+        let text = " " + title.lowercased() + " "
+        for (category, words) in rules where words.contains(where: { text.contains($0) }) {
+            return category
+        }
+        return .other
+    }
 }
 
 /// Inhalt einer .cht-Datei (RetroArch-Format): Kopf „cheats = N“ und Schlüssel „cheatN_…“.

@@ -21,10 +21,12 @@ struct Skin: Codable, Identifiable, Equatable {
     var order: Int?
     /// Aufbau der Oberfläche: "classic" | "showcase" | "tv"
     var layout: String?
-    /// Hintergrund-Effekt: "none" | "vaporwave" | "aurora"
+    /// Hintergrund-Effekt: "none" | "vaporwave" | "aurora" | "meta" (Punktfeld, Korn, Glasflächen)
     var effect: String?
     /// Großbuchstaben-Überschriften, Laufschrift-Kopf u. Ä. – siehe ThemeLayout
     var headline: String?
+    /// Eigene Schrift nur für große Überschriften: "serif" | "rounded" | "monospaced" (sonst wie `font`)
+    var headlineFont: String?
 
     var themeLayout: ThemeLayout { ThemeLayout(rawValue: layout ?? "") ?? .classic }
     var themeEffect: ThemeEffect { ThemeEffect(rawValue: effect ?? "") ?? .none }
@@ -35,6 +37,16 @@ struct Skin: Codable, Identifiable, Equatable {
         case "serif": return .serif
         case "monospaced": return .monospaced
         default: return .default
+        }
+    }
+
+    var headlineDesign: Font.Design {
+        switch headlineFont {
+        case "serif": return .serif
+        case "rounded": return .rounded
+        case "monospaced": return .monospaced
+        case "default": return .default
+        default: return fontDesign
         }
     }
 
@@ -60,7 +72,7 @@ enum ThemeLayout: String, CaseIterable {
 }
 
 enum ThemeEffect: String {
-    case none, vaporwave, aurora
+    case none, vaporwave, aurora, meta
 }
 
 struct SkinColors: Codable, Equatable {

@@ -40,8 +40,9 @@ Einstellungen → Themes. Ein Theme bestimmt den Aufbau der Oberfläche, nicht n
 | TV-Modus | Kinobühne mit Screenshot und Konsolenlogo, Reihen pro System | wie Apple TV: Kamerazoom, Seitenpunkte, Kacheln mit Lichtreflex |
 | Vaporwave | Showcase | Sonnenuntergang mit bewegtem Neon-Gitter |
 | Mitternacht | Klassisch | tiefes Schwarz, kühles Blau, dezentes Polarlicht |
+| Darkmeta | Klassisch | Serifen-Überschriften, gläserne Flächen ohne Weichzeichner, Filmkorn, Rasterlinien, zwei langsam kreisende Punktkugeln (pausiert im Hintergrund) |
 
-Eigene Themes sind JSON-Dateien mit `layout` (classic, showcase, tv), `effect` (none, vaporwave, aurora) und `colors`, siehe `Support/Skins`.
+Eigene Themes sind JSON-Dateien mit `layout` (classic, showcase, tv), `effect` (none, vaporwave, aurora, meta), optional `headlineFont` (serif, rounded, monospaced) und `colors`, siehe `Support/Skins`.
 
 ## Retronews
 

@@ -129,15 +129,26 @@ struct GameBarView: View {
 
     private var cheatMenu: some View {
         Menu {
-            Section("Cheats – Häkchen = aktiv") {
-                ForEach(session.cheats) { cheat in
-                    Button {
-                        session.toggleCheat(cheat)
-                    } label: {
-                        if session.enabledCheats.contains(cheat.index) {
-                            Label(cheat.title, systemImage: "checkmark")
-                        } else {
-                            Text(cheat.title)
+            // Aktive zuerst, dann nach Rubrik in Untermenüs (lange Listen bleiben übersichtlich)
+            let active = session.cheats.filter { session.enabledCheats.contains($0.index) }
+            if !active.isEmpty {
+                Section("Aktiv") {
+                    ForEach(active) { cheat in cheatButton(cheat) }
+                }
+            }
+            if session.cheats.count <= 15 {
+                Section("Cheats – Häkchen = aktiv") {
+                    ForEach(session.cheats) { cheat in cheatButton(cheat) }
+                }
+            } else {
+                let grouped = Dictionary(grouping: session.cheats, by: \.category)
+                Section("Nach Rubrik") {
+                    ForEach(CheatCategory.allCases.filter { grouped[$0] != nil }) { category in
+                        let items = grouped[category] ?? []
+                        Menu {
+                            ForEach(items) { cheat in cheatButton(cheat) }
+                        } label: {
+                            Label(cheatGroupTitle(category, items), systemImage: category.icon)
                         }
                     }
                 }
@@ -154,6 +165,24 @@ struct GameBarView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Cheats im Spiel ein- und ausschalten")
+    }
+
+    private func cheatGroupTitle(_ category: CheatCategory, _ items: [CheatEntry]) -> String {
+        let on: Int = items.filter { session.enabledCheats.contains($0.index) }.count
+        let base: String = category.label + " (" + String(items.count)
+        return on > 0 ? base + ", " + String(on) + " aktiv)" : base + ")"
+    }
+
+    private func cheatButton(_ cheat: CheatEntry) -> some View {
+        Button {
+            session.toggleCheat(cheat)
+        } label: {
+            if session.enabledCheats.contains(cheat.index) {
+                Label(cheat.title, systemImage: "checkmark")
+            } else {
+                Text(cheat.title)
+            }
+        }
     }
 
     private var moreMenu: some View {

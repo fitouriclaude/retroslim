@@ -30,12 +30,18 @@ enum Theme {
 
     static var fontDesign: Font.Design { skin.fontDesign }
     static func hero(_ size: CGFloat = 48) -> Font {
-        .system(size: size, weight: skin.headline == "light" ? .light : (fontDesign == .serif ? .semibold : .bold), design: fontDesign)
+        let design = skin.headlineDesign
+        return .system(size: size, weight: skin.headline == "light" ? .light : (design == .serif ? .medium : .bold), design: design)
     }
+    /// Gläserne Flächen, feine Linien (Theme „Darkmeta“)
+    static var glass: Bool { skin.themeEffect == .meta }
     static func title(_ text: String) -> String { shouty ? text.uppercased() : text }
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: fontDesign) }
     static var eyebrow: Font { .system(size: 13, weight: .semibold, design: fontDesign) }
-    static var sectionTitle: Font { .system(size: 28, weight: .bold, design: fontDesign) }
+    static var sectionTitle: Font {
+        let design = skin.headlineDesign
+        return .system(size: design == .serif ? 30 : 28, weight: design == .serif ? .medium : .bold, design: design)
+    }
 
     static var cornerRadius: CGFloat { CGFloat(skin.cornerRadius ?? 18) }
     static var shadow: Color { Color.black.opacity(skin.shadowOpacity ?? 0.08) }
@@ -72,8 +78,8 @@ struct PillButtonStyle: ButtonStyle {
                 .font(Theme.font(large ? 17 : 14, .semibold))
                 .padding(.horizontal, large ? 26 : 18)
                 .padding(.vertical, large ? 12 : 8)
-                .foregroundStyle(prominent ? Theme.onAccent : Theme.accent)
-                .background(prominent ? Theme.accent : Theme.accent.opacity(hovering ? 0.16 : 0.1), in: Capsule())
+                .foregroundStyle(textColor)
+                .background { pillBackground }
                 .brightness(prominent && hovering ? 0.06 : 0)
                 .fixedSize()
                 .scaleEffect(configuration.isPressed ? 0.96 : (hovering ? 1.03 : 1))
@@ -81,7 +87,35 @@ struct PillButtonStyle: ButtonStyle {
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
                 .onHover { hovering = $0 }
         }
+
+        private var textColor: Color {
+            if prominent { return Theme.onAccent }
+            return Theme.glass ? Theme.text : Theme.accent
+        }
+
+        @ViewBuilder
+        private var pillBackground: some View {
+            if Theme.glass && !prominent {
+                let fill: Color = Color.white.opacity(hovering ? 0.1 : 0.055)
+                Capsule().fill(fill)
+                    .overlay(Capsule().strokeBorder(Glass.buttonStroke, lineWidth: 0.75))
+            } else {
+                let fill: Color = prominent ? Theme.accent : Theme.accent.opacity(hovering ? 0.16 : 0.1)
+                Capsule().fill(fill)
+            }
+        }
     }
+}
+
+/// Vorbereitete Verläufe für die Glasflächen (Theme „Darkmeta“) – einmal erzeugt, eindeutig typisiert.
+enum Glass {
+    static let buttonStroke: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.28), Color.white.opacity(0.06)], startPoint: .top, endPoint: .bottom)
+    static let cardFill: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.06), Color.white.opacity(0.015)], startPoint: .top, endPoint: .bottom)
+    static let cardStroke: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.17), Color.white.opacity(0.04), Color.white.opacity(0.08)],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 /// Halbtransparenter heller Knopf auf dunklem Grund.
@@ -114,9 +148,30 @@ struct WhitePillStyle: ButtonStyle {
 struct CardBackground: ViewModifier {
     var radius: CGFloat?
     func body(content: Content) -> some View {
-        content
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: radius ?? Theme.cornerRadius, style: .continuous))
-            .shadow(color: Theme.shadow, radius: 18, y: 6)
+        let shape: RoundedRectangle = RoundedRectangle(cornerRadius: radius ?? Theme.cornerRadius, style: .continuous)
+        if Theme.glass {
+            // Glas ohne Weichzeichner (schnell beim Scrollen): leicht durchscheinend, Lichtkante oben, Haarlinie
+            content
+                .background { GlassCardShape(shape: shape) }
+                .shadow(color: Color.black.opacity(0.35), radius: 22, y: 10)
+        } else {
+            content
+                .background(Theme.card, in: shape)
+                .shadow(color: Theme.shadow, radius: 18, y: 6)
+        }
+    }
+}
+
+private struct GlassCardShape: View {
+    let shape: RoundedRectangle
+
+    var body: some View {
+        let base: Color = Theme.card.opacity(0.72)
+        ZStack {
+            shape.fill(base)
+            shape.fill(Glass.cardFill)
+            shape.strokeBorder(Glass.cardStroke, lineWidth: 0.75)
+        }
     }
 }
 

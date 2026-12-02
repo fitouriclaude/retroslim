@@ -100,13 +100,8 @@ struct PopupContainer<Content: View>: View {
                     PopupCloseButton(action: close).padding(14)
                 }
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
-                .background {
-                    GeometryReader { geo in
-                        Color.clear
-                            .onAppear { watcher.frame = geo.frame(in: .global) }
-                            .onChange(of: geo.frame(in: .global)) { _, frame in watcher.frame = frame }
-                    }
-                }
+                // Unsichtbare AppKit-Fläche genau unter dem Popup: daran wird „innen/außen“ exakt geprüft
+                .background(PopupFrameAnchor(watcher: watcher))
                 .shadow(color: .black.opacity(0.35), radius: 40, y: 18)
                 .padding(28)
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
@@ -120,22 +115,21 @@ struct PopupContainer<Content: View>: View {
 /// Klick außerhalb des Popup-Rahmens schließt und wird verschluckt. Titelleiste und andere Fenster bleiben unberührt.
 @MainActor
 final class OutsideClickWatcher {
-    var frame: CGRect = .zero
+    /// AppKit-Ansicht mit genau dem Rahmen des Popups
+    weak var anchor: NSView?
     private var monitor: Any?
 
     func start(close: @escaping () -> Void) {
         stop()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             MainActor.assumeIsolated { () -> NSEvent? in
-                guard let self, self.frame.width > 0,
-                      let window = event.window, window === NSApp.mainWindow, !(window is NSPanel),
-                      let view = window.contentView else { return event }
-                let point = view.convert(event.locationInWindow, from: nil)
-                let y = view.isFlipped ? point.y : view.bounds.height - point.y
+                guard let self, let anchor = self.anchor, let window = anchor.window,
+                      event.window === window else { return event }
                 // Titelleiste (Ampel, Werkzeugleiste) nicht anfassen
-                let titlebar = max(0, view.bounds.height - window.contentLayoutRect.height)
-                if y < titlebar { return event }
-                if self.frame.contains(CGPoint(x: point.x, y: y)) { return event }
+                if event.locationInWindow.y > window.contentLayoutRect.maxY { return event }
+                // Klick im Popup: normal weiterreichen
+                let point = anchor.convert(event.locationInWindow, from: nil)
+                if anchor.bounds.contains(point) { return event }
                 close()
                 return nil
             }
@@ -146,6 +140,23 @@ final class OutsideClickWatcher {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
     }
+}
+
+/// Merkt sich seine NSView beim Wächter; nimmt selbst keine Klicks an.
+private struct PopupFrameAnchor: NSViewRepresentable {
+    let watcher: OutsideClickWatcher
+
+    final class AnchorView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> AnchorView {
+        let view = AnchorView()
+        watcher.anchor = view
+        return view
+    }
+
+    func updateNSView(_ view: AnchorView, context: Context) { watcher.anchor = view }
 }
 
 /// Dezentes Schließen-X: halbtransparenter Kreis, beim Darüberfahren kräftiger.
@@ -172,7 +183,7 @@ struct PopupCloseButton: View {
     }
 }
 
-/// Abgedunkelte Fläche hinter einem Popup – ein Klick darauf schließt es.
+/// Abgedunkelte Fläche hinter einem Popup – fängt Klicks ab, damit die Seite dahinter nichts auslöst.
 private struct PopupBackdrop: NSViewRepresentable {
     let onClick: () -> Void
 
@@ -184,7 +195,9 @@ private struct PopupBackdrop: NSViewRepresentable {
             layer?.backgroundColor = NSColor.black.withAlphaComponent(0.38).cgColor
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) wird nicht verwendet") }
-        override func mouseDown(with event: NSEvent) { onClick() }
+        // Klicks nur abfangen (nichts dahinter auslösen). Geschlossen wird über OutsideClickWatcher –
+        // so schließt ein Klick auf eine Bildfläche im Popup, die selbst keine Klicks annimmt, das Popup nicht.
+        override func mouseDown(with event: NSEvent) {}
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
     }
