@@ -85,7 +85,7 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 5.5.0 gebaut, Selbsttests grün, liegt in `build/`, auf GitHub gepusht. Aktives Theme beim Nutzer: Liquid (wird gelöscht, siehe unten) – danach auf Klassisch/„Glas hell“ umstellen.
 
 ## NÄCHSTE AUFGABEN (5.6.0) – im neuen Chat der Reihe nach umsetzen
-Arbeitsweise wie oben: erst alles umsetzen, bauen (~2 Min.), dann testen. Vor UI-Tests auf dem MacBook-Display NICHT mehr fragen (Nutzer hat es freigegeben). Sauber und geordnet, Aufgabenliste führen.
+Arbeitsweise wie oben: erst alles umsetzen, bauen (~2 Min.), dann testen. Vor UI-Tests auf dem MacBook-Display immer kurz im Chat um Erlaubnis fragen. Sauber und geordnet, Aufgabenliste führen.
 
 1. **Nur Deutsch.** Keine Mehrsprachigkeit (der frühere Auftrag „Deutsch/Englisch umschaltbar“ entfällt). Alle Texte der Oberfläche prüfen, dass sie deutsch sind.
 2. **Retronews auf Deutsch.** Die besten deutschsprachigen Seiten der Retro- und Homebrew-Szene recherchieren (RSS-Feeds prüfen, z. B. per WebFetch) und die englischen Quellen ersetzen; Rubriken (Szene, Hardware & Mods, Homebrew, Emulation) beibehalten.
