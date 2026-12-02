@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum Route: Hashable {
-    case home, top100, favorites, recent, all, news
+    case home, top100, favorites, recent, all, news, homebrew
     case system(String)
 }
 
@@ -16,6 +16,7 @@ struct RootView: View {
     @Environment(EmulatorInstaller.self) private var installer
     @Environment(SkinManager.self) private var skins
     @Environment(NewsService.self) private var news
+    @Environment(HomebrewService.self) private var homebrew
 
     @AppStorage("onboardingDone") private var onboardingDone = false
     @AppStorage("cacheGeneration") private var cacheGeneration = 0
@@ -39,7 +40,8 @@ struct RootView: View {
         }
         .environment(\.gameActions, GameActions(play: play, details: { detailGame = $0 }, openSystem: { route = .system($0) },
                                                 openTop: { route = .top100 },
-                                                openNews: { item in route = .news; openArticle = item }))
+                                                openNews: { item in route = .news; openArticle = item },
+                                                openHomebrew: { route = .homebrew }))
         .onAppear(perform: wireUp)
         .onChange(of: store.config.controller) { applyControllerSettings() }
         .onChange(of: store.config.libraryFolders) { library.scan(config: store.config) }
@@ -94,7 +96,7 @@ struct RootView: View {
         .onChange(of: search) {
             guard !search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             switch route ?? .home {
-            case .news, .top100: route = .home
+            case .news, .top100, .homebrew: route = .home
             default: break
             }
         }
@@ -122,6 +124,9 @@ struct RootView: View {
             Section {
                 Label("Startseite", systemImage: "house").tag(Route.home)
                 Label("Top 100", systemImage: "trophy").tag(Route.top100)
+                if store.config.homebrew?.enabled ?? false {
+                    Label("Homebrew", systemImage: "sparkles").tag(Route.homebrew)
+                }
                 Label("Favoriten", systemImage: "heart")
                     .badge(userData.favorites(from: library.allGames).count)
                     .tag(Route.favorites)
@@ -197,7 +202,7 @@ struct RootView: View {
         switch route ?? .home {
         case .home:
             return query.isEmpty ? [] : searchResults
-        case .news:
+        case .news, .homebrew:
             return []
         case .top100:
             let owned = TopGames.owned(in: library.games)
@@ -246,6 +251,8 @@ struct RootView: View {
                 TopGamesPage()
             case .news:
                 NewsPage(openArticle: $openArticle)
+            case .homebrew:
+                HomebrewPage()
             case .all:
                 AllGamesPage(games: visibleGames, filter: $allFilter, selection: $selection, columns: $columns, sort: $sort)
             case .favorites:
@@ -367,6 +374,12 @@ struct RootView: View {
             cacheGeneration = 3
         }
         library.onScanFinished = {
+            // Homebrew-Spiele dorthin legen, wo schon Spiele des Systems liegen
+            var folders: [String: URL] = [:]
+            for (system, games) in library.games {
+                if let dir = games.map(\.baseDir).first(where: { $0.lastPathComponent != "Homebrew" }) { folders[system] = dir }
+            }
+            homebrew.knownFolders = folders
             // Arcade: echte Titel statt Kurznamen – Datenbank einmalig laden, dann neu einlesen
             if !(library.games["arcade"]?.isEmpty ?? true) && !ArcadeNames.isAvailable {
                 Task {
@@ -377,6 +390,7 @@ struct RootView: View {
         }
         installer.detectAll(store: store)
         news.refreshIfStale(config: store.config.news)
+        homebrew.loadIfNeeded(config: store.config.homebrew)
         if !store.config.libraryFolders.isEmpty { library.scan(config: store.config) }
     }
 
@@ -409,7 +423,9 @@ struct RootView: View {
             selection = games[min(max(index + delta, 0), games.count - 1)].id
         }
         func switchRoute(_ delta: Int) {
-            var routes: [Route] = [.home, .top100, .favorites, .recent]
+            var routes: [Route] = [.home, .top100]
+            if store.config.homebrew?.enabled ?? false { routes.append(.homebrew) }
+            routes += [.favorites, .recent]
             if store.config.news?.enabled ?? false { routes.append(.news) }
             routes += systemsWithGames.map { Route.system($0.id) }
             routes.append(.all)

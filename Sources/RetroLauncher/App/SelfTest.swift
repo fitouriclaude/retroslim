@@ -381,6 +381,16 @@ enum SelfTest {
         check(TextureService.iniValue("[Graphics]\nReplaceTextures = True\n[Other]\nReplaceTextures = False\n", section: "Graphics", key: "ReplaceTextures") == "True",
               "INI-Werte werden gelesen")
 
+        // 6g. Homebrew
+        let hb = ##"{"results":3,"page_total":2,"page_current":1,"entries":[{"slug":"speed-kidd","title":"SPEED KIDD","platform":"GBC","typetag":"game","developer":{"name":"Studio 77"},"files":[{"filename":"speed-kidd.gbc","playable":true,"default":true}],"screenshots":["title.png"],"basepath":"database-gb","baserepo":"https://github.com/gbdev/database","date":"2025-12-25"},{"slug":"annalog","title":"Annalog","platform":"NES","typetag":"game","developer":[{"name":"mdsteele"}],"files":[{"filename":"annalog.nes","playable":true},{"filename":"annalog-manual.pdf","type":"manual","playable":false}],"screenshots":[],"gameLicense":"GPL-3.0-or-later","website":["https://mdsteele.games/annalog/"],"baserepo":"https://github.com/nesdev-org/homebrew-db"},{"slug":"tool","title":"Tool","platform":"GB","typetag":"tool","files":[],"baserepo":"https://github.com/gbdev/database"}]}"##
+        let parsed = HomebrewService.parse(Data(hb.utf8))
+        check(parsed.pages == 2 && parsed.games.map(\.slug) == ["speed-kidd", "annalog"], "Homebrew-Katalog wird gelesen (nur Spiele)", "\(parsed.games.map(\.slug))")
+        check(parsed.games.first?.fileURL("speed-kidd.gbc")?.absoluteString == "https://raw.githubusercontent.com/gbdev/database/master/entries/speed-kidd/speed-kidd.gbc",
+              "Homebrew-Download-Adresse")
+        check(parsed.games.last?.developer == "mdsteele" && parsed.games.last?.license == "GPL-3.0-or-later" && parsed.games.last?.file == "annalog.nes",
+              "Homebrew: Entwickler, Lizenz, Spieldatei")
+        check(config.homebrew?.highlights.isEmpty == false && config.news?.feeds.contains { $0.category == "homebrew" } == true, "Homebrew-Highlights und -News konfiguriert")
+
         // 7. Prozessüberwachung
         let ok = Process(); ok.executableURL = URL(fileURLWithPath: "/usr/bin/true")
         let bad = Process(); bad.executableURL = URL(fileURLWithPath: "/usr/bin/false")

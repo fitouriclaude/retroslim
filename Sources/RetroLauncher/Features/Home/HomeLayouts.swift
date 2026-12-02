@@ -25,6 +25,7 @@ struct ShowcaseHome: View {
                     if !data.systems.isEmpty { SystemLogoStrip(systems: data.systems, counts: data.counts) }
                     if !data.favorites.isEmpty { Shelf(title: Theme.title("Favoriten"), games: data.favorites) }
                     if data.discover.count > 4 { Shelf(title: Theme.title("Entdecken"), subtitle: "Jeden Tag eine neue Auswahl.", games: data.discover) }
+                    HomebrewTeaser()
                     NewsTeaser()
                 }
                 .padding(.horizontal, 44)
@@ -182,6 +183,7 @@ struct TVHome: View {
                     ForEach(data.systems) { system in
                         row(Theme.title(system.name), Array((library.games[system.id] ?? []).prefix(24)), system: system)
                     }
+                    HomebrewTeaser().padding(.horizontal, 50)
                     NewsTeaser().padding(.horizontal, 50)
                 }
                 .padding(.bottom, 60)
@@ -256,7 +258,21 @@ struct TVHome: View {
             .transition(.opacity.combined(with: .offset(y: 10)))
             }
             .clipped()
+            .overlay(alignment: .leading) {
+                RowArrow(direction: -1, visible: data.featured.count > 1) { stepStage(-1, from: game) }
+            }
+            .overlay(alignment: .trailing) {
+                RowArrow(direction: 1, visible: data.featured.count > 1) { stepStage(1, from: game) }
+            }
         .animation(.easeInOut(duration: 0.4), value: game.id)
+    }
+
+    /// Bühne mit den Pfeilen durch die Auswahl blättern.
+    private func stepStage(_ delta: Int, from game: Game) {
+        let list = data.featured
+        guard !list.isEmpty else { return }
+        let current = list.firstIndex(of: game) ?? 0
+        withAnimation(.easeInOut(duration: 0.4)) { focus = list[(current + delta + list.count) % list.count] }
     }
 
     private func row(_ title: String, _ games: [Game], system: SystemConfig? = nil) -> some View {
@@ -272,16 +288,11 @@ struct TVHome: View {
                 }
             }
             .padding(.horizontal, 50)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 26) {
-                    ForEach(games) { game in
-                        TVTile(game: game, focused: focus == game) { hovering in
-                            if hovering { withAnimation(.easeInOut(duration: 0.3)) { focus = game } }
-                        }
-                    }
+            PagedRow(items: games, spacing: 26, itemWidth: 168, inset: 50) { game in
+                TVTile(game: game, focused: focus == game) { hovering in
+                    if hovering { withAnimation(.easeInOut(duration: 0.3)) { focus = game } }
                 }
-                .padding(.horizontal, 50)
-                .padding(.vertical, 22)
+                .padding(.vertical, 8)
             }
         }
     }
@@ -356,6 +367,7 @@ struct CompactHome: View {
                     panel(Theme.title("Entdecken"), games: Array(data.discover.prefix(10)), empty: "")
                 }
                 if data.total == 0 && data.hasScanned { EmptyLibraryCard() }
+                HomebrewTeaser()
                 NewsTeaser()
             }
             .padding(.horizontal, 36)
@@ -514,14 +526,8 @@ struct SystemLogoStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader(title: Theme.title("Systeme"))
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 18) {
-                    ForEach(systems) { system in
-                        LogoTile(system: system, count: counts[system.id] ?? 0) { actions.openSystem(system.id) }
-                    }
-                }
-                .padding(.vertical, 12)
-                .padding(.horizontal, 4)
+            PagedRow(items: systems, spacing: 18, itemWidth: 190) { system in
+                LogoTile(system: system, count: counts[system.id] ?? 0) { actions.openSystem(system.id) }
             }
             .padding(.horizontal, -4)
         }

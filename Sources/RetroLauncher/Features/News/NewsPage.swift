@@ -61,6 +61,7 @@ extension NewsItem {
         case "nintendo": return Color(red: 0.9, green: 0.1, blue: 0.15)
         case "playstation": return Color(red: 0.0, green: 0.36, blue: 0.85)
         case "nerd": return Color(red: 0.2, green: 0.7, blue: 0.4)
+        case "homebrew": return Color(red: 0.75, green: 0.3, blue: 0.95)
         default: return .gray
         }
     }
@@ -362,19 +363,25 @@ struct NewsTeaser: View {
     @Environment(NewsService.self) private var news
     @Environment(ConfigStore.self) private var store
     @Environment(\.gameActions) private var actions
+    var title = "Gaming-News"
+    var subtitle = "Retro, Nerdkram und das Neueste aus der Spielewelt."
+    /// Nur Meldungen aus der Homebrew-Szene
+    var homebrewOnly = false
+
+    private var items: [NewsItem] { homebrewOnly ? news.homebrewItems : news.items }
 
     var body: some View {
-        if store.config.news?.enabled ?? false, !news.items.isEmpty {
+        if store.config.news?.enabled ?? false, !items.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
-                SectionHeader(title: Theme.title("Gaming-News"), subtitle: "Retro, Nerdkram und das Neueste aus der Spielewelt.") {
+                SectionHeader(title: Theme.title(title), subtitle: subtitle) {
                     Button { actions.openNews(nil) } label: { Text("Alle News") }
                         .buttonStyle(PillButtonStyle(prominent: false))
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 360), spacing: 20, alignment: .top)], spacing: 20) {
-                    ForEach(news.items.prefix(4)) { item in
-                        NewsCard(item: item) { actions.openNews(item) }
-                    }
+                PagedRow(items: Array(items.prefix(12)), spacing: 20, itemWidth: 300) { item in
+                    NewsCard(item: item) { actions.openNews(item) }
+                        .frame(width: 300)
                 }
+                .padding(.horizontal, -4)
             }
         }
     }

@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "hinweise": [
     "RetroLauncher-Konfiguration. Liegt unter ~/Library/Application Support/RetroLauncher/config.json.",
     "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
@@ -111,7 +111,42 @@
         "name": "Push Square",
         "url": "https://www.pushsquare.com/feeds/latest",
         "category": "playstation"
+      },
+      {
+        "id": "indieretronews",
+        "name": "Indie Retro News",
+        "url": "https://www.indieretronews.com/feeds/posts/default?alt=rss",
+        "category": "homebrew"
       }
+    ]
+  },
+  "homebrew": {
+    "enabled": true,
+    "api": "https://hh3.gbdev.io/api/search",
+    "pageSize": 10,
+    "platforms": {
+      "GB": "gb",
+      "GBC": "gbc",
+      "GBA": "gba",
+      "NES": "nes"
+    },
+    "highlights": [
+      "tobutobugirldeluxe",
+      "deadeus",
+      "dangan",
+      "geometrix",
+      "shock-lobster",
+      "ucity",
+      "sir-diesalot",
+      "novascape",
+      "back-to-space",
+      "atop-the-witchs-tower-gb",
+      "libbet",
+      "annalog",
+      "novathesquirrel",
+      "thwaite",
+      "tactus",
+      "2048gb"
     ]
   },
   "emulators": {

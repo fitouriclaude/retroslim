@@ -3,7 +3,7 @@ import Foundation
 /// Gesamte Konfiguration – wird aus config.json gelesen.
 /// Alles, was Pfade, Systeme, Emulatoren und Controller betrifft, steht dort und nicht im Code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 8
+    static let currentVersion = 9
 
     var version: Int
     var hinweise: [String]?
@@ -21,6 +21,8 @@ struct AppConfig: Codable, Equatable {
     var textures: TextureConfig
     /// Gaming-News (optional für ältere Konfigurationen)
     var news: NewsConfig?
+    /// Homebrew-Bereich (freie Spiele aus Homebrew Hub)
+    var homebrew: HomebrewConfig?
     var emulators: [String: EmulatorConfig]
     var systems: [SystemConfig]
 }
@@ -135,6 +137,17 @@ struct ScreenScraperConfig: Codable, Equatable {
     var devPassword: String
     var user: String
     var password: String
+}
+
+struct HomebrewConfig: Codable, Equatable {
+    var enabled: Bool
+    /// Such-Schnittstelle von Homebrew Hub
+    var api: String
+    var pageSize: Int
+    /// Plattform aus Homebrew Hub → System-ID der App
+    var platforms: [String: String]
+    /// Handverlesene Höhepunkte (Slugs)
+    var highlights: [String]
 }
 
 struct MetadataConfig: Codable, Equatable {

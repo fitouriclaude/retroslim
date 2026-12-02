@@ -33,12 +33,13 @@ struct NewsConfig: Codable, Equatable {
 }
 
 enum NewsCategory: String, CaseIterable, Identifiable {
-    case all, retro, nintendo, playstation, nerd
+    case all, retro, homebrew, nintendo, playstation, nerd
     var id: String { rawValue }
     var label: String {
         switch self {
         case .all: return "Alles"
         case .retro: return "Retro"
+        case .homebrew: return "Homebrew"
         case .nintendo: return "Nintendo"
         case .playstation: return "PlayStation"
         case .nerd: return "Nerdkram"
@@ -113,7 +114,20 @@ final class NewsService {
     }
 
     func filtered(_ category: NewsCategory) -> [NewsItem] {
-        category == .all ? items : items.filter { $0.category == category.rawValue }
+        switch category {
+        case .all: return items
+        case .homebrew: return homebrewItems
+        default: return items.filter { $0.category == category.rawValue }
+        }
+    }
+
+    /// Meldungen aus der Homebrew-Szene: eigene Quellen plus Artikel, die Homebrew erwähnen.
+    var homebrewItems: [NewsItem] {
+        items.filter { item in
+            item.category == "homebrew"
+                || item.title.localizedCaseInsensitiveContains("homebrew")
+                || item.summary.localizedCaseInsensitiveContains("homebrew")
+        }
     }
 
     private func save() {

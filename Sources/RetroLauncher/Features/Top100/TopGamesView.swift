@@ -18,14 +18,8 @@ struct TopTeaser: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Theme.blue)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .bottom, spacing: 8) {
-                    ForEach(TopGames.all.prefix(10)) { entry in
-                        RankTile(entry: entry, owned: owned[entry.rank])
-                    }
-                }
-                .padding(.vertical, 14)
-                .padding(.horizontal, 4)
+            PagedRow(items: Array(TopGames.all.prefix(20)), spacing: 8, itemWidth: 230, alignment: .bottom) { entry in
+                RankTile(entry: entry, owned: owned[entry.rank])
             }
             .padding(.horizontal, -4)
         }

@@ -10,6 +10,7 @@ struct GameActions {
     var openTop: () -> Void = {}
     /// Gaming-News öffnen, optional direkt mit einem Artikel
     var openNews: (NewsItem?) -> Void = { _ in }
+    var openHomebrew: () -> Void = {}
 }
 
 private struct GameActionsKey: EnvironmentKey {
@@ -410,14 +411,8 @@ struct Shelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader(title: title, subtitle: subtitle)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 22) {
-                    ForEach(games) { game in
-                        GameTile(game: game).frame(width: 168)
-                    }
-                }
-                .padding(.vertical, 14)
-                .padding(.horizontal, 4)
+            PagedRow(items: games, itemWidth: 168) { game in
+                GameTile(game: game).frame(width: 168)
             }
             .padding(.horizontal, -4)
         }
@@ -493,5 +488,88 @@ struct FlowLayout: Layout {
             x += size.width + spacing
             lineHeight = max(lineHeight, size.height)
         }
+    }
+}
+
+// MARK: - Reihe mit Pfeilen (seitenweise blättern)
+
+/// Horizontale Reihe, die sich mit Pfeilknöpfen links/rechts seitenweise blättern lässt (wie im App Store).
+struct PagedRow<Item: Identifiable, Content: View>: View {
+    let items: [Item]
+    var spacing: CGFloat = 22
+    /// Ungefähre Breite eines Eintrags – bestimmt, wie weit ein Pfeil blättert
+    var itemWidth: CGFloat = 170
+    var alignment: VerticalAlignment = .top
+    var inset: CGFloat = 4
+    @ViewBuilder let content: (Item) -> Content
+    @State private var position: Item.ID?
+    @State private var width: CGFloat = 800
+    @State private var hovering = false
+
+    private var pageSize: Int { max(1, Int((width - inset * 2) / (itemWidth + spacing)) - 1) }
+    private var index: Int { items.firstIndex { $0.id == position } ?? 0 }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: alignment, spacing: spacing) {
+                ForEach(items) { item in
+                    content(item).id(item.id)
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.vertical, 14)
+            .padding(.horizontal, inset)
+        }
+        .scrollPosition(id: $position, anchor: .leading)
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { width = geo.size.width }
+                    .onChange(of: geo.size.width) { width = geo.size.width }
+            }
+        }
+        .overlay(alignment: .leading) {
+            RowArrow(direction: -1, visible: hovering && index > 0) { step(-1) }
+        }
+        .overlay(alignment: .trailing) {
+            RowArrow(direction: 1, visible: hovering && index + pageSize < items.count) { step(1) }
+        }
+        .onHover { hovering = $0 }
+        .animation(.easeInOut(duration: 0.2), value: hovering)
+    }
+
+    private func step(_ direction: Int) {
+        guard !items.isEmpty else { return }
+        let target = min(max(index + direction * pageSize, 0), items.count - 1)
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { position = items[target].id }
+    }
+}
+
+/// Runder Pfeilknopf am Rand einer Reihe oder eines Titelbilds.
+struct RowArrow: View {
+    let direction: Int
+    var visible = true
+    var size: CGFloat = 40
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
+                .font(.system(size: size * 0.38, weight: .bold))
+                .foregroundStyle(Theme.text)
+                .frame(width: size, height: size)
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.text.opacity(0.08), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .scaleEffect(hovering ? 1.08 : 1)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .padding(.horizontal, 6)
+        .help(direction < 0 ? "Zurück" : "Weiter")
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
     }
 }

@@ -85,6 +85,7 @@ struct HomeView: View {
                 if !systemsWithGames.isEmpty { systemsSection }
                 if allGames.count > 8 { Shelf(title: Theme.title("Entdecken"), subtitle: "Eine Auswahl aus deiner Sammlung – jeden Tag neu.", games: picks(14, salt: 2)) }
                 if allGames.isEmpty && library.hasScanned { emptyLibrary }
+                HomebrewTeaser()
                 NewsTeaser()
             }
             .padding(.horizontal, 44)
@@ -295,6 +296,12 @@ struct HeroBanner: View {
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .shadow(color: .black.opacity(0.15), radius: 30, y: 14)
         .overlay(alignment: .bottomTrailing) { dots }
+        .overlay(alignment: .leading) {
+            RowArrow(direction: -1, visible: games.count > 1) { index = (index - 1 + games.count) % games.count }
+        }
+        .overlay(alignment: .trailing) {
+            RowArrow(direction: 1, visible: games.count > 1) { index = (index + 1) % games.count }
+        }
         .background {
             // unsichtbar prüfen, ob es einen Screenshot gibt
             GameArt(game: game, kind: .snap) { found in hasSnap[game.id] = found }

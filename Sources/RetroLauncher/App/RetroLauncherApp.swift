@@ -31,6 +31,7 @@ struct RetroLauncherApp: App {
     @State private var enrichment = EnrichmentService()
     @State private var skins = SkinManager()
     @State private var news = NewsService()
+    @State private var homebrew = HomebrewService()
 
     var body: some Scene {
         WindowGroup("RetroLauncher") {
@@ -78,7 +79,7 @@ struct RetroLauncherApp: App {
 
     private var dependencies: Dependencies {
         Dependencies(config: configStore, library: library, launcher: launcher, controller: controller, textures: textures,
-                     installer: installer, userData: userData, enrichment: enrichment, skins: skins, news: news)
+                     installer: installer, userData: userData, enrichment: enrichment, skins: skins, news: news, homebrew: homebrew)
     }
 }
 
@@ -94,6 +95,7 @@ struct Dependencies: ViewModifier {
     let enrichment: EnrichmentService
     let skins: SkinManager
     let news: NewsService
+    let homebrew: HomebrewService
 
     func body(content: Content) -> some View {
         content
@@ -107,5 +109,6 @@ struct Dependencies: ViewModifier {
             .environment(enrichment)
             .environment(skins)
             .environment(news)
+            .environment(homebrew)
     }
 }
