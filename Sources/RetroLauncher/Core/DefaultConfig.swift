@@ -1072,7 +1072,7 @@ enum DefaultConfig {
       "screenScraperId": 15,
       "wikiTitle": "Nintendo_DS",
       "wikidataPlatform": "Q170323",
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "megadrive",

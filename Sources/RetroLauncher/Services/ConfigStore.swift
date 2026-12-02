@@ -58,7 +58,8 @@ final class ConfigStore {
         if let systems = object["systems"] as? [[String: Any]] {
             for old in systems {
                 guard let id = old["id"] as? String, let index = fresh.systems.firstIndex(where: { $0.id == id }) else { continue }
-                if let enabled = old["enabled"] as? Bool { fresh.systems[index].enabled = enabled }
+                // Ab Version 6 ist der Nintendo DS standardmäßig aus (in den Einstellungen wieder einschaltbar)
+                if let enabled = old["enabled"] as? Bool, !(id == "nds" && version < 6) { fresh.systems[index].enabled = enabled }
                 if let emulator = old["emulator"] as? String, fresh.emulators[emulator] != nil {
                     fresh.systems[index].emulator = emulator
                     fresh.systems[index].core = old["core"] as? String
