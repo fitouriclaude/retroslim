@@ -190,7 +190,11 @@ struct TVHome: View {
 
     private func stage(_ game: Game) -> some View {
         let system = store.system(game.systemId)
-        return ZStack(alignment: .bottomLeading) {
+        // Feste Bühnenhöhe: Hintergrund und Text werden in diese Fläche gelegt, nichts kann sie vergrößern
+        return Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: 500)
+            .background {
             ZStack {
                 Color.black
                 CoverArt(game: game, style: .plain)
@@ -200,7 +204,7 @@ struct TVHome: View {
                 HStack {
                     Spacer()
                     GameArt(game: game, kind: .snap)
-                        .frame(width: 560)
+                        .frame(width: 560, height: 500)
                         .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .leading, endPoint: .trailing))
                         .opacity(0.9)
                 }
@@ -209,7 +213,8 @@ struct TVHome: View {
             }
             .id("stage-\(game.id)")
             .transition(.opacity)
-
+            }
+            .overlay(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 12) {
                 if Theme.effect == .arcade {
                     BlinkingText(text: "PRESS START").font(Theme.font(14, .bold)).foregroundStyle(Theme.accent)
@@ -247,9 +252,8 @@ struct TVHome: View {
             .padding(.bottom, 40)
             .id("stage-text-\(game.id)")
             .transition(.opacity.combined(with: .offset(y: 10)))
-        }
-        .frame(height: 500)
-        .clipped()
+            }
+            .clipped()
         .animation(.easeInOut(duration: 0.4), value: game.id)
     }
 
@@ -460,7 +464,9 @@ struct GameRow: View {
                 .frame(width: 44, alignment: .trailing)
             Text(stats.map { $0.playSeconds > 0 ? UserDataStore.formatPlaytime($0.playSeconds) : "" } ?? "")
                 .font(Theme.font(12)).foregroundStyle(Theme.secondaryText).monospacedDigit()
-                .frame(width: 64, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 70, alignment: .trailing)
             PlayCircleButton(size: 28) { actions.play(game) }
                 .opacity(hovering || isSelected ? 1 : 0)
         }

@@ -182,6 +182,11 @@ struct RootView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // eigener Hintergrund, damit die Liste darunter nicht durchscheint
+        .background {
+            if let sidebar = Theme.sidebar { sidebar } else { Rectangle().fill(.bar) }
+        }
+        .overlay(alignment: .top) { Divider().opacity(0.5) }
     }
 
     // MARK: Inhalt

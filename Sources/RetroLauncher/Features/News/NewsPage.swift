@@ -9,18 +9,21 @@ struct NewsImage: View {
     @State private var failed = false
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Theme.accent.opacity(0.35), Theme.accent2.opacity(0.25)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if failed || url == nil {
-                Image(systemName: "newspaper")
-                    .font(.system(size: 30, weight: .light))
-                    .foregroundStyle(.white.opacity(0.7))
+        // Die Fläche bestimmt die Größe, das Bild füllt sie nur aus (sonst drückt ein großes Bild das Layout auseinander)
+        LinearGradient(colors: [Theme.accent.opacity(0.35), Theme.accent2.opacity(0.25)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                if failed || url == nil {
+                    Image(systemName: "newspaper")
+                        .font(.system(size: 30, weight: .light))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
             }
-            if let file {
-                AsyncFileImage(url: file, maxPixel: maxPixel, contentMode: .fill)
+            .overlay {
+                if let file {
+                    AsyncFileImage(url: file, maxPixel: maxPixel, contentMode: .fill)
+                }
             }
-        }
-        .clipped()
+            .clipped()
         .task(id: url) {
             file = nil
             failed = false
@@ -362,6 +365,7 @@ struct SidebarHeadline: View {
             Text(item.title)
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Theme.text)
             HStack(spacing: 4) {
                 Circle().fill(item.categoryColor).frame(width: 5, height: 5)
