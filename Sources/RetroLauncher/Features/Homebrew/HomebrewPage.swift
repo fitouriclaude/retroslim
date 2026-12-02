@@ -51,6 +51,7 @@ struct HomebrewPage: View {
     @Environment(ConfigStore.self) private var store
     @State private var detail: HomebrewGame?
     @State private var heroIndex = 0
+    @State private var heroHover = false
 
     private var config: HomebrewConfig? { store.config.homebrew }
     private struct Platform: Identifiable {
@@ -161,6 +162,7 @@ struct HomebrewPage: View {
         }
         .frame(height: 420)
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .onHover { heroHover = $0 }
         .overlay(alignment: .leading) {
             RowArrow(direction: -1, visible: games.count > 1) { withAnimation(.easeInOut(duration: 0.5)) { heroIndex = (heroIndex - 1 + games.count) % games.count } }
         }
@@ -171,6 +173,8 @@ struct HomebrewPage: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 if Task.isCancelled { break }
+                // Nicht weiterblättern, solange die Maus auf dem Titelbild ist
+                if heroHover || detail != nil { continue }
                 withAnimation(.easeInOut(duration: 0.7)) { heroIndex = (heroIndex + 1) % games.count }
             }
         }
@@ -264,13 +268,15 @@ struct HomebrewGetButton: View {
     @Environment(\.gameActions) private var actions
     let game: HomebrewGame
     var large = false
+    /// Schließt die Detailansicht beim Spielstart (nur innerhalb des Sheets gesetzt)
+    var onPlay: (() -> Void)? = nil
 
     var body: some View {
         let state = homebrew.states[game.slug] ?? .idle
         if state == .loading {
             ProgressView().controlSize(.small).padding(.horizontal, 20)
         } else if homebrew.isInstalled(game, config: store.config) {
-            Button { play() } label: { Label("Spielen", systemImage: "play.fill") }
+            Button { onPlay?(); play() } label: { Label("Spielen", systemImage: "play.fill") }
                 .buttonStyle(PillButtonStyle(large: large))
         } else {
             Button {
@@ -284,11 +290,16 @@ struct HomebrewGetButton: View {
     }
 
     private func play() {
-        guard let target = homebrew.destination(for: game, config: store.config) else { return }
-        if let found = library.allGames.first(where: { $0.url.standardizedFileURL == target.standardizedFileURL }) {
+        guard let target = homebrew.destination(for: game, config: store.config),
+              let systemId = homebrew.systemId(for: game, config: store.config) else { return }
+        let path = target.resolvingSymlinksInPath().path
+        if let found = library.allGames.first(where: { $0.systemId == systemId && $0.url.resolvingSymlinksInPath().path == path }) {
             actions.play(found)
         } else {
-            library.scan(config: store.config)
+            // Noch nicht gescannt: direkt starten
+            let stem = target.deletingPathExtension().lastPathComponent
+            actions.play(Game(id: target.path, url: target, title: game.title, fileName: target.lastPathComponent, stem: stem,
+                              systemId: systemId, size: 0, baseDir: target.deletingLastPathComponent()))
         }
     }
 }
@@ -319,7 +330,7 @@ struct HomebrewDetail: View {
                         Text([game.developer, game.year].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.callout).foregroundStyle(Theme.secondaryText)
                         HStack(spacing: 10) {
-                            HomebrewGetButton(game: game, large: true)
+                            HomebrewGetButton(game: game, large: true, onPlay: { dismiss() })
                             if let site = game.website, let url = URL(string: site) {
                                 Button { NSWorkspace.shared.open(url) } label: { Label("Webseite", systemImage: "safari") }
                                     .buttonStyle(PillButtonStyle(prominent: false, large: true))
