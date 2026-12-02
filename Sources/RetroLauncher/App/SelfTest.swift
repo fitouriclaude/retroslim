@@ -31,6 +31,8 @@ enum SelfTest {
         let badOptions = config.systems.flatMap { s in (s.options ?? []).filter { config.emulators[$0.emulator] == nil }.map { "\(s.id):\($0.emulator)" } }
         check(badOptions.isEmpty, "Emulator-Optionen gültig", "\(badOptions)")
         check(config.emulators.values.allSatisfy { $0.install != nil }, "Jeder Emulator hat eine Download-Quelle")
+        check(config.systems.first { $0.id == "n64" }?.basePatches?.contains { $0.key == "video_driver" && $0.value == "\"glcore\"" } == true,
+              "N64 startet mit OpenGL (sonst schwarzes Bild mit dem Metal-Treiber)")
 
         // 2. Automatische Systemerkennung bei beliebiger Ordnerstruktur
         let root = base.appendingPathComponent("Sammlung")

@@ -180,7 +180,7 @@ enum LaunchPlanner {
         }
 
         var upscaleArgs: [String] = []
-        var patches: [IniPatch] = emu.basePatches ?? []
+        var patches: [IniPatch] = (emu.basePatches ?? []) + (system.basePatches ?? [])
         if config.upscaling.enabled && system.upscale != false {
             upscaleArgs = emu.upscaleArgs ?? []
             patches += (emu.iniPatches ?? []) + (system.iniPatches ?? [])

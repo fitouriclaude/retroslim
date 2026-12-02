@@ -3,7 +3,7 @@ import Foundation
 /// Gesamte Konfiguration – wird aus config.json gelesen.
 /// Alles, was Pfade, Systeme, Emulatoren und Controller betrifft, steht dort und nicht im Code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 5
+    static let currentVersion = 6
 
     var version: Int
     var hinweise: [String]?
@@ -186,6 +186,8 @@ struct SystemConfig: Codable, Equatable, Hashable, Identifiable {
     var directoryMarker: String?
     var upscale: Bool?
     var iniPatches: [IniPatch]?
+    /// Immer beim Start (z. B. Grafiktreiber für Cores, die OpenGL brauchen)
+    var basePatches: [IniPatch]?
     /// Shader dieses Systems (ID aus `ShaderPreset`), sonst Standard aus `game.defaultShader`
     var shader: String?
     /// Interne Auflösung dieses Systems, sonst `upscaling.factor`

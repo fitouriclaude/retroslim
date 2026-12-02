@@ -4,7 +4,7 @@ import Foundation
 enum DefaultConfig {
     static let json = ###"""
 {
-  "version": 5,
+  "version": 6,
   "hinweise": [
     "RetroLauncher-Konfiguration. Liegt unter ~/Library/Application Support/RetroLauncher/config.json.",
     "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
@@ -930,7 +930,24 @@ enum DefaultConfig {
           "file": "~/Library/Application Support/RetroArch/config/Mupen64Plus-Next/Mupen64Plus-Next.opt",
           "section": "",
           "key": "mupen64plus-43screensize",
-          "value": "\"{w4x3}x{h4x3}\""
+          "value": "\"{w4x3}x{h4x3}\"",
+          "create": true
+        }
+      ],
+      "basePatches": [
+        {
+          "file": "~/Library/Application Support/RetroArch/config/Mupen64Plus-Next/Mupen64Plus-Next.cfg",
+          "section": "",
+          "key": "video_driver",
+          "value": "\"glcore\"",
+          "create": true
+        },
+        {
+          "file": "~/Library/Application Support/RetroArch/config/Mupen64Plus-Next/Mupen64Plus-Next.opt",
+          "section": "",
+          "key": "mupen64plus-rdp-plugin",
+          "value": "\"gliden64\"",
+          "create": true
         }
       ]
     },
@@ -1229,6 +1246,15 @@ enum DefaultConfig {
           "section": "",
           "key": "reicast_internal_resolution",
           "value": "\"{w4x3}x{h4x3}\""
+        }
+      ],
+      "basePatches": [
+        {
+          "file": "~/Library/Application Support/RetroArch/config/Flycast/Flycast.cfg",
+          "section": "",
+          "key": "video_driver",
+          "value": "\"glcore\"",
+          "create": true
         }
       ]
     },
