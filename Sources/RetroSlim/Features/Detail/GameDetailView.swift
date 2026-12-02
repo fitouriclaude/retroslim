@@ -110,11 +110,8 @@ struct GameDetailView: View {
             .allowsHitTesting(false)
 
             HStack(alignment: .bottom, spacing: 28) {
-                CoverArt(game: game, style: .plain)
-                    .frame(width: 168, height: 224)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+                CoverArt(game: game, style: .card, cardRadius: 14)
+                    .frame(width: 224, height: 224)
                 VStack(alignment: .leading, spacing: 9) {
                     Text((system?.name ?? "").uppercased())
                         .font(Theme.eyebrow)
@@ -130,6 +127,7 @@ struct GameDetailView: View {
                     if !metaLine.isEmpty {
                         Text(metaLine).font(Theme.font(15, .medium)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
                     }
+                    LanguagePicker(game: game)
                     HStack(spacing: 12) {
                         Button { dismiss(); actions.play(game) } label: { Label("Spielen", systemImage: "play.fill") }
                             .buttonStyle(PillButtonStyle(large: true))
@@ -172,8 +170,8 @@ struct GameDetailView: View {
                 Text("Zu diesem Spiel wurde keine Beschreibung gefunden.").foregroundStyle(Theme.secondaryText)
             }
             facts
-            CheatSection(game: game)
-            SaveStateSection(game: game)
+            CheatSection(game: library.effective(game))
+            SaveStateSection(game: library.effective(game))
             GameTextureSection(game: game)
             footer
         }
@@ -193,8 +191,9 @@ struct GameDetailView: View {
             rows.append(("Emulator", emu.name + (system.core.map { " · \($0)" } ?? "")))
             if emu.shaderArgs != nil { rows.append(("Shader", ShaderPreset.find(store.config.shaderID(for: system))?.name ?? "Aus")) }
         }
-        rows.append(("Datei", game.fileName))
-        if game.size > 0 { rows.append(("Größe", ByteCountFormatter.string(fromByteCount: game.size, countStyle: .file))) }
+        let file = library.effective(game)
+        rows.append(("Datei", file.fileName))
+        if file.size > 0 { rows.append(("Größe", ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))) }
         return InfoTable(rows: rows)
     }
 
@@ -341,11 +340,8 @@ struct GameDetailView: View {
             }
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 8) {
-                    CoverArt(game: game, style: .plain)
-                        .aspectRatio(0.75, contentMode: .fit)
-                        .frame(width: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .shadow(color: Theme.shadow, radius: 14, y: 6)
+                    CoverArt(game: game, style: .card, cardRadius: 14, cardAlignment: .top)
+                        .frame(width: 220, height: 293)
                     Text("Cover").font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
                 }
                 if !titleFound && !snapFound {
@@ -436,5 +432,43 @@ struct InfoTable: View {
             }
         }
         .card()
+    }
+}
+
+
+/// Sprachfassungen eines Spiels: mehrere → wählbar, eine → nur angezeigt.
+struct LanguagePicker: View {
+    @Environment(LibraryStore.self) private var library
+    let game: Game
+
+    var body: some View {
+        let variants = library.variants(for: game)
+        let chosen = library.chosenLanguage(for: game)
+        if variants.count == 1, let only = variants.first {
+            Label(only.name, systemImage: "globe")
+                .font(Theme.font(13, .semibold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .padding(.horizontal, 11).padding(.vertical, 5)
+                .background(Color.white.opacity(0.12), in: Capsule())
+        } else if variants.count > 1 {
+            HStack(spacing: 6) {
+                Image(systemName: "globe")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.7))
+                ForEach(variants) { variant in
+                    let selected: Bool = variant.language == chosen
+                    Button { library.choose(language: variant.language, for: game) } label: {
+                        Text(variant.name)
+                            .font(Theme.font(13, .semibold))
+                            .foregroundStyle(selected ? Color.black : Color.white)
+                            .padding(.horizontal, 11).padding(.vertical, 5)
+                            .background(selected ? Color.white : Color.white.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(variant.game.fileName)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: chosen)
+        }
     }
 }

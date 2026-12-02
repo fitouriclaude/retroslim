@@ -11,12 +11,20 @@ enum Theme {
     static var sidebar: Color? { skin.colors.sidebar?.color }
     static var text: Color { skin.colors.text?.color ?? .primary }
     static var secondaryText: Color { skin.colors.secondaryText.color }
-    static var accent: Color { skin.colors.accent.color }
+    static var accent: Color { ActiveSkin.accent.color }
+    /// Dunklere Akzentfarbe (Verläufe in Glas-Titeln)
+    static var accentDeep: Color {
+        let base = SkinColor.nsColor(ActiveSkin.accent.light)
+        return Color(nsColor: base.blended(withFraction: 0.38, of: .black) ?? base)
+    }
+    /// Helles Glas-Theme („Liquid“)
+    static var liquid: Bool { skin.themeEffect == .liquid }
     static var accent2: Color { skin.colors.accent2?.color ?? accent }
     /// Schrift-/Symbolfarbe auf der Akzentfarbe (Schwarz auf hellem Akzent, sonst Weiß)
     static var onAccent: Color {
         let dark = skin.colorScheme == .dark
-        let hex = dark ? (skin.colors.accent.dark ?? skin.colors.accent.light) : skin.colors.accent.light
+        let accent = ActiveSkin.accent
+        let hex = dark ? (accent.dark ?? accent.light) : accent.light
         let c = SkinColor.nsColor(hex).usingColorSpace(.sRGB) ?? .white
         let luminance = 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
         return luminance > 0.65 ? .black : .white
@@ -90,15 +98,18 @@ struct PillButtonStyle: ButtonStyle {
 
         private var textColor: Color {
             if prominent { return Theme.onAccent }
+            if Theme.liquid { return Theme.accentDeep }
             return Theme.glass ? Theme.text : Theme.accent
         }
 
         @ViewBuilder
         private var pillBackground: some View {
-            if Theme.glass && !prominent {
+            if Theme.liquid {
+                LiquidPill(prominent: prominent, hovering: hovering)
+            } else if Theme.glass && !prominent {
                 let fill: Color = Color.white.opacity(hovering ? 0.1 : 0.055)
                 Capsule().fill(fill)
-                    .overlay(Capsule().strokeBorder(Glass.buttonStroke, lineWidth: 0.75))
+                    .overlay(Capsule().strokeBorder(GlassStyle.buttonStroke, lineWidth: 0.75))
             } else {
                 let fill: Color = prominent ? Theme.accent : Theme.accent.opacity(hovering ? 0.16 : 0.1)
                 Capsule().fill(fill)
@@ -108,7 +119,12 @@ struct PillButtonStyle: ButtonStyle {
 }
 
 /// Vorbereitete Verläufe für die Glasflächen (Theme „Darkmeta“) – einmal erzeugt, eindeutig typisiert.
-enum Glass {
+enum GlassStyle {
+    static let liquidFill: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.55), Color.white.opacity(0.12)], startPoint: .top, endPoint: .bottom)
+    static let liquidStroke: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.95), Color.white.opacity(0.35), Color.white.opacity(0.7)],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
     static let buttonStroke: LinearGradient = LinearGradient(
         colors: [Color.white.opacity(0.28), Color.white.opacity(0.06)], startPoint: .top, endPoint: .bottom)
     static let cardFill: LinearGradient = LinearGradient(
@@ -149,7 +165,11 @@ struct CardBackground: ViewModifier {
     var radius: CGFloat?
     func body(content: Content) -> some View {
         let shape: RoundedRectangle = RoundedRectangle(cornerRadius: radius ?? Theme.cornerRadius, style: .continuous)
-        if Theme.glass {
+        if Theme.liquid {
+            content
+                .background { LiquidCardShape(shape: shape) }
+                .shadow(color: Color.black.opacity(0.07), radius: 22, y: 10)
+        } else if Theme.glass {
             // Glas ohne Weichzeichner (schnell beim Scrollen): leicht durchscheinend, Lichtkante oben, Haarlinie
             content
                 .background { GlassCardShape(shape: shape) }
@@ -169,13 +189,69 @@ private struct GlassCardShape: View {
         let base: Color = Theme.card.opacity(0.72)
         ZStack {
             shape.fill(base)
-            shape.fill(Glass.cardFill)
-            shape.strokeBorder(Glass.cardStroke, lineWidth: 0.75)
+            shape.fill(GlassStyle.cardFill)
+            shape.strokeBorder(GlassStyle.cardStroke, lineWidth: 0.75)
+        }
+    }
+}
+
+/// Helles Glas für Karten: milchig-weiß, Lichtkante oben, zarte Kontur – ohne Weichzeichner (schnell in Listen).
+private struct LiquidCardShape: View {
+    let shape: RoundedRectangle
+
+    var body: some View {
+        ZStack {
+            shape.fill(Color.white.opacity(0.58))
+            shape.fill(GlassStyle.liquidFill)
+            shape.strokeBorder(GlassStyle.liquidStroke, lineWidth: 1)
+        }
+    }
+}
+
+/// Knopf aus Glas: echtes Liquid Glass ab macOS 26, sonst milchiges Glas.
+private struct LiquidPill: View {
+    let prominent: Bool
+    let hovering: Bool
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            if prominent {
+                Capsule().fill(Color.clear)
+                    .glassEffect(SwiftUI.Glass.regular.tint(Theme.accent).interactive(), in: Capsule())
+            } else {
+                Capsule().fill(Color.clear)
+                    .glassEffect(SwiftUI.Glass.regular.interactive(), in: Capsule())
+            }
+        } else {
+            let fill: Color = prominent ? Theme.accent : Color.white.opacity(hovering ? 0.8 : 0.6)
+            Capsule().fill(fill)
+                .overlay(Capsule().fill(GlassStyle.liquidFill))
+                .overlay(Capsule().strokeBorder(GlassStyle.liquidStroke, lineWidth: 1))
+        }
+    }
+}
+
+/// Große Überschriften als Glas: Verlauf in der Akzentfarbe, helle Lichtkante, farbiger Schein (nur Liquid).
+struct GlassTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        if Theme.liquid {
+            let fill: LinearGradient = LinearGradient(colors: [Theme.accentDeep, Theme.accent], startPoint: .top, endPoint: .bottom)
+            let shine: LinearGradient = LinearGradient(colors: [Color.white.opacity(0.7), Color.white.opacity(0)],
+                                                       startPoint: .top, endPoint: .center)
+            content
+                .foregroundStyle(fill)
+                .overlay { content.foregroundStyle(shine).allowsHitTesting(false) }
+                .shadow(color: Color.white.opacity(0.95), radius: 0, x: 0, y: 1.5)
+                .shadow(color: Theme.accent.opacity(0.35), radius: 18, x: 0, y: 8)
+        } else {
+            content
         }
     }
 }
 
 extension View {
+    func glassTitle() -> some View { modifier(GlassTitle()) }
+
     func card(radius: CGFloat? = nil) -> some View { modifier(CardBackground(radius: radius)) }
 }
 

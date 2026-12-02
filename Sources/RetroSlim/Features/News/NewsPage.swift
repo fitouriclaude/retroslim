@@ -161,7 +161,7 @@ struct NewsPage: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Theme.title("Retronews")).font(Theme.hero(54)).tracking(-1)
+                    Text(Theme.title("Retronews")).font(Theme.hero(54)).tracking(-1).glassTitle()
                     Text("Szene, Mods, Homebrew und Emulation – das Neueste aus der Retro-Welt.")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)

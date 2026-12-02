@@ -1,6 +1,6 @@
 # RetroSlim – Übergabe für neue Chats
 
-Stand: 2. Dezember 2026, 22:10 Uhr, Version 5.4.0 (gebaut, getestet), Konfiguration v13.
+Stand: 2. Dezember 2026, 22:55 Uhr, Version 5.5.0 (gebaut, getestet), Konfiguration v13.
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
 ## Arbeitsweise des Nutzers
@@ -50,6 +50,12 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
 ## Funktionen (Stand)
 - **Themes** (`Support/Skins/*.json`: layout classic/showcase/tv, effect none/vaporwave/aurora/meta, `headlineFont`): Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta.
+- **Sprachfassungen** (5.5.0, `Services/RomLanguage.swift`): `RomLanguage.detect` (No-Intro, GoodTools, [T+Ger]), `GroupedLibrary.build` fasst je System + bereinigtem Titel zusammen (Discs getrennt), Haupteintrag = beste Datei in bevorzugter Sprache (`quality`: [!], Rev, Beta/Proto/Hack abgewertet). `LibraryStore.games` enthält nur Haupteinträge; `variants(for:)`, `chosenLanguage`, `choose(language:)` (UserDefaults `romLanguages`), `effective(_:)` = gestartete Datei. Spielzeit zählt auf den Haupteintrag (`primaryId`), alte Einzel-Statistiken werden beim Scan übertragen (`UserDataStore.merge`). Detail-Popup: `LanguagePicker` unter dem Titel; Cheats/Spielstände gelten für die gewählte Fassung.
+- **Liquid** (5.5.0): helles Glas-Theme, `effect: liquid`, `accentAdjustable` → Farbregler + 8 Vorschläge in Einstellungen → Themes (UserDefaults `customAccent`, `ActiveSkin.accent`). `LiquidBackdrop` (treibende Farbfelder, 15 fps, pausiert inaktiv), `LiquidCardShape` (milchiges Glas ohne Blur), `LiquidPill` (echtes `glassEffect` ab macOS 26, sonst Ersatz), `.glassTitle()` für große Überschriften. Eigener Typ heißt `GlassStyle` (SwiftUI hat ab macOS 26 selbst `Glass`).
+- **Cover nie beschnitten** (5.5.0): `CoverArt(style: .card)` – Karte schmiegt sich ans Seitenverhältnis (Titelbild, Details, Showcase-Karussell, Galerie). `.plain` nur noch für Hintergründe.
+- **Popup-Hintergrund** (5.5.0): `NSVisualEffectView` (withinWindow) + 42 % Schwarz.
+- **App-Icon** (5.5.0): `Support/AppIcon.svg` (fette kursive Helvetica „Retro“/„Slim“, Schwarz-Weiß) → `AppIcon.iconset` (mit rsvg-convert erzeugt).
+- **Titelbild (Klassisch)** pausiert den Auto-Wechsel, solange die Maus darauf ist. **Cheats** werden erst per Klick oder Suche aufgeklappt.
 - **Darkmeta** (5.4.0, Stil nach oberhaeuser.info): Fast-Schwarz, Elfenbein-Akzent, Serifen-Überschriften (`headlineFont: serif`, New York medium), `Theme.glass`: Karten/Knöpfe/Titelbild als Glas ohne Blur (`enum Glass`, `GlassCardShape`, `HeroGlassEdge`), gedämpftes Titelbild. Hintergrund `MetaBackdrop`: Lichtfelder, Rasterlinien, Filmkorn (gekachelte Textur), zwei Fibonacci-Punktkugeln (`MetaDotField`, einmal gezeichnet, nur gedreht, TimelineView 30 fps, pausiert wenn die App inaktiv ist). Aktiv beim Nutzer. (Gelöscht in 5.3.0: Kompakt, Arcade-Automat, Retro-Magazin, Graphit, Game Boy, Famicom, Sammlerregal samt Verpackungs-Code.)
 - **TV-Modus** (`Features/Home/TVHome.swift`): Kinobühne (68 % der Fensterhöhe) mit Screenshot rechts (pixelgenau, langsamer Kamerazoom), Konsolenlogo, Titel, Info-Chips, Spielen/Details/Favorit, Seitenpunkte, Auto-Wechsel alle 9 s. Reihen: Weiterspielen als breite Screenshot-Karten, Hochformat-Kacheln mit tvOS-Fokus und Lichtreflex, Konsolen-Kacheln, je System eine Reihe.
 - **Startseiten-Rubriken** (`Features/Home/HomeSections.swift`): Reihenfolge/Sichtbarkeit in UserDefaults `homeSections` („recent,-top100,…“), Einstellungen → Startseite mit Drag & Drop (List.onMove) und Schaltern. Gilt für alle drei Aufbauten.
@@ -75,5 +81,7 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - GTA San Andreas: HD-Texturen im eigentlichen Spiel mit dem PS4-Controller prüfen (der Nutzer).
 - Wenn PR #664 im offiziellen Core landet, kann der mitgelieferte N64-Core entfallen.
 
-## Aktueller Arbeitsstand (2.12.2026, 22:10 Uhr)
-5.4.0 gebaut, Selbsttests grün, liegt in `build/`, auf GitHub gepusht. Getestet auf dem MacBook-Display: Popup bleibt bei Klick ins Popup offen und schließt bei Klick daneben, Cheats (Rubriken, 1.753 bei SM64), Darkmeta. Offen/Idee: Titelbild (Klassisch) wechselt manchmal genau beim Klick auf „Mehr erfahren“ – Auto-Wechsel bei Hover pausieren.
+## Aktueller Arbeitsstand (2.12.2026, 22:55 Uhr)
+5.5.0 gebaut, Selbsttests grün, liegt in `build/`, auf GitHub gepusht. Getestet: Liquid, Popup mit Weichzeichner, vollständige Cover, Sprachanzeige (5.581 → 5.548 Einträge). Aktives Theme: Liquid (vorher Showcase).
+
+**Nächster Auftrag (vom Nutzer gewünscht, noch offen):** Einstellungen → Allgemein: App-Sprache Deutsch/Englisch wählbar, gesamte Oberfläche übersetzen (Vorschlag: `Localizable.xcstrings` bzw. eigene `L10n`-Tabelle, da swiftc ohne Xcode-Bundle-Ressourcen baut → Texte als Swift-Wörterbuch, Umschalten ohne Neustart über eine Observable-Einstellung).

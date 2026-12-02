@@ -81,8 +81,9 @@ struct CoverPlaceholder: View {
 // MARK: - Cover
 
 struct CoverArt: View {
-    /// tile: Kachel; plain: füllend; glow: weicher Farbschein für Hintergründe – ohne teuren Weichzeichner
-    enum Style { case tile, plain, glow }
+    /// tile: Kachel; plain: füllend (nur für Hintergründe); glow: weicher Farbschein – ohne teuren Weichzeichner;
+    /// card: ganzes Cover im echten Seitenverhältnis, Ecken, Lichtkante und Schatten direkt am Bild (nie beschnitten)
+    enum Style { case tile, plain, glow, card }
 
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
@@ -90,13 +91,38 @@ struct CoverArt: View {
     let game: Game
     var style: Style = .tile
     var compact = false
+    /// Nur `.card`: Eckenradius und Ausrichtung im verfügbaren Rahmen
+    var cardRadius: CGFloat = 14
+    var cardAlignment: Alignment = .bottom
     @State private var url: URL?
     @State private var token = -1
     @State private var loadedFor = ""
 
     private var system: SystemConfig? { store.system(game.systemId) }
 
-    var body: some View { flat }
+    var body: some View {
+        if style == .card { card } else { flat }
+    }
+
+    /// Cover vollständig zeigen: Die Karte schmiegt sich an das Seitenverhältnis an, statt das Bild zu beschneiden.
+    private var card: some View {
+        let shape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+        return ZStack {
+            if let url {
+                AsyncFileImage(url: url, maxPixel: 700, contentMode: .fit)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
+                    .shadow(color: Color.black.opacity(0.4), radius: 20, y: 10)
+                    .transition(.opacity)
+            } else {
+                CoverPlaceholder(title: game.title, system: system, compact: compact)
+                    .aspectRatio(0.75, contentMode: .fit)
+                    .clipShape(shape)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cardAlignment)
+        .task(id: taskKey) { await load() }
+    }
 
     private var flat: some View {
         ZStack {
@@ -126,6 +152,8 @@ struct CoverArt: View {
                 case .glow:
                     AsyncFileImage(url: url, maxPixel: 10, contentMode: .fill, smooth: true)
                         .transition(.opacity)
+                case .card:
+                    EmptyView()   // eigene Darstellung in `card`
                 }
             }
         }
@@ -416,7 +444,7 @@ struct SectionHeader<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .lastTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(Theme.sectionTitle).tracking(-0.3)
+                Text(title).font(Theme.sectionTitle).tracking(-0.3).glassTitle()
                 if let subtitle { Text(subtitle).font(.system(size: 15)).foregroundStyle(Theme.secondaryText) }
             }
             Spacer()

@@ -142,15 +142,17 @@ private struct CarouselCover: View {
     let game: Game
     let focused: Bool
 
+    private var focusGlow: Color {
+        guard focused else { return Color.clear }
+        return Theme.accent.opacity(Theme.effect == .none ? 0.2 : 0.5)
+    }
+
     var body: some View {
-        CoverArt(game: game, style: .plain)
-            .clipShape(RoundedRectangle(cornerRadius: max(Theme.cornerRadius - 4, 3), style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: max(Theme.cornerRadius - 4, 3), style: .continuous)
-                .strokeBorder(focused ? Theme.accent.opacity(Theme.effect == .vaporwave ? 0.9 : 0) : .white.opacity(0.08), lineWidth: 2))
-            .shadow(color: focused ? Theme.accent.opacity(Theme.effect == .none ? 0.2 : 0.55) : .black.opacity(0.4), radius: focused ? 30 : 14, y: 12)
+        CoverArt(game: game, style: .card, cardRadius: max(Theme.cornerRadius - 4, 3))
+            .shadow(color: focusGlow, radius: focused ? 30 : 0, y: 12)
             // Spiegelung auf dem Boden
             .background(alignment: .bottom) {
-                CoverArt(game: game, style: .plain)
+                CoverArt(game: game, style: .card, cardRadius: max(Theme.cornerRadius - 4, 3))
                     .scaleEffect(x: 1, y: -1)
                     .opacity(0.18)
                     .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .center))

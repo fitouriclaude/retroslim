@@ -11,6 +11,10 @@ struct CheatSection: View {
     @State private var loading = true
     @State private var filter = ""
     @State private var scope: Scope = .all
+    /// Liste und Filter erst auf Klick oder bei der Suche zeigen
+    @State private var expanded = false
+
+    private var showsList: Bool { expanded || !filter.trimmingCharacters(in: .whitespaces).isEmpty }
 
     enum Scope: Hashable {
         case all, active
@@ -50,8 +54,23 @@ struct CheatSection: View {
                     Text("Für dieses Spiel gibt es in der Datenbank keine Cheats.")
                         .font(Theme.font(14)).foregroundStyle(Theme.secondaryText)
                 } else {
-                    controls
-                    list
+                    HStack(spacing: 10) {
+                        searchField
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() }
+                        } label: {
+                            Label(expanded ? "Einklappen" : "Alle \(cheats.count.formatted()) anzeigen",
+                                  systemImage: expanded ? "chevron.up" : "chevron.down")
+                        }
+                        .buttonStyle(PillButtonStyle(prominent: false))
+                    }
+                    if showsList {
+                        Group {
+                            controls
+                            list
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
                     Text("Angehakte Cheats sind beim Start aktiv. Im Spiel schaltest du sie über „Cheats“ in der Spielleiste um.")
                         .font(Theme.font(12)).foregroundStyle(Theme.secondaryText)
                 }
@@ -69,20 +88,6 @@ struct CheatSection: View {
     private var controls: some View {
         let counts = counts
         return VStack(alignment: .leading, spacing: 10) {
-            if cheats.count > 6 {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondaryText)
-                    TextField("Cheats durchsuchen", text: $filter)
-                        .textFieldStyle(.plain)
-                    if !filter.isEmpty {
-                        Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText) }
-                            .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.text.opacity(0.06), in: Capsule())
-                .frame(maxWidth: 340)
-            }
             if counts.count > 1 || !enabled.isEmpty {
                 FlowLayout(spacing: 6) {
                     chip("Alle", icon: "square.grid.2x2", count: cheats.count, selected: scope == .all) { scope = .all }
@@ -97,6 +102,21 @@ struct CheatSection: View {
                 }
             }
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondaryText)
+            TextField("Cheats durchsuchen", text: $filter)
+                .textFieldStyle(.plain)
+            if !filter.isEmpty {
+                Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Theme.text.opacity(0.06), in: Capsule())
+        .frame(maxWidth: 340)
     }
 
     private func chip(_ title: String, icon: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -194,6 +214,7 @@ struct CheatSection: View {
         loading = true
         scope = .all
         filter = ""
+        expanded = false
         enabled = CheatService.enabled(for: game)
         let current = game
         // Datei lesen und einordnen im Hintergrund – große Listen blockieren sonst die Oberfläche

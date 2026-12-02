@@ -11,6 +11,7 @@ struct ThemeBackdrop: View {
             case .vaporwave: VaporwaveBackdrop()
             case .aurora: AuroraBackdrop()
             case .meta: MetaBackdrop()
+            case .liquid: LiquidBackdrop()
             }
         }
         .ignoresSafeArea()
@@ -310,4 +311,57 @@ enum MetaGrain {
         else { return Image(systemName: "circle") }
         return Image(decorative: cg, scale: 2)
     }()
+}
+
+// MARK: - Liquid
+
+/// Heller, ruhiger Hintergrund: weiche Farbfelder in der Akzentfarbe, die langsam treiben
+/// (15 Bilder/s, nur Verschiebung, pausiert im Hintergrund) – darüber liegt das Glas.
+private struct LiquidBackdrop: View {
+    @State private var active = NSApp.isActive
+
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !active)) { context in
+                LiquidBlobs(size: geo.size, time: context.date.timeIntervalSinceReferenceDate)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in active = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in active = false }
+    }
+}
+
+private struct LiquidBlobs: View {
+    let size: CGSize
+    let time: Double
+
+    var body: some View {
+        let w: CGFloat = size.width
+        let h: CGFloat = size.height
+        let long: CGFloat = max(w, h)
+        let t: Double = time / 18
+        let dx1: CGFloat = CGFloat(sin(t)) * w * 0.06
+        let dy1: CGFloat = CGFloat(cos(t * 0.8)) * h * 0.05
+        let dx2: CGFloat = CGFloat(cos(t * 0.7)) * w * 0.07
+        let dy2: CGFloat = CGFloat(sin(t * 0.9)) * h * 0.06
+        let accent: [Color] = [Theme.accent.opacity(0.30), Theme.accent.opacity(0)]
+        let second: [Color] = [Theme.accent2.opacity(0.22), Theme.accent2.opacity(0)]
+        let light: [Color] = [Color.white.opacity(0.9), Color.white.opacity(0)]
+        let r1: CGFloat = long * 0.55
+        let r2: CGFloat = long * 0.5
+        let r3: CGFloat = long * 0.45
+        return ZStack {
+            RadialGradient(colors: accent, center: .center, startRadius: 0, endRadius: r1)
+                .frame(width: r1 * 2, height: r1 * 2)
+                .position(x: w * 0.12 + dx1, y: h * 0.08 + dy1)
+            RadialGradient(colors: second, center: .center, startRadius: 0, endRadius: r2)
+                .frame(width: r2 * 2, height: r2 * 2)
+                .position(x: w * 0.92 + dx2, y: h * 0.3 + dy2)
+            RadialGradient(colors: light, center: .center, startRadius: 0, endRadius: r3)
+                .frame(width: r3 * 2, height: r3 * 2)
+                .position(x: w * 0.55 - dx1, y: h * 0.95 - dy2)
+        }
+        .frame(width: w, height: h)
+        .drawingGroup()
+    }
 }

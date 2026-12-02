@@ -226,12 +226,28 @@ enum SelfTest {
         // 6d. Themes mit eigenem Aufbau
         let layouts = Set(SkinCatalog.builtIn.map(\.themeLayout))
         check(layouts == Set(ThemeLayout.allCases), "Themes decken alle Aufbauten ab", "\(layouts)")
-        check(Set(SkinCatalog.builtIn.map(\.id)) == ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta"],
-              "Themes: Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta", "\(SkinCatalog.builtIn.map(\.id))")
+        check(Set(SkinCatalog.builtIn.map(\.id)) == ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta", "liquid"],
+              "Themes: Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta, Liquid", "\(SkinCatalog.builtIn.map(\.id))")
         check(SkinCatalog.builtIn.first { $0.id == "vaporwave" }?.themeEffect == .vaporwave, "Vaporwave mit eigenem Hintergrund")
         let darkmeta: Skin? = SkinCatalog.builtIn.first { $0.id == "darkmeta" }
         let darkmetaOK: Bool = darkmeta?.themeEffect == ThemeEffect.meta && darkmeta?.headlineDesign == Font.Design.serif
         check(darkmetaOK, "Darkmeta: Punktfeld und Serifen-Überschriften")
+        // ROM-Sprachen
+        let langA: [String] = RomLanguage.detect("Super Mario Kart (Germany)")
+        let langB: [String] = RomLanguage.detect("Zelda (Europe) (En,Fr,De)")
+        let langC: [String] = RomLanguage.detect("Chrono Trigger (U) [T+Ger1.0]")
+        let langD: [String] = RomLanguage.detect("Pokemon Red (UE) [!]")
+        check(langA == ["de"] && langB == ["en", "fr", "de"] && langC == ["de"] && langD == ["en"],
+              "ROM-Sprachen erkannt", "\(langA) \(langB) \(langC) \(langD)")
+        let romBase = URL(fileURLWithPath: "/tmp/x")
+        func rom(_ stem: String) -> Game {
+            Game(id: "/tmp/x/" + stem, url: romBase, title: LibraryScanner.cleanTitle(stem), fileName: stem + ".sfc", stem: stem,
+                 systemId: "snes", size: 1, baseDir: romBase)
+        }
+        let grouped = GroupedLibrary.build(["snes": [rom("Mario Kart (USA)"), rom("Mario Kart (Germany)"), rom("Mario Kart (USA) (Beta)"),
+                                                     rom("Final Fantasy (Japan) (Disc 1)"), rom("Final Fantasy (Japan) (Disc 2)")]])
+        check(grouped.games["snes"]?.count == 3 && grouped.files.values.contains { $0.count == 3 },
+              "ROM-Fassungen zusammengefasst, Discs getrennt", "\(grouped.games["snes"]?.map(\.stem) ?? [])")
         let cheatTitles: [String] = ["Infinite Lives", "Start on Level 5", "Max Money", "Master Code"]
         let cheatKinds: [CheatCategory] = cheatTitles.map { CheatCategory.of($0) }
         check(cheatKinds == [CheatCategory.health, CheatCategory.progress, CheatCategory.money, CheatCategory.master], "Cheats: Rubriken", "\(cheatKinds)")

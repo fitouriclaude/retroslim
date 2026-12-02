@@ -104,7 +104,7 @@ struct TopGamesPage: View {
                         .font(Theme.eyebrow).tracking(0.6)
                         .foregroundStyle(Theme.secondaryText)
                     Text("Die 100 besten Spiele.")
-                        .font(Theme.hero(54)).tracking(-1.2)
+                        .font(Theme.hero(54)).tracking(-1.2).glassTitle()
                     Text("Klassiker, die Kritiker und Fans immer wieder ganz oben sehen – von NES bis PS2. \(owned.count) davon sind in deiner Sammlung und mit einem Klick spielbereit.")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)

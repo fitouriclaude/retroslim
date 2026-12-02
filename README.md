@@ -19,6 +19,10 @@ Ergebnis: `build/RetroSlim.app` und `build/RetroSlim-<Version>.dmg`. Der Selbstt
 | Weiterspielen | RetroArch und PCSX2 speichern beim Beenden und laden beim nächsten Start. |
 | HD | interne Auflösung 3× (PCSX2, Dolphin, PPSSPP, N64, PS1, Dreamcast), ScaleFX-Shader für 2D |
 
+## Sprachfassungen
+
+Fassungen desselben Spiels (z. B. „Super Mario Kart (Germany)“ und „(USA)“) werden zu einem Eintrag zusammengefasst. Die Sprache wird aus dem Dateinamen erkannt (No-Intro-Regionen und Sprachlisten wie „(En,Fr,De)“, GoodTools-Kürzel wie „(U)“, „(G)“, Übersetzungs-Patches wie „[T+Ger]“). In den Details wählt man die Sprache; gibt es nur eine, wird sie angezeigt. Bevorzugt wird die Systemsprache des Macs. Neue Dateien werden beim Scannen automatisch der passenden Gruppe zugeordnet; Discs bleiben getrennt.
+
 ## Startseite
 
 Titelbild mit Weiterspielen, „Die 100 besten Spiele aller Zeiten“ (redaktionelle Bestenliste mit Abgleich gegen die eigene Sammlung, nach Konsole filterbar), Favoriten, Systeme (offizielle Logos) und täglich wechselnde Vorschläge. Der Aufbau hängt vom Theme ab. Die Rubriken unter dem Titelbild (Zuletzt gespielt, Top 100, Favoriten, Systeme, Entdecken, Homebrew, Retronews) lassen sich unter Einstellungen → Startseite per Drag & Drop sortieren und ausblenden. Der Würfel oben rechts schlägt ein zufälliges Spiel vor.
@@ -40,6 +44,7 @@ Einstellungen → Themes. Ein Theme bestimmt den Aufbau der Oberfläche, nicht n
 | TV-Modus | Kinobühne mit Screenshot und Konsolenlogo, Reihen pro System | wie Apple TV: Kamerazoom, Seitenpunkte, Kacheln mit Lichtreflex |
 | Vaporwave | Showcase | Sonnenuntergang mit bewegtem Neon-Gitter |
 | Mitternacht | Klassisch | tiefes Schwarz, kühles Blau, dezentes Polarlicht |
+| Liquid | Klassisch | hell, gläserne Karten und Knöpfe (echtes Liquid Glass ab macOS 26), große Glas-Titel, Akzentfarbe frei wählbar (Einstellungen → Themes) |
 | Darkmeta | Klassisch | Serifen-Überschriften, gläserne Flächen ohne Weichzeichner, Filmkorn, Rasterlinien, zwei langsam kreisende Punktkugeln (pausiert im Hintergrund) |
 
 Eigene Themes sind JSON-Dateien mit `layout` (classic, showcase, tv), `effect` (none, vaporwave, aurora, meta), optional `headlineFont` (serif, rounded, monospaced) und `colors`, siehe `Support/Skins`.

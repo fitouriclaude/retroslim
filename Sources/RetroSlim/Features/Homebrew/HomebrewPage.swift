@@ -103,7 +103,7 @@ struct HomebrewPage: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(Theme.title("Homebrew")).font(Theme.hero(54)).tracking(-1)
+                Text(Theme.title("Homebrew")).font(Theme.hero(54)).tracking(-1).glassTitle()
                 Text("Neue Spiele für alte Konsolen – kostenlos und legal, direkt von den Entwicklern.")
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)

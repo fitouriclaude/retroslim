@@ -34,6 +34,23 @@ final class UserDataStore {
         save()
     }
 
+    /// Spielzeit und Favoriten früherer Einzeldateien auf den zusammengefassten Eintrag übertragen.
+    func merge(primaryOf: [String: String]) {
+        var changed = false
+        for (fileId, primary) in primaryOf where fileId != primary {
+            guard let old = stats[fileId] else { continue }
+            var target = stats[primary] ?? GameStats()
+            target.favorite = target.favorite || old.favorite
+            target.playCount += old.playCount
+            target.playSeconds += old.playSeconds
+            if let last = old.lastPlayed, last > (target.lastPlayed ?? .distantPast) { target.lastPlayed = last }
+            stats[primary] = target
+            stats[fileId] = nil
+            changed = true
+        }
+        if changed { save() }
+    }
+
     func recent(from games: [Game], limit: Int = 12) -> [Game] {
         games.filter { stats[$0.id]?.lastPlayed != nil }
             .sorted { (stats[$0.id]?.lastPlayed ?? .distantPast) > (stats[$1.id]?.lastPlayed ?? .distantPast) }

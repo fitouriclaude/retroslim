@@ -347,10 +347,12 @@ struct RootView: View {
 
     // MARK: Aktionen
 
-    private func play(_ game: Game) {
+    private func play(_ chosen: Game) {
+        // Gewählte Sprachfassung starten (Spielzeit zählt für den zusammengefassten Eintrag)
+        let game = library.effective(chosen)
         guard let system = store.system(game.systemId) else { return }
         detailGame = nil
-        selection = game.id
+        selection = chosen.id
         // Fehlt der RetroArch-Core, wird er erst geladen und das Spiel danach gestartet
         if system.emulator == "retroarch", let core = system.core,
            FileManager.default.fileExists(atPath: (store.config.emulators["retroarch"]?.path ?? "").expandingTilde),
@@ -378,7 +380,7 @@ struct RootView: View {
     private func wireUp() {
         guard !wired else { return }
         wired = true
-        launcher.onSessionEnd = { id, seconds in userData.recordPlay(id, seconds: seconds) }
+        launcher.onSessionEnd = { id, seconds in userData.recordPlay(library.primaryId(for: id), seconds: seconds) }
         launcher.onRunningChanged = { running in controller.gameRunning = running }
         controller.onQuitRequest = { launcher.stop() }
         controller.onEvent = { event in handle(event) }
@@ -411,6 +413,7 @@ struct RootView: View {
             cacheGeneration = 3
         }
         library.onScanFinished = {
+            userData.merge(primaryOf: library.primaryOf)
             // Homebrew-Spiele dorthin legen, wo schon Spiele des Systems liegen
             var folders: [String: URL] = [:]
             for (system, games) in library.games {

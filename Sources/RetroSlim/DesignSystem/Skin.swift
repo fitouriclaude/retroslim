@@ -25,6 +25,8 @@ struct Skin: Codable, Identifiable, Equatable {
     var effect: String?
     /// Großbuchstaben-Überschriften, Laufschrift-Kopf u. Ä. – siehe ThemeLayout
     var headline: String?
+    /// Akzentfarbe in den Einstellungen frei wählbar (Farbregler)
+    var accentAdjustable: Bool?
     /// Eigene Schrift nur für große Überschriften: "serif" | "rounded" | "monospaced" (sonst wie `font`)
     var headlineFont: String?
 
@@ -72,7 +74,7 @@ enum ThemeLayout: String, CaseIterable {
 }
 
 enum ThemeEffect: String {
-    case none, vaporwave, aurora, meta
+    case none, vaporwave, aurora, meta, liquid
 }
 
 struct SkinColors: Codable, Equatable {
@@ -149,6 +151,14 @@ enum SkinCatalog {
 /// Aktiver Skin – global lesbar für das Design-System (`Theme`).
 enum ActiveSkin {
     static var current: Skin = SkinCatalog.builtIn.first ?? SkinCatalog.fallback
+    /// Selbst gewählte Akzentfarbe ("#RRGGBB") für Themes mit `accentAdjustable`
+    static var accentOverride: String? = UserDefaults.standard.string(forKey: "customAccent")
+
+    /// Wirksame Akzentfarbe des aktiven Themes
+    static var accent: SkinColor {
+        if current.accentAdjustable == true, let hex = accentOverride { return SkinColor(light: hex) }
+        return current.colors.accent
+    }
 }
 
 /// Lädt eingebaute und eigene Skins, merkt sich die Auswahl.
@@ -198,6 +208,15 @@ final class SkinManager {
     }
 
     func select(_ skin: Skin) { apply(skin, remember: true) }
+
+    /// Eigene Akzentfarbe setzen (nil = Standard des Themes); die Oberfläche baut sich neu auf.
+    func setAccent(_ hex: String?) {
+        ActiveSkin.accentOverride = hex
+        if let hex { UserDefaults.standard.set(hex, forKey: "customAccent") } else { UserDefaults.standard.removeObject(forKey: "customAccent") }
+        revision += 1
+    }
+
+    var accentHex: String? { ActiveSkin.accentOverride }
 
     private func apply(_ skin: Skin, remember: Bool) {
         if remember { UserDefaults.standard.set(skin.id, forKey: defaultsKey) }

@@ -117,8 +117,9 @@ struct HomeView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .textCase(.uppercase)
             Text(Theme.title("Deine Spiele."))
-                .font(Theme.hero(56))
+                .font(Theme.hero(Theme.liquid ? 68 : 56))
                 .tracking(-1.2)
+                .glassTitle()
             Text(allGames.isEmpty ? "Wähle einen ROM-Ordner, um loszulegen." : "\(allGames.count.formatted()) Titel auf \(systemsWithGames.count) Systemen – bereit zum Spielen.")
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
@@ -230,12 +231,16 @@ private struct HeroBackdrop: View {
 
     var body: some View {
         let glass: Bool = Theme.glass
-        let top: [Color] = glass ? [Theme.card, Color.black] : [accent, Color.black]
-        let shade: [Color] = glass ? [Color.black.opacity(0.2), Color.black.opacity(0.75)] : [Color.black.opacity(0.05), Color.black.opacity(0.7)]
+        // Liquid: Titelbild in der (wählbaren) Akzentfarbe statt Systemfarbe
+        let base: Color = Theme.liquid ? Theme.accent : accent
+        let top: [Color] = glass ? [Theme.card, Color.black] : [base, Theme.liquid ? Theme.accentDeep : Color.black]
+        let shade: [Color] = glass ? [Color.black.opacity(0.2), Color.black.opacity(0.75)]
+            : (Theme.liquid ? [Color.black.opacity(0), Color.black.opacity(0.3)] : [Color.black.opacity(0.05), Color.black.opacity(0.7)])
+        let glowOpacity: Double = glass ? 0.3 : (Theme.liquid ? 0.35 : 0.65)
         ZStack {
             LinearGradient(colors: top, startPoint: .topLeading, endPoint: .bottomTrailing)
             CoverArt(game: game, style: .glow)
-                .opacity(glass ? 0.3 : 0.65)
+                .opacity(glowOpacity)
                 .scaleEffect(1.4)
             LinearGradient(colors: shade, startPoint: .top, endPoint: .bottom)
         }
@@ -247,7 +252,11 @@ private struct HeroGlassEdge: View {
     var body: some View {
         if Theme.glass {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(Glass.cardStroke, lineWidth: 0.75)
+                .strokeBorder(GlassStyle.cardStroke, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        } else if Theme.liquid {
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .strokeBorder(GlassStyle.liquidStroke, lineWidth: 1.5)
                 .allowsHitTesting(false)
         }
     }
@@ -261,6 +270,8 @@ struct HeroBanner: View {
     let eyebrow: String
     @State private var index = 0
     @State private var hasSnap: [String: Bool] = [:]
+    /// Maus auf dem Titelbild: nicht automatisch weiterblättern (sonst wechselt es unter dem Klick)
+    @State private var pointerInside = false
 
     private let height: CGFloat = 420
     private var game: Game { games[min(index, games.count - 1)] }
@@ -276,11 +287,8 @@ struct HeroBanner: View {
             .transition(.opacity)
 
             HStack(alignment: .center, spacing: 36) {
-                CoverArt(game: game, style: .plain)
-                    .frame(width: 186, height: 248)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.5), radius: 26, y: 14)
+                CoverArt(game: game, style: .card, cardRadius: 16, cardAlignment: .center)
+                    .frame(width: 248, height: 248)
                     .id("cover-\(game.id)")
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
 
@@ -347,11 +355,13 @@ struct HeroBanner: View {
         }
         .animation(.easeInOut(duration: 0.7), value: index)
         .animation(.easeInOut(duration: 0.4), value: showSnap)
+        .onHover { pointerInside = $0 }
         .task(id: games.map(\.id)) {
             index = 0
             while !Task.isCancelled && games.count > 1 {
                 try? await Task.sleep(for: .seconds(9))
                 if Task.isCancelled { break }
+                if pointerInside { continue }
                 index = (index + 1) % games.count
             }
         }

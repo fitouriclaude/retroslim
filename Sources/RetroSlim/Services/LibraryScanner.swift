@@ -178,19 +178,68 @@ enum LibraryScanner {
 
 @MainActor @Observable
 final class LibraryStore {
+    /// Angezeigte Spiele je System – Sprachfassungen desselben Spiels sind zu einem Eintrag zusammengefasst
     var games: [String: [Game]] = [:]
     var unassigned = 0
     var isScanning = false
     var hasScanned = false
     var coverReloadToken = 0
     @ObservationIgnored var onScanFinished: (() -> Void)?
+    /// Haupteintrag-ID → alle Dateien (nur Spiele mit mehreren Fassungen)
+    private(set) var files: [String: [Game]] = [:]
+    /// Datei-ID → Haupteintrag-ID
+    private(set) var primaryOf: [String: String] = [:]
+    /// Datei-ID → erkannte Sprachen
+    private(set) var fileLanguages: [String: [String]] = [:]
+    /// Gewählte Sprache je Spiel (Haupteintrag-ID → Sprachcode)
+    private(set) var languageChoice: [String: String] = UserDefaults.standard.dictionary(forKey: "romLanguages") as? [String: String] ?? [:]
 
     var allGames: [Game] { games.values.flatMap { $0 } }
     var totalCount: Int { games.values.reduce(0) { $0 + $1.count } }
 
     func game(id: String) -> Game? {
-        for list in games.values { if let g = list.first(where: { $0.id == id }) { return g } }
+        let wanted = primaryOf[id] ?? id
+        for list in games.values { if let g = list.first(where: { $0.id == wanted }) { return g } }
         return nil
+    }
+
+    /// Haupteintrag zu einer Datei (für Spielzeit und Favoriten)
+    func primaryId(for id: String) -> String { primaryOf[id] ?? id }
+
+    /// Sprachfassungen eines Spiels – bevorzugte Sprachen zuerst, je Sprache die beste Datei.
+    func variants(for game: Game) -> [LanguageVariant] {
+        let members = files[game.id] ?? [game]
+        var codes: [String] = []
+        for member in members {
+            for code in fileLanguages[member.id] ?? [] where !codes.contains(code) { codes.append(code) }
+        }
+        let preferred = RomLanguage.preferred
+        codes.sort { a, b in
+            let ia = preferred.firstIndex(of: a) ?? Int.max, ib = preferred.firstIndex(of: b) ?? Int.max
+            return ia != ib ? ia < ib : RomLanguage.name(a) < RomLanguage.name(b)
+        }
+        return codes.compactMap { code in
+            let matching = members.filter { fileLanguages[$0.id]?.contains(code) == true }
+            return GroupedLibrary.best(matching).map { LanguageVariant(language: code, game: $0) }
+        }
+    }
+
+    /// Aktuell gewählte Sprache (gespeichert, sonst die Sprache des Haupteintrags)
+    func chosenLanguage(for game: Game) -> String? {
+        let list = variants(for: game)
+        if let stored = languageChoice[game.id], list.contains(where: { $0.language == stored }) { return stored }
+        return list.first { $0.game.id == game.id }?.language ?? list.first?.language
+    }
+
+    func choose(language: String, for game: Game) {
+        languageChoice[game.id] = language
+        UserDefaults.standard.set(languageChoice, forKey: "romLanguages")
+    }
+
+    /// Datei, die beim Spielen gestartet wird (gewählte Sprachfassung)
+    func effective(_ game: Game) -> Game {
+        guard files[game.id] != nil, let lang = chosenLanguage(for: game) else { return game }
+        return variants(for: game).first { $0.language == lang }?.game ?? game
     }
 
     func scan(config: AppConfig) {
@@ -199,10 +248,14 @@ final class LibraryStore {
         let systems = config.systems
         let ignore = config.ignoreFolders
         Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                LibraryScanner.scan(folders: folders, systems: systems, ignoreFolders: ignore)
+            let (result, grouped) = await Task.detached(priority: .userInitiated) { () -> (ScanResult, GroupedLibrary) in
+                let result = LibraryScanner.scan(folders: folders, systems: systems, ignoreFolders: ignore)
+                return (result, GroupedLibrary.build(result.games))
             }.value
-            self.games = result.games
+            self.games = grouped.games
+            self.files = grouped.files
+            self.primaryOf = grouped.primaryOf
+            self.fileLanguages = grouped.languages
             self.unassigned = result.unassigned
             self.isScanning = false
             self.hasScanned = true

@@ -192,7 +192,19 @@ private struct PopupBackdrop: NSViewRepresentable {
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
-            layer?.backgroundColor = NSColor.black.withAlphaComponent(0.38).cgColor
+            // Seite dahinter weich verschwimmen lassen und deutlich abdunkeln – der Blick geht aufs Popup
+            let blur = NSVisualEffectView(frame: bounds)
+            blur.autoresizingMask = [.width, .height]
+            blur.blendingMode = .withinWindow
+            blur.material = .fullScreenUI
+            blur.state = .active
+            blur.appearance = NSAppearance(named: .darkAqua)
+            addSubview(blur)
+            let shade = NSView(frame: bounds)
+            shade.autoresizingMask = [.width, .height]
+            shade.wantsLayer = true
+            shade.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.42).cgColor
+            addSubview(shade)
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) wird nicht verwendet") }
         // Klicks nur abfangen (nichts dahinter auslösen). Geschlossen wird über OutsideClickWatcher –
