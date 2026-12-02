@@ -1,4 +1,4 @@
-# RetroLauncher 4
+# RetroLauncher 5
 
 macOS-Launcher für Retro-Konsolen (SwiftUI, macOS 14+, Apple Silicon). ROM-Ordner wählen – fertig.
 
@@ -21,17 +21,46 @@ Ergebnis: `build/RetroLauncher.app` und `build/RetroLauncher-<Version>.dmg`. Der
 
 ## Startseite
 
-Titelbild mit Weiterspielen, „Die 100 besten Spiele aller Zeiten“ (redaktionelle Bestenliste mit Abgleich gegen die eigene Sammlung, nach Konsole filterbar), Favoriten, Systeme (wahlweise Gerätefotos oder Logos) und täglich wechselnde Vorschläge.
+Titelbild mit Weiterspielen, „Die 100 besten Spiele aller Zeiten“ (redaktionelle Bestenliste mit Abgleich gegen die eigene Sammlung, nach Konsole filterbar), Favoriten, Systeme (offizielle Logos) und täglich wechselnde Vorschläge. Der Aufbau hängt vom Theme ab. Der Würfel oben rechts schlägt ein zufälliges Spiel vor.
 
 ## Spielen
 
-- Spiele öffnen sich in einem randlosen Fenster. Vollbild über die Spielleiste oder in den Einstellungen.
-- Die **Spielleiste** erscheint am unteren Bildschirmrand (Maus nach unten oder PS-Taste). Sie bietet Pause, Speichern/Laden mit Slots, Vorspulen, Shader, interne Auflösung, Lautstärke, FPS, Bildschirmfoto, Vollbild und Beenden. Gesteuert wird RetroArch über seine Netzwerkbefehle (nur lokal).
+- Spiele öffnen sich in einem normalen Fenster mit Rahmen. Vollbild über die Spielleiste oder in den Einstellungen.
+- Die **Spielleiste** erscheint, sobald sich die Maus bewegt, und verschwindet nach kurzer Ruhe (wie bei VLC). Am Griff links lässt sie sich frei verschieben, die Position bleibt gespeichert. Die PS-Taste öffnet sie ebenfalls. Sie bietet Pause, Speichern/Laden mit Slots, Vorspulen, Shader, interne Auflösung, Lautstärke, FPS, Bildschirmfoto, Vollbild und Beenden. Gesteuert wird RetroArch über seine Netzwerkbefehle (nur lokal).
 - **Shader**: CRT Guest Advanced (Standard), CRT Royale, CRT Geom, CRT Lottes, CRT Easymode, zfast CRT, LCD-Raster, Game Boy Pocket, GBA- und DS-Display, ScaleFX und xBRZ. Lassen sich pro System einstellen und im Spiel live wechseln.
 
-## Skins
+## Themes
 
-Einstellungen → Skins. Eingebaut sind Klassisch, Mitternacht, Neon Arcade, Game Boy, Famicom und Graphit. Eigene Skins sind JSON-Dateien, siehe `Support/Skins` und den Ordner `Skins` neben dem ROM-Ordner.
+Einstellungen → Themes. Ein Theme bestimmt den Aufbau der Oberfläche, nicht nur Farben:
+
+| Theme | Aufbau | Besonderheit |
+|---|---|---|
+| Klassisch | Titelbild, Regale, Kacheln | hell und ruhig wie apple.com |
+| Showcase | Cover-Karussell als Bühne | dunkel, Polarlicht-Hintergrund, Spiegelungen |
+| TV-Modus | große Bühne, Reihen pro System | wie Apple TV, ideal mit Controller |
+| Kompakt | Listen statt Kacheln | viele Spiele auf einen Blick |
+| Vaporwave | Showcase | Sonnenuntergang mit bewegtem Neon-Gitter |
+| Arcade-Automat | TV | Röhrenzeilen, Leuchtschrift, „PRESS START“ |
+| Retro-Magazin | Klassisch | Papier, Serifen, 90er-Magazin-Gefühl |
+
+Dazu Farbvarianten (Mitternacht, Graphit, Game Boy, Famicom). Eigene Themes sind JSON-Dateien mit `layout` (classic, showcase, tv, compact), `effect` (none, vaporwave, arcade, paper, aurora) und `colors`, siehe `Support/Skins`.
+
+## Gaming-News
+
+Eigene Seite mit Aufmacher, Kategorien (Retro, Nintendo, PlayStation, Nerdkram) und Artikelansicht; die neuesten Schlagzeilen stehen links in der Seitenleiste. Quellen: Time Extension, Retro Dodo, RetroRGB, Hackaday Retro, Nintendo Life, Push Square (RSS, in `config.json` unter `news` änderbar). Geladen wird einmal und dann nur, wenn die Daten älter als 6 Stunden sind oder auf „Aktualisieren“.
+
+## HD-Texturen
+
+Einstellungen → Texturen oder direkt in den Spieldetails. Ein Klick lädt das Paket, entpackt es (zip, 7z, rar, tar), sucht im Archiv den richtigen Ordner und legt ihn dort ab, wo der Emulator ihn erwartet. Das Laden eigener Texturen wird im Emulator eingeschaltet.
+
+| Emulator | Zielordner | Spiel-ID |
+|---|---|---|
+| PCSX2 | `~/Library/Application Support/PCSX2/textures/<Serial>/replacements` | aus SYSTEM.CNF im ISO, sonst Region im Dateinamen |
+| Dolphin | `~/Library/Application Support/Dolphin/Load/Textures/<ID>` | feste Spiel-ID |
+| PPSSPP | `~/.config/ppsspp/PSP/TEXTURES/<ID>` | aus UMD_DATA.BIN im ISO, sonst Region im Dateinamen |
+| RetroArch (N64) | `<BIOS-Ordner>/Mupen64plus/hires_texture/<Name>` | interner Spielname |
+
+Ist die Fassung nicht erkennbar, wird das Paket einmal gespeichert und für die anderen Regionen verlinkt. Der Katalog liegt in `Support/textures.json`; eigene Einträge gehören in `~/Library/Application Support/RetroLauncher/textures.json`.
 
 ## Detailseite
 
