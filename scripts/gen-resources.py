@@ -46,4 +46,15 @@ enum BuiltInSkins {{
     ]
 }}
 ''', encoding="utf-8")
-print(f"OK: DefaultConfig.swift, BuiltInSkins.swift ({len(skins)} Skins)")
+# Lokale Schlüssel (nie im Repository): Support/local-secrets.json -> Core/LocalSecrets.swift
+secrets_file = root / "Support" / "local-secrets.json"
+secrets = json.loads(secrets_file.read_text(encoding="utf-8")) if secrets_file.exists() else {}
+def swift_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+(src / "Core" / "LocalSecrets.swift").write_text(f'''// Automatisch erzeugt aus Support/local-secrets.json – nicht im Repository.
+enum LocalSecrets {{
+    static let steamGridDBKey = {swift_string(secrets.get("steamGridDBKey", ""))}
+}}
+''', encoding="utf-8")
+
+print(f"OK: DefaultConfig.swift, BuiltInSkins.swift ({len(skins)} Skins), LocalSecrets.swift")

@@ -106,11 +106,14 @@ enum SelfTest {
             } catch {
                 check(false, "Startaufruf RetroArch", error.localizedDescription)
             }
-            // Shader gewählt, aber nicht installiert → Hinweis, Start ohne Shader
+            // Shader gewählt: installiert → --set-shader, sonst Hinweis und Start ohne Shader
             snes.shader = "crt-royale"
             if let plan = try? LaunchPlanner.plan(game: game, system: snes, config: test) {
-                check(!plan.arguments.contains("--set-shader") && plan.warnings.contains { $0.contains("Shader") },
-                      "Fehlender Shader wird gemeldet statt abzubrechen")
+                let installed = ShaderPreset.find("crt-royale")?.isInstalled == true
+                let ok = installed ? plan.arguments.contains("--set-shader")
+                                   : (!plan.arguments.contains("--set-shader") && plan.warnings.contains { $0.contains("Shader") })
+                check(ok, installed ? "Gewählter Shader wird übergeben" : "Fehlender Shader wird gemeldet statt abzubrechen",
+                      "\(plan.arguments)")
             }
             // Vollbild-Modus
             var full = test

@@ -316,6 +316,12 @@ struct RootView: View {
             }
         }
         skins.reload(libraryFolders: store.config.libraryFolders)
+        // Lokal hinterlegter SteamGridDB-Schlüssel (nie im Repository) – einmalig übernehmen
+        if store.config.covers.steamGridDBKey.isEmpty && !LocalSecrets.steamGridDBKey.isEmpty {
+            store.config.covers.steamGridDBKey = LocalSecrets.steamGridDBKey
+            store.save()
+            CoverService.clearMisses()   // neue Quelle: bisher nicht gefundene Cover erneut suchen
+        }
         applyControllerSettings()
         // Einmalig: alte „nicht gefunden“-Markierungen aus der Zeit des Cover-Server-Ausfalls entfernen
         if cacheGeneration < 3 {
