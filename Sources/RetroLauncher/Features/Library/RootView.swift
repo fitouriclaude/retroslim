@@ -38,7 +38,8 @@ struct RootView: View {
             }
         }
         .environment(\.gameActions, GameActions(play: play, details: { detailGame = $0 }, openSystem: { route = .system($0) },
-                                                openTop: { route = .top100 }))
+                                                openTop: { route = .top100 },
+                                                openNews: { item in route = .news; openArticle = item }))
         .onAppear(perform: wireUp)
         .onChange(of: store.config.controller) { applyControllerSettings() }
         .onChange(of: store.config.libraryFolders) { library.scan(config: store.config) }
@@ -125,9 +126,6 @@ struct RootView: View {
                     .badge(userData.favorites(from: library.allGames).count)
                     .tag(Route.favorites)
                 Label("Zuletzt gespielt", systemImage: "clock").tag(Route.recent)
-                if store.config.news?.enabled ?? false {
-                    Label("Gaming-News", systemImage: "newspaper").tag(Route.news)
-                }
             }
             Section("Systeme") {
                 // Nur der Name – klar gesetzt, ohne Symbol davor
@@ -143,20 +141,8 @@ struct RootView: View {
                 Label("Alle Spiele", systemImage: "square.grid.3x3.fill")
                     .badge(library.totalCount)
                     .tag(Route.all)
-            }
-            if store.config.news?.enabled ?? false, !news.items.isEmpty {
-                Section("Schlagzeilen") {
-                    ForEach(news.items.prefix(4)) { item in
-                        Button {
-                            route = .news
-                            openArticle = item
-                        } label: {
-                            SidebarHeadline(item: item)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                if store.config.news?.enabled ?? false {
+                    Label("Gaming-News", systemImage: "newspaper").tag(Route.news)
                 }
             }
         }

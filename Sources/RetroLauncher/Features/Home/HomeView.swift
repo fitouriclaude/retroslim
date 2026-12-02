@@ -85,6 +85,7 @@ struct HomeView: View {
                 if !systemsWithGames.isEmpty { systemsSection }
                 if allGames.count > 8 { Shelf(title: Theme.title("Entdecken"), subtitle: "Eine Auswahl aus deiner Sammlung – jeden Tag neu.", games: picks(14, salt: 2)) }
                 if allGames.isEmpty && library.hasScanned { emptyLibrary }
+                NewsTeaser()
             }
             .padding(.horizontal, 44)
             .padding(.top, 30)

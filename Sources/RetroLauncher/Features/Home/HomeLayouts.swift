@@ -25,6 +25,7 @@ struct ShowcaseHome: View {
                     if !data.systems.isEmpty { SystemLogoStrip(systems: data.systems, counts: data.counts) }
                     if !data.favorites.isEmpty { Shelf(title: Theme.title("Favoriten"), games: data.favorites) }
                     if data.discover.count > 4 { Shelf(title: Theme.title("Entdecken"), subtitle: "Jeden Tag eine neue Auswahl.", games: data.discover) }
+                    NewsTeaser()
                 }
                 .padding(.horizontal, 44)
             }
@@ -181,6 +182,7 @@ struct TVHome: View {
                     ForEach(data.systems) { system in
                         row(Theme.title(system.name), Array((library.games[system.id] ?? []).prefix(24)), system: system)
                     }
+                    NewsTeaser().padding(.horizontal, 50)
                 }
                 .padding(.bottom, 60)
             }
@@ -354,6 +356,7 @@ struct CompactHome: View {
                     panel(Theme.title("Entdecken"), games: Array(data.discover.prefix(10)), empty: "")
                 }
                 if data.total == 0 && data.hasScanned { EmptyLibraryCard() }
+                NewsTeaser()
             }
             .padding(.horizontal, 36)
             .padding(.vertical, 28)

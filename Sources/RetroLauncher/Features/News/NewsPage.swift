@@ -355,26 +355,27 @@ struct ArticleView: View {
     }
 }
 
-// MARK: - Schlagzeilen in der Seitenleiste
+// MARK: - News am Ende der Startseite
 
-struct SidebarHeadline: View {
-    let item: NewsItem
+/// Die neuesten Meldungen als ruhige Reihe am Ende der Startseite – mit Sprung zur News-Seite.
+struct NewsTeaser: View {
+    @Environment(NewsService.self) private var news
+    @Environment(ConfigStore.self) private var store
+    @Environment(\.gameActions) private var actions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(item.title)
-                .font(.system(size: 12, weight: .medium))
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .foregroundStyle(Theme.text)
-            HStack(spacing: 4) {
-                Circle().fill(item.categoryColor).frame(width: 5, height: 5)
-                Text("\(item.sourceName) · \(item.relativeDate)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
+        if store.config.news?.enabled ?? false, !news.items.isEmpty {
+            VStack(alignment: .leading, spacing: 16) {
+                SectionHeader(title: Theme.title("Gaming-News"), subtitle: "Retro, Nerdkram und das Neueste aus der Spielewelt.") {
+                    Button { actions.openNews(nil) } label: { Text("Alle News") }
+                        .buttonStyle(PillButtonStyle(prominent: false))
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 360), spacing: 20, alignment: .top)], spacing: 20) {
+                    ForEach(news.items.prefix(4)) { item in
+                        NewsCard(item: item) { actions.openNews(item) }
+                    }
+                }
             }
         }
-        .padding(.vertical, 2)
     }
 }

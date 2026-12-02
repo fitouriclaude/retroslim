@@ -8,6 +8,8 @@ struct GameActions {
     var details: (Game) -> Void = { _ in }
     var openSystem: (String) -> Void = { _ in }
     var openTop: () -> Void = {}
+    /// Gaming-News öffnen, optional direkt mit einem Artikel
+    var openNews: (NewsItem?) -> Void = { _ in }
 }
 
 private struct GameActionsKey: EnvironmentKey {
