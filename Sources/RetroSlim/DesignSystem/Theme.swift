@@ -12,13 +12,8 @@ enum Theme {
     static var text: Color { skin.colors.text?.color ?? .primary }
     static var secondaryText: Color { skin.colors.secondaryText.color }
     static var accent: Color { ActiveSkin.accent.color }
-    /// Dunklere Akzentfarbe (Verläufe in Glas-Titeln)
-    static var accentDeep: Color {
-        let base = SkinColor.nsColor(ActiveSkin.accent.light)
-        return Color(nsColor: base.blended(withFraction: 0.38, of: .black) ?? base)
-    }
-    /// Helles Glas-Theme („Liquid“)
-    static var liquid: Bool { skin.themeEffect == .liquid }
+    /// Helles Glas-Theme („Glas“)
+    static var frost: Bool { skin.themeEffect == .frost }
     static var accent2: Color { skin.colors.accent2?.color ?? accent }
     /// Schrift-/Symbolfarbe auf der Akzentfarbe (Schwarz auf hellem Akzent, sonst Weiß)
     static var onAccent: Color {
@@ -37,16 +32,20 @@ enum Theme {
     static var blue: Color { accent }
 
     static var fontDesign: Font.Design { skin.fontDesign }
+    /// Fette Helvetica-Überschriften wie im App-Icon (Darkmeta)
+    static var helvetica: Bool { skin.headlineFont == "helvetica" }
     static func hero(_ size: CGFloat = 48) -> Font {
+        if helvetica { return .custom("HelveticaNeue-Bold", size: size) }
         let design = skin.headlineDesign
         return .system(size: size, weight: skin.headline == "light" ? .light : (design == .serif ? .medium : .bold), design: design)
     }
-    /// Gläserne Flächen, feine Linien (Theme „Darkmeta“)
+    /// Gläserne Flächen wie Glastropfen (Theme „Darkmeta“)
     static var glass: Bool { skin.themeEffect == .meta }
     static func title(_ text: String) -> String { shouty ? text.uppercased() : text }
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: fontDesign) }
     static var eyebrow: Font { .system(size: 13, weight: .semibold, design: fontDesign) }
     static var sectionTitle: Font {
+        if helvetica { return .custom("HelveticaNeue-Bold", size: 28) }
         let design = skin.headlineDesign
         return .system(size: design == .serif ? 30 : 28, weight: design == .serif ? .medium : .bold, design: design)
     }
@@ -98,18 +97,15 @@ struct PillButtonStyle: ButtonStyle {
 
         private var textColor: Color {
             if prominent { return Theme.onAccent }
-            if Theme.liquid { return Theme.accentDeep }
             return Theme.glass ? Theme.text : Theme.accent
         }
 
         @ViewBuilder
         private var pillBackground: some View {
-            if Theme.liquid {
-                LiquidPill(prominent: prominent, hovering: hovering)
-            } else if Theme.glass && !prominent {
-                let fill: Color = Color.white.opacity(hovering ? 0.1 : 0.055)
-                Capsule().fill(fill)
-                    .overlay(Capsule().strokeBorder(GlassStyle.buttonStroke, lineWidth: 0.75))
+            if Theme.frost {
+                FrostPill(prominent: prominent, hovering: hovering)
+            } else if Theme.glass {
+                DropPill(prominent: prominent, hovering: hovering)
             } else {
                 let fill: Color = prominent ? Theme.accent : Theme.accent.opacity(hovering ? 0.16 : 0.1)
                 Capsule().fill(fill)
@@ -118,20 +114,91 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
-/// Vorbereitete Verläufe für die Glasflächen (Theme „Darkmeta“) – einmal erzeugt, eindeutig typisiert.
+/// Vorbereitete Verläufe für die Glasflächen – einmal erzeugt, eindeutig typisiert (hält den Compiler schnell).
 enum GlassStyle {
-    static let liquidFill: LinearGradient = LinearGradient(
-        colors: [Color.white.opacity(0.55), Color.white.opacity(0.12)], startPoint: .top, endPoint: .bottom)
-    static let liquidStroke: LinearGradient = LinearGradient(
-        colors: [Color.white.opacity(0.95), Color.white.opacity(0.35), Color.white.opacity(0.7)],
+    // Darkmeta: Glastropfen
+    static let dropFill: LinearGradient = LinearGradient(
+        colors: [Color(white: 0.17).opacity(0.92), Color(white: 0.07).opacity(0.94)], startPoint: .top, endPoint: .bottom)
+    static let dropSpot: RadialGradient = RadialGradient(
+        colors: [Color.white.opacity(0.09), Color.white.opacity(0)], center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0, endRadius: 260)
+    static let dropEdge: LinearGradient = LinearGradient(
+        stops: [.init(color: Color.white.opacity(0.62), location: 0), .init(color: Color.white.opacity(0.12), location: 0.35),
+                .init(color: Color.white.opacity(0.05), location: 0.7), .init(color: Color.white.opacity(0.22), location: 1)],
+        startPoint: .top, endPoint: .bottom)
+    static let dropShine: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.10), Color.white.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.45))
+    static let dropPillFill: LinearGradient = LinearGradient(
+        colors: [Color(white: 0.22).opacity(0.9), Color(white: 0.08).opacity(0.92)], startPoint: .top, endPoint: .bottom)
+    static let dropPillSpot: RadialGradient = RadialGradient(
+        colors: [Color.white.opacity(0.14), Color.white.opacity(0)], center: .center, startRadius: 0, endRadius: 60)
+    static let pearlFill: LinearGradient = LinearGradient(
+        colors: [Color.white, Color(white: 0.80)], startPoint: .top, endPoint: .bottom)
+    // Glas (hell)
+    static let frostFill: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.62), Color.white.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+    static let frostStroke: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.95), Color.white.opacity(0.4), Color.white.opacity(0.75)],
         startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let buttonStroke: LinearGradient = LinearGradient(
-        colors: [Color.white.opacity(0.28), Color.white.opacity(0.06)], startPoint: .top, endPoint: .bottom)
-    static let cardFill: LinearGradient = LinearGradient(
-        colors: [Color.white.opacity(0.06), Color.white.opacity(0.015)], startPoint: .top, endPoint: .bottom)
-    static let cardStroke: LinearGradient = LinearGradient(
-        colors: [Color.white.opacity(0.17), Color.white.opacity(0.04), Color.white.opacity(0.08)],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
+/// Darkmeta-Knopf wie ein Glastropfen: erhaben, weicher Lichtpunkt innen, helle Kante oben, tiefer Schatten.
+/// Hervorgehobene Knöpfe sind hell wie Perlmutt. Ab macOS 26 mit echtem Glas.
+private struct DropPill: View {
+    let prominent: Bool
+    let hovering: Bool
+
+    var body: some View {
+        let shape = Capsule()
+        ZStack {
+            if prominent {
+                shape.fill(GlassStyle.pearlFill)
+                shape.fill(GlassStyle.dropShine)
+            } else {
+                DropPillGlass()
+                shape.fill(GlassStyle.dropPillSpot)
+            }
+            shape.strokeBorder(GlassStyle.dropEdge, lineWidth: 1)
+        }
+        .brightness(hovering && !prominent ? 0.05 : 0)
+        .shadow(color: Color.black.opacity(0.55), radius: 10, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.35), radius: 2, x: 0, y: 1)
+    }
+}
+
+/// Dunkles Glas eines Darkmeta-Knopfs: echtes Glas ab macOS 26, sonst Verlauf.
+private struct DropPillGlass: View {
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            Capsule().fill(GlassStyle.dropPillFill).opacity(0.55)
+                .glassEffect(SwiftUI.Glass.regular.interactive(), in: Capsule())
+        } else {
+            Capsule().fill(GlassStyle.dropPillFill)
+        }
+    }
+}
+
+/// Heller Glasknopf: echtes Liquid Glass ab macOS 26, sonst milchiges Glas.
+private struct FrostPill: View {
+    let prominent: Bool
+    let hovering: Bool
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            if prominent {
+                Capsule().fill(Color.clear)
+                    .glassEffect(SwiftUI.Glass.regular.tint(Theme.accent).interactive(), in: Capsule())
+            } else {
+                Capsule().fill(Color.clear)
+                    .glassEffect(SwiftUI.Glass.regular.interactive(), in: Capsule())
+            }
+        } else {
+            let fill: Color = prominent ? Theme.accent : Color.white.opacity(hovering ? 0.85 : 0.65)
+            Capsule().fill(fill)
+                .overlay(Capsule().fill(GlassStyle.frostFill).opacity(prominent ? 0.35 : 1))
+                .overlay(Capsule().strokeBorder(GlassStyle.frostStroke, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
+        }
+    }
 }
 
 /// Halbtransparenter heller Knopf auf dunklem Grund.
@@ -165,15 +232,16 @@ struct CardBackground: ViewModifier {
     var radius: CGFloat?
     func body(content: Content) -> some View {
         let shape: RoundedRectangle = RoundedRectangle(cornerRadius: radius ?? Theme.cornerRadius, style: .continuous)
-        if Theme.liquid {
+        if Theme.frost {
             content
-                .background { LiquidCardShape(shape: shape) }
-                .shadow(color: Color.black.opacity(0.07), radius: 22, y: 10)
+                .background { FrostCardShape(shape: shape) }
+                .shadow(color: Color.black.opacity(0.08), radius: 22, y: 10)
         } else if Theme.glass {
-            // Glas ohne Weichzeichner (schnell beim Scrollen): leicht durchscheinend, Lichtkante oben, Haarlinie
+            // Glastropfen ohne Weichzeichner (schnell beim Scrollen): erhaben, Lichtpunkt, helle Oberkante, tiefer Schatten
             content
                 .background { GlassCardShape(shape: shape) }
-                .shadow(color: Color.black.opacity(0.35), radius: 22, y: 10)
+                .shadow(color: Color.black.opacity(0.6), radius: 26, y: 14)
+                .shadow(color: Color.black.opacity(0.3), radius: 3, y: 2)
         } else {
             content
                 .background(Theme.card, in: shape)
@@ -186,72 +254,29 @@ private struct GlassCardShape: View {
     let shape: RoundedRectangle
 
     var body: some View {
-        let base: Color = Theme.card.opacity(0.72)
         ZStack {
-            shape.fill(base)
-            shape.fill(GlassStyle.cardFill)
-            shape.strokeBorder(GlassStyle.cardStroke, lineWidth: 0.75)
+            shape.fill(GlassStyle.dropFill)
+            shape.fill(GlassStyle.dropSpot)
+            shape.fill(GlassStyle.dropShine)
+            shape.strokeBorder(GlassStyle.dropEdge, lineWidth: 1)
         }
     }
 }
 
-/// Helles Glas für Karten: milchig-weiß, Lichtkante oben, zarte Kontur – ohne Weichzeichner (schnell in Listen).
-private struct LiquidCardShape: View {
+/// Helles Glas für Karten: milchig-weiß, Lichtkante, zarte Kontur – ohne Weichzeichner (schnell in Listen).
+private struct FrostCardShape: View {
     let shape: RoundedRectangle
 
     var body: some View {
         ZStack {
-            shape.fill(Color.white.opacity(0.58))
-            shape.fill(GlassStyle.liquidFill)
-            shape.strokeBorder(GlassStyle.liquidStroke, lineWidth: 1)
-        }
-    }
-}
-
-/// Knopf aus Glas: echtes Liquid Glass ab macOS 26, sonst milchiges Glas.
-private struct LiquidPill: View {
-    let prominent: Bool
-    let hovering: Bool
-
-    var body: some View {
-        if #available(macOS 26.0, *) {
-            if prominent {
-                Capsule().fill(Color.clear)
-                    .glassEffect(SwiftUI.Glass.regular.tint(Theme.accent).interactive(), in: Capsule())
-            } else {
-                Capsule().fill(Color.clear)
-                    .glassEffect(SwiftUI.Glass.regular.interactive(), in: Capsule())
-            }
-        } else {
-            let fill: Color = prominent ? Theme.accent : Color.white.opacity(hovering ? 0.8 : 0.6)
-            Capsule().fill(fill)
-                .overlay(Capsule().fill(GlassStyle.liquidFill))
-                .overlay(Capsule().strokeBorder(GlassStyle.liquidStroke, lineWidth: 1))
-        }
-    }
-}
-
-/// Große Überschriften als Glas: Verlauf in der Akzentfarbe, helle Lichtkante, farbiger Schein (nur Liquid).
-struct GlassTitle: ViewModifier {
-    func body(content: Content) -> some View {
-        if Theme.liquid {
-            let fill: LinearGradient = LinearGradient(colors: [Theme.accentDeep, Theme.accent], startPoint: .top, endPoint: .bottom)
-            let shine: LinearGradient = LinearGradient(colors: [Color.white.opacity(0.7), Color.white.opacity(0)],
-                                                       startPoint: .top, endPoint: .center)
-            content
-                .foregroundStyle(fill)
-                .overlay { content.foregroundStyle(shine).allowsHitTesting(false) }
-                .shadow(color: Color.white.opacity(0.95), radius: 0, x: 0, y: 1.5)
-                .shadow(color: Theme.accent.opacity(0.35), radius: 18, x: 0, y: 8)
-        } else {
-            content
+            shape.fill(Color.white.opacity(0.6))
+            shape.fill(GlassStyle.frostFill)
+            shape.strokeBorder(GlassStyle.frostStroke, lineWidth: 1)
         }
     }
 }
 
 extension View {
-    func glassTitle() -> some View { modifier(GlassTitle()) }
-
     func card(radius: CGFloat? = nil) -> some View { modifier(CardBackground(radius: radius)) }
 }
 

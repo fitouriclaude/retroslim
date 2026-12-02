@@ -141,45 +141,44 @@ enum BuiltInSkins {
   "id": "darkmeta",
   "order": 6,
   "name": "Darkmeta",
-  "description": "Dunkel und erwachsen: Serifen-Typografie, gläserne Flächen, feines Korn und ein langsam kreisendes Punktfeld.",
+  "description": "Schwarz, Grau und Weiß: schlichter dunkler Grund, Flächen und Knöpfe wie Glastropfen, fette Helvetica.",
   "appearance": "dark",
   "font": "default",
-  "headlineFont": "serif",
-  "cornerRadius": 16,
-  "shadowOpacity": 0.35,
+  "headlineFont": "helvetica",
+  "cornerRadius": 18,
+  "shadowOpacity": 0.5,
   "layout": "classic",
   "effect": "meta",
   "colors": {
-    "page": "#0C0C0F",
-    "card": "#16161B",
-    "sidebar": "#09090B",
-    "text": "#ECE9E2",
-    "secondaryText": "#8D8B94",
-    "accent": "#ECE6D8",
-    "accent2": "#8FA6C9"
+    "page": "#0A0A0B",
+    "card": "#161618",
+    "sidebar": "#070708",
+    "text": "#F2F2F2",
+    "secondaryText": "#8E8E93",
+    "accent": "#F2F2F2",
+    "accent2": "#9A9A9E"
   }
 }
 """###,
         ###"""
 {
-  "id": "liquid",
+  "id": "glas",
   "order": 7,
-  "name": "Liquid",
-  "description": "Hell und edel wie Liquid Glass: gläserne Flächen, große Glas-Titel und eine frei wählbare Akzentfarbe.",
+  "name": "Glas",
+  "description": "Hell und edel: gläserne Karten, Knöpfe und Seitenleiste auf ruhigem Lichtgrund, Apple-Blau.",
   "appearance": "light",
   "font": "default",
-  "cornerRadius": 22,
-  "shadowOpacity": 0.1,
+  "cornerRadius": 20,
+  "shadowOpacity": 0.08,
   "layout": "classic",
-  "effect": "liquid",
-  "accentAdjustable": true,
+  "effect": "frost",
   "colors": {
-    "page": "#EDF2F4",
+    "page": "#EEF1F5",
     "card": "#FFFFFF",
-    "text": "#0F171B",
-    "secondaryText": "#5B6870",
-    "accent": "#12B5AE",
-    "accent2": "#7A8CFF"
+    "text": "#1D1D1F",
+    "secondaryText": "#6E6E73",
+    "accent": "#0071E3",
+    "accent2": "#7FB4F5"
   }
 }
 """###

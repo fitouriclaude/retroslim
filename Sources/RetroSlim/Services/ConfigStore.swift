@@ -72,9 +72,7 @@ final class ConfigStore {
             if let enabled = upscaling["enabled"] as? Bool { fresh.upscaling.enabled = enabled }
             if let factor = upscaling["factor"] as? Int { fresh.upscaling.factor = factor }
         }
-        if let metadata = object["metadata"] as? [String: Any], let language = metadata["language"] as? String {
-            fresh.metadata.language = language
-        }
+        fresh.metadata.language = "de" // App ist nur deutsch
         if let root = object["libraryRoot"] as? String {
             var isDir: ObjCBool = false
             if FileManager.default.fileExists(atPath: root.expandingTilde, isDirectory: &isDir), isDir.boolValue {

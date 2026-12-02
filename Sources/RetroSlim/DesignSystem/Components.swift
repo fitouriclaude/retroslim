@@ -444,7 +444,7 @@ struct SectionHeader<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .lastTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(Theme.sectionTitle).tracking(-0.3).glassTitle()
+                Text(title).font(Theme.sectionTitle).tracking(-0.3)
                 if let subtitle { Text(subtitle).font(.system(size: 15)).foregroundStyle(Theme.secondaryText) }
             }
             Spacer()

@@ -226,12 +226,20 @@ enum SelfTest {
         // 6d. Themes mit eigenem Aufbau
         let layouts = Set(SkinCatalog.builtIn.map(\.themeLayout))
         check(layouts == Set(ThemeLayout.allCases), "Themes decken alle Aufbauten ab", "\(layouts)")
-        check(Set(SkinCatalog.builtIn.map(\.id)) == ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta", "liquid"],
-              "Themes: Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta, Liquid", "\(SkinCatalog.builtIn.map(\.id))")
+        check(Set(SkinCatalog.builtIn.map(\.id)) == ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta", "glas"],
+              "Themes: Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta, Glas", "\(SkinCatalog.builtIn.map(\.id))")
         check(SkinCatalog.builtIn.first { $0.id == "vaporwave" }?.themeEffect == .vaporwave, "Vaporwave mit eigenem Hintergrund")
         let darkmeta: Skin? = SkinCatalog.builtIn.first { $0.id == "darkmeta" }
-        let darkmetaOK: Bool = darkmeta?.themeEffect == ThemeEffect.meta && darkmeta?.headlineDesign == Font.Design.serif
-        check(darkmetaOK, "Darkmeta: Punktfeld und Serifen-Überschriften")
+        let darkmetaOK: Bool = darkmeta?.themeEffect == ThemeEffect.meta && darkmeta?.headlineFont == "helvetica"
+        check(darkmetaOK, "Darkmeta: schlichter Grund und fette Helvetica")
+        check(NSFont(name: "HelveticaNeue-Bold", size: 20) != nil, "Schrift Helvetica Neue Bold vorhanden")
+        let glas: Skin? = SkinCatalog.builtIn.first { $0.id == "glas" }
+        check(glas?.themeEffect == ThemeEffect.frost && glas?.colorScheme == ColorScheme.light, "Glas: helles Glas-Theme")
+        let sample: CGImage? = GalleryService.testPattern(width: 180, height: 120)
+        let hashA: UInt64? = sample.flatMap { GalleryService.pngData($0) }.flatMap { GalleryService.dHash($0) }
+        let hashB: UInt64? = sample.flatMap { GalleryService.pngData($0, jpeg: true) }.flatMap { GalleryService.dHash($0) }
+        check(hashA != nil && hashB != nil && GalleryService.hamming(hashA ?? 0, hashB ?? 1) <= 6, "Bilder: Doppelte per Bild-Hash erkannt", "\(String(describing: hashA)) \(String(describing: hashB))")
+
         // ROM-Sprachen
         let langA: [String] = RomLanguage.detect("Super Mario Kart (Germany)")
         let langB: [String] = RomLanguage.detect("Zelda (Europe) (En,Fr,De)")
@@ -258,8 +266,17 @@ enum SelfTest {
               && HTMLText.largerImage("https://blogger.googleusercontent.com/img/b/R29v/s72-c/pic.png") == "https://blogger.googleusercontent.com/img/b/R29v/s1600/pic.png"
               && HTMLText.largerImage("https://s.ghost.io/content/images/size/w600/2026/12/a.jpg") == "https://s.ghost.io/content/images/2026/12/a.jpg",
               "Retronews: größere Bildfassung")
+        let html = ##"<p><img src="https://a.de/wp-content/uploads/bild-1024x576.jpg" width="1024"><img src="https://vg08.met.vgwort.de/na/abc" width="1" height="1"><img data-src="x" src="https://a.de/b.png"></p><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed"></iframe><a href="https://vimeo.com/123456789">Video</a>"##
+        let mediaImages: [String] = HTMLText.contentImages(html)
+        let mediaVideos: [String] = HTMLText.videos(html)
+        check(mediaImages == ["https://a.de/wp-content/uploads/bild.jpg", "https://a.de/b.png"] && mediaVideos == ["yt:dQw4w9WgXcQ", "vimeo:123456789"],
+              "Retronews: Bilder ohne Zählpixel, Videos erkannt", "\(mediaImages) \(mediaVideos)")
         check(HomeSectionOrder.entries("news,-recent,unbekannt").map { "\($0.visible ? "" : "-")\($0.section.rawValue)" }.prefix(3) == ["news", "-recent", "top100"]
               && HomeSectionOrder.entries("").count == HomeSection.allCases.count, "Startseiten-Rubriken: Reihenfolge und Ausblenden")
+        let newsOrder: [String] = PageSectionOrder.visible(.news, "latest,-top,quatsch")
+        let detailAll: Int = PageSectionOrder.entries(.detail, "").count
+        check(newsOrder == ["latest"] && detailAll == SectionPage.detail.sections.count
+              && SectionPage.allCases.allSatisfy { !$0.sections.isEmpty }, "Seiten-Rubriken: Reihenfolge und Ausblenden", "\(newsOrder)")
         let rss = """
         <?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
         <channel><title>Feed</title><image><url>https://x/logo.png</url><title>Logo</title></image>

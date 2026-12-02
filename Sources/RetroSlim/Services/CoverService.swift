@@ -70,6 +70,7 @@ actor CoverService {
 
     func clearAll() {
         try? FileManager.default.removeItem(at: Self.cacheRoot)
+        try? FileManager.default.removeItem(at: GalleryService.root)
     }
 
     static func cacheSize() -> Int64 {

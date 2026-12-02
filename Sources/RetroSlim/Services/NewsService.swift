@@ -14,6 +14,10 @@ struct NewsItem: Codable, Identifiable, Hashable {
     var sourceName: String
     var category: String
     var author: String?
+    /// Alle Bilder aus dem Beitrag (größte Fassung, ohne Werbung/Zählpixel)
+    var images: [String]? = nil
+    /// Videos aus dem Beitrag: "yt:<ID>" oder "vimeo:<ID>"
+    var videos: [String]? = nil
 }
 
 struct NewsFeed: Codable, Equatable, Hashable, Identifiable {
@@ -173,8 +177,9 @@ final class NewsService {
         guard !parsed.isEmpty else { return nil }
         return parsed.map { entry in
             NewsItem(title: entry.title, link: entry.link, date: entry.date,
-                     summary: String(entry.summary.prefix(320)), body: String(entry.body.prefix(4000)),
-                     image: entry.image, sourceId: feed.id, sourceName: feed.name, category: feed.category, author: entry.author)
+                     summary: String(entry.summary.prefix(320)), body: String(entry.body.prefix(8000)),
+                     image: entry.image, sourceId: feed.id, sourceName: feed.name, category: feed.category, author: entry.author,
+                     images: entry.images, videos: entry.videos)
         }
     }
 }
@@ -207,6 +212,8 @@ final class FeedParser: NSObject, XMLParserDelegate {
         var body = ""
         var image: String?
         var author: String?
+        var images: [String] = []
+        var videos: [String] = []
     }
 
     private var entries: [Entry] = []
@@ -277,7 +284,11 @@ final class FeedParser: NSObject, XMLParserDelegate {
                 let html = rawContent.isEmpty ? rawDescription : rawContent
                 entry.body = HTMLText.plain(html, keepParagraphs: true)
                 entry.summary = HTMLText.plain(rawDescription.isEmpty ? rawContent : rawDescription)
-                if entry.image == nil { entry.image = HTMLText.firstImage(rawContent) ?? HTMLText.firstImage(rawDescription) ?? thumbnail }
+                let allHTML = rawContent + "\n" + rawDescription
+                entry.images = HTMLText.contentImages(allHTML)
+                entry.videos = HTMLText.videos(allHTML)
+                if let first = entry.image, HTMLText.isAdOrTracker(first) { entry.image = nil }
+                if entry.image == nil { entry.image = entry.images.first ?? thumbnail }
                 if !entry.title.isEmpty, entry.link.hasPrefix("http") { entries.append(entry) }
             }
             current = nil
@@ -351,6 +362,59 @@ enum HTMLText {
             u = u.replacingOccurrences(of: "=(s|w)[0-9]{2,4}(-[a-z0-9-]+)?$", with: "=s1600", options: regex)
         }
         return u
+    }
+
+    /// Alle Inhaltsbilder eines Beitrags – größte Fassung, ohne Werbung, Zählpixel und Symbole.
+    static func contentImages(_ html: String, limit: Int = 12) -> [String] {
+        guard html.contains("<img"), let regex = try? NSRegularExpression(pattern: "(?i)<img\\b[^>]*>") else { return [] }
+        let ns = html as NSString
+        var result: [String] = []
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let tag = ns.substring(with: match.range)
+            guard let src = attribute("src", in: tag), src.hasPrefix("http"), !isAdOrTracker(src) else { continue }
+            if let width = attribute("width", in: tag).flatMap({ Int($0) }), width < 120 { continue }
+            if let height = attribute("height", in: tag).flatMap({ Int($0) }), height < 80 { continue }
+            let big = largerImage(src)
+            if !result.contains(big) { result.append(big) }
+            if result.count >= limit { break }
+        }
+        return result
+    }
+
+    /// Video-Einbettungen und -Links: YouTube ("yt:<ID>") und Vimeo ("vimeo:<ID>").
+    static func videos(_ html: String, limit: Int = 4) -> [String] {
+        let patterns: [(String, String)] = [
+            ("yt", "(?i)(?:youtube(?:-nocookie)?\\.com/(?:embed/|watch\\?(?:[^\"'<>\\s]*?&(?:amp;)?)?v=|v/|shorts/)|youtu\\.be/)([A-Za-z0-9_-]{11})"),
+            ("vimeo", "(?i)(?:player\\.)?vimeo\\.com/(?:video/)?([0-9]{6,12})"),
+        ]
+        let ns = html as NSString
+        var result: [String] = []
+        for (kind, pattern) in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            for match in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)) where match.numberOfRanges > 1 {
+                let id = kind + ":" + ns.substring(with: match.range(at: 1))
+                if !result.contains(id) { result.append(id) }
+                if result.count >= limit { return result }
+            }
+        }
+        return result
+    }
+
+    /// Werbung, Zählpixel (z. B. VG Wort), Symbole – im Zweifel weglassen.
+    static func isAdOrTracker(_ url: String) -> Bool {
+        let u = url.lowercased()
+        let hints = ["doubleclick", "googlesyndication", "googleadservices", "adservice", "amazon-adsystem", "/ads/", "/ad/",
+                     "banner", "affiliate", "sponsor", "werbung", "anzeige", "feedburner", "feedblitz", "/pixel", "pixel.gif", "pixel.png", "tracking",
+                     "vgwort", "stats.wp.com", "pixel.wp.com", "/emoji/", "smilies", "gravatar.com", "/share", "logo-small"]
+        return hints.contains { u.contains($0) }
+    }
+
+    static func attribute(_ name: String, in tag: String) -> String? {
+        guard let range = tag.range(of: "(?i)(?<![a-z-])\(name)\\s*=\\s*[\"']([^\"']+)[\"']", options: .regularExpression) else { return nil }
+        var value = String(tag[range])
+        value = value.replacingOccurrences(of: "(?i)^\(name)\\s*=\\s*[\"']", with: "", options: .regularExpression)
+        value.removeLast()
+        return decodeEntities(value)
     }
 
     static func firstImage(_ html: String) -> String? {

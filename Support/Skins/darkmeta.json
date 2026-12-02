@@ -2,21 +2,21 @@
   "id": "darkmeta",
   "order": 6,
   "name": "Darkmeta",
-  "description": "Dunkel und erwachsen: Serifen-Typografie, gläserne Flächen, feines Korn und ein langsam kreisendes Punktfeld.",
+  "description": "Schwarz, Grau und Weiß: schlichter dunkler Grund, Flächen und Knöpfe wie Glastropfen, fette Helvetica.",
   "appearance": "dark",
   "font": "default",
-  "headlineFont": "serif",
-  "cornerRadius": 16,
-  "shadowOpacity": 0.35,
+  "headlineFont": "helvetica",
+  "cornerRadius": 18,
+  "shadowOpacity": 0.5,
   "layout": "classic",
   "effect": "meta",
   "colors": {
-    "page": "#0C0C0F",
-    "card": "#16161B",
-    "sidebar": "#09090B",
-    "text": "#ECE9E2",
-    "secondaryText": "#8D8B94",
-    "accent": "#ECE6D8",
-    "accent2": "#8FA6C9"
+    "page": "#0A0A0B",
+    "card": "#161618",
+    "sidebar": "#070708",
+    "text": "#F2F2F2",
+    "secondaryText": "#8E8E93",
+    "accent": "#F2F2F2",
+    "accent2": "#9A9A9E"
   }
 }

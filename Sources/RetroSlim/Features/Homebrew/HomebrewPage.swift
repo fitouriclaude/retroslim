@@ -54,6 +54,7 @@ struct HomebrewPage: View {
     @State private var detail: HomebrewGame?
     @State private var heroIndex = 0
     @State private var heroHover = false
+    @AppStorage(SectionPage.homebrew.key) private var sectionOrder = ""
 
     private var config: HomebrewConfig? { store.config.homebrew }
     private struct Platform: Identifiable {
@@ -74,20 +75,10 @@ struct HomebrewPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 44) {
                 header
-                if homebrew.games.isEmpty {
-                    emptyState
-                } else {
-                    let highlights = homebrew.highlights(config: config)
-                    if !highlights.isEmpty { hero(highlights) }
-                    section("Neu hinzugekommen", "Seit der letzten Prüfung neu im Katalog.", homebrew.newlyAdded)
-                    section("Highlights", "Die Perlen der Szene – handverlesen.", highlights)
-                    section("Neu erschienen", "Frisch aus der Homebrew-Werkstatt.", homebrew.newest(24))
-                    ForEach(platforms) { platform in
-                        section("Neu für \(platform.name)", nil, homebrew.games(platform: platform.code, count: 30))
-                    }
+                if homebrew.games.isEmpty { emptyState }
+                ForEach(PageSectionOrder.visible(.homebrew, sectionOrder), id: \.self) { id in
+                    pageSection(id)
                 }
-                NewsTeaser(title: "Aus der Homebrew-Szene",
-                           subtitle: "Neue Spiele, Entwickler und Projekte für alte Hardware.", homebrewOnly: true)
                 footer
             }
             .padding(.horizontal, 44)
@@ -100,10 +91,39 @@ struct HomebrewPage: View {
         .onAppear { homebrew.loadIfNeeded(config: config) }
     }
 
+    /// Eine Rubrik der Seite – Reihenfolge und Sichtbarkeit aus Einstellungen → Seiten.
+    @ViewBuilder
+    private func pageSection(_ id: String) -> some View {
+        switch id {
+        case "news":
+            NewsTeaser(title: "Aus der Homebrew-Szene",
+                       subtitle: "Neue Spiele, Entwickler und Projekte für alte Hardware.", homebrewOnly: true)
+        case _ where homebrew.games.isEmpty:
+            EmptyView()
+        case "hero":
+            let highlights = homebrew.highlights(config: config)
+            if !highlights.isEmpty { hero(highlights) }
+        case "added":
+            section("Neu hinzugekommen", "Seit der letzten Prüfung neu im Katalog.", homebrew.newlyAdded)
+        case "highlights":
+            section("Highlights", "Die Perlen der Szene – handverlesen.", homebrew.highlights(config: config))
+        case "newest":
+            section("Neu erschienen", "Frisch aus der Homebrew-Werkstatt.", homebrew.newest(24))
+        case "platforms":
+            VStack(alignment: .leading, spacing: 44) {
+                ForEach(platforms) { platform in
+                    section("Neu für \(platform.name)", nil, homebrew.games(platform: platform.code, count: 30))
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(Theme.title("Homebrew")).font(Theme.hero(54)).tracking(-1).glassTitle()
+                Text(Theme.title("Homebrew")).font(Theme.hero(54)).tracking(-1)
                 Text("Neue Spiele für alte Konsolen – kostenlos und legal, direkt von den Entwicklern.")
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)

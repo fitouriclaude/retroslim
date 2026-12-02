@@ -125,6 +125,7 @@ struct NewsPage: View {
     @Environment(ConfigStore.self) private var store
     @Binding var openArticle: NewsItem?
     @Binding var category: NewsCategory
+    @AppStorage(SectionPage.news.key) private var sectionOrder = ""
 
     var body: some View {
         let items = news.filtered(category)
@@ -134,13 +135,19 @@ struct NewsPage: View {
                 if items.isEmpty {
                     empty
                 } else {
-                    topStories(Array(items.prefix(3)))
-                    if items.count > 3 {
-                        VStack(alignment: .leading, spacing: 18) {
-                            SectionHeader(title: Theme.title("Neueste Meldungen"))
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 290, maximum: 420), spacing: 26, alignment: .top)], spacing: 30) {
-                                ForEach(items.dropFirst(3)) { item in
-                                    NewsCard(item: item) { openArticle = item }
+                    let order: [String] = PageSectionOrder.visible(.news, sectionOrder)
+                    // Ohne Top-Meldungen erscheinen alle Meldungen als Karten
+                    let skip: Int = order.contains("top") ? 3 : 0
+                    ForEach(order, id: \.self) { id in
+                        if id == "top" {
+                            topStories(Array(items.prefix(3)))
+                        } else if id == "latest", items.count > skip {
+                            VStack(alignment: .leading, spacing: 18) {
+                                SectionHeader(title: Theme.title("Neueste Meldungen"))
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 290, maximum: 420), spacing: 26, alignment: .top)], spacing: 30) {
+                                    ForEach(items.dropFirst(skip)) { item in
+                                        NewsCard(item: item) { openArticle = item }
+                                    }
                                 }
                             }
                         }
@@ -161,7 +168,7 @@ struct NewsPage: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Theme.title("Retronews")).font(Theme.hero(54)).tracking(-1).glassTitle()
+                    Text(Theme.title("Retronews")).font(Theme.hero(54)).tracking(-1)
                     Text("Szene, Mods, Homebrew und Emulation – das Neueste aus der Retro-Welt.")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
@@ -419,6 +426,13 @@ struct SourceTag: View {
 struct ArticleView: View {
     let item: NewsItem
 
+    private var videos: [String] { Array((item.videos ?? []).prefix(4)) }
+    /// Weitere Bilder aus dem Beitrag (ohne das Titelbild)
+    private var extraImages: [String] {
+        let lead: String = HTMLText.largerImage(item.image ?? "")
+        return Array((item.images ?? []).filter { $0 != lead && HTMLText.largerImage($0) != lead }.prefix(10))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -443,6 +457,12 @@ struct ArticleView: View {
                             .lineSpacing(6)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
+                        ForEach(videos, id: \.self) { video in
+                            ArticleVideo(video: video, pageURL: item.link)
+                        }
+                        ForEach(extraImages, id: \.self) { url in
+                            ArticleImage(url: url)
+                        }
                     }
                     .padding(.horizontal, 40)
                     .padding(.bottom, 30)

@@ -8,7 +8,7 @@ struct SettingsView: View {
         TabView {
             GeneralSettings().tabItem { Label("Allgemein", systemImage: "gearshape") }
             SkinSettings().tabItem { Label("Themes", systemImage: "paintpalette") }
-            HomeSettings().tabItem { Label("Startseite", systemImage: "house") }
+            PageSectionsSettings().tabItem { Label("Seiten", systemImage: "rectangle.3.group") }
             GameSettings().tabItem { Label("Spielen", systemImage: "play.rectangle") }
             SystemSettings().tabItem { Label("Systeme", systemImage: "square.grid.3x3") }
             EmulatorSettings().tabItem { Label("Emulatoren", systemImage: "cpu") }
@@ -347,10 +347,6 @@ struct CoverSettings: View {
         Form {
             Section("Spielinfos") {
                 Toggle("Beschreibung, Jahr, Entwickler und Genre automatisch laden (Wikipedia/Wikidata)", isOn: $store.config.metadata.enabled)
-                Picker("Sprache", selection: $store.config.metadata.language) {
-                    Text("Deutsch").tag("de")
-                    Text("Englisch").tag("en")
-                }
             }
             Section("Cover-Quellen (in dieser Reihenfolge)") {
                 ForEach(sources.indices, id: \.self) { i in
@@ -553,11 +549,8 @@ struct SkinSettings: View {
             } header: {
                 Text("Theme wählen")
             } footer: {
-                Text("Ein Theme bestimmt Aufbau (Klassisch, Showcase, TV, Kompakt), Farben, Schrift und Hintergrund. Eigene Themes sind JSON-Dateien mit den Feldern layout, effect und colors – sie werden aus dem Theme-Ordner und aus einem Ordner „Skins“ neben deinem ROM-Ordner geladen.")
+                Text("Ein Theme bestimmt Aufbau (Klassisch, Showcase, TV), Farben, Schrift und Hintergrund. Eigene Themes sind JSON-Dateien mit den Feldern layout, effect und colors – sie werden aus dem Theme-Ordner und aus einem Ordner „Skins“ neben deinem ROM-Ordner geladen.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            if skins.current.accentAdjustable == true {
-                AccentColorSection()
             }
             Section("Eigene Themes") {
                 HStack {
@@ -633,17 +626,11 @@ struct SkinPreview: View {
         case .aurora:
             Ellipse().fill((skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.45)).blur(radius: 26).frame(width: 140, height: 60).offset(x: 60, y: -10)
         case .meta:
-            ZStack(alignment: .topTrailing) {
-                RadialGradient(colors: [(skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.18), Color.clear], center: .topTrailing, startRadius: 0, endRadius: 160)
-                MetaDotField(count: 160, seed: 3)
-                    .frame(width: 90, height: 90)
-                    .opacity(0.8)
-                    .offset(x: 16, y: -14)
-            }
-        case .liquid:
+            EmptyView()
+        case .frost:
             ZStack {
-                RadialGradient(colors: [skin.colors.accent.color.opacity(0.35), Color.clear], center: .topLeading, startRadius: 0, endRadius: 150)
-                RadialGradient(colors: [(skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.25), Color.clear], center: .bottomTrailing, startRadius: 0, endRadius: 140)
+                RadialGradient(colors: [Color.white.opacity(0.9), Color.clear], center: .topLeading, startRadius: 0, endRadius: 150)
+                RadialGradient(colors: [skin.colors.accent.color.opacity(0.18), Color.clear], center: .bottomTrailing, startRadius: 0, endRadius: 140)
             }
         case .none:
             EmptyView()
@@ -765,67 +752,5 @@ struct GameSettings: View {
                 if let index = store.config.systems.firstIndex(where: { $0.id == id }) { store.config.systems[index].factor = value }
             }
         )
-    }
-}
-
-
-/// Akzentfarbe für Themes mit `accentAdjustable` (z. B. Liquid): Farbregler und schöne Vorschläge.
-private struct AccentColorSection: View {
-    @Environment(SkinManager.self) private var skins
-    @State private var color: Color = Theme.accent
-    @State private var pending: Task<Void, Never>?
-
-    private static let presets: [(String, String)] = [
-        ("Türkis", "#12B5AE"), ("Ozean", "#1A8CFF"), ("Indigo", "#5B5BF0"), ("Orchidee", "#B45AE8"),
-        ("Rosé", "#F0609A"), ("Koralle", "#FF7A59"), ("Bernstein", "#F2A516"), ("Salbei", "#4FAE7B"),
-    ]
-
-    var body: some View {
-        Section {
-            HStack(spacing: 10) {
-                ForEach(Self.presets, id: \.1) { preset in
-                    let selected: Bool = (skins.accentHex ?? skins.current.colors.accent.light).uppercased() == preset.1
-                    Button { apply(preset.1) } label: {
-                        Circle()
-                            .fill(SkinColor(light: preset.1).color)
-                            .frame(width: 26, height: 26)
-                            .overlay(Circle().strokeBorder(Color.white, lineWidth: selected ? 3 : 0))
-                            .shadow(color: Color.black.opacity(0.2), radius: 2, y: 1)
-                    }
-                    .buttonStyle(.plain)
-                    .help(preset.0)
-                }
-                Spacer()
-                ColorPicker("Eigene Farbe", selection: $color, supportsOpacity: false)
-                    .labelsHidden()
-                    .onChange(of: color) { _, value in
-                        // Beim Ziehen im Farbregler nicht jede Zwischenfarbe neu aufbauen
-                        pending?.cancel()
-                        pending = Task {
-                            try? await Task.sleep(for: .milliseconds(250))
-                            guard !Task.isCancelled, let hex = Self.hex(value), hex != skins.accentHex else { return }
-                            skins.setAccent(hex)
-                        }
-                    }
-            }
-            if skins.accentHex != nil {
-                Button("Standardfarbe des Themes") { skins.setAccent(nil); color = Theme.accent }
-            }
-        } header: {
-            Text("Akzentfarbe")
-        } footer: {
-            Text("Färbt Titel, Knöpfe und Glasflächen dieses Themes.").font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func apply(_ hex: String) {
-        skins.setAccent(hex)
-        color = SkinColor(light: hex).color
-    }
-
-    static func hex(_ color: Color) -> String? {
-        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
-        let r = Int((c.redComponent * 255).rounded()), g = Int((c.greenComponent * 255).rounded()), b = Int((c.blueComponent * 255).rounded())
-        return String(format: "#%02X%02X%02X", r, g, b)
     }
 }

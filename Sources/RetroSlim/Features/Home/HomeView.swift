@@ -117,9 +117,8 @@ struct HomeView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .textCase(.uppercase)
             Text(Theme.title("Deine Spiele."))
-                .font(Theme.hero(Theme.liquid ? 68 : 56))
+                .font(Theme.hero(56))
                 .tracking(-1.2)
-                .glassTitle()
             Text(allGames.isEmpty ? "Wähle einen ROM-Ordner, um loszulegen." : "\(allGames.count.formatted()) Titel auf \(systemsWithGames.count) Systemen – bereit zum Spielen.")
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
@@ -231,12 +230,9 @@ private struct HeroBackdrop: View {
 
     var body: some View {
         let glass: Bool = Theme.glass
-        // Liquid: Titelbild in der (wählbaren) Akzentfarbe statt Systemfarbe
-        let base: Color = Theme.liquid ? Theme.accent : accent
-        let top: [Color] = glass ? [Theme.card, Color.black] : [base, Theme.liquid ? Theme.accentDeep : Color.black]
-        let shade: [Color] = glass ? [Color.black.opacity(0.2), Color.black.opacity(0.75)]
-            : (Theme.liquid ? [Color.black.opacity(0), Color.black.opacity(0.3)] : [Color.black.opacity(0.05), Color.black.opacity(0.7)])
-        let glowOpacity: Double = glass ? 0.3 : (Theme.liquid ? 0.35 : 0.65)
+        let top: [Color] = glass ? [Color(white: 0.16), Color.black] : [accent, Color.black]
+        let shade: [Color] = glass ? [Color.black.opacity(0.15), Color.black.opacity(0.78)] : [Color.black.opacity(0.05), Color.black.opacity(0.7)]
+        let glowOpacity: Double = glass ? 0.28 : 0.65
         ZStack {
             LinearGradient(colors: top, startPoint: .topLeading, endPoint: .bottomTrailing)
             CoverArt(game: game, style: .glow)
@@ -247,16 +243,16 @@ private struct HeroBackdrop: View {
     }
 }
 
-/// Feine Lichtkante um das Titelbild (nur Darkmeta).
+/// Lichtkante um das Titelbild: Glastropfen-Kante (Darkmeta) bzw. helles Glas (Glas).
 private struct HeroGlassEdge: View {
     var body: some View {
         if Theme.glass {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(GlassStyle.cardStroke, lineWidth: 0.75)
+                .strokeBorder(GlassStyle.dropEdge, lineWidth: 1.2)
                 .allowsHitTesting(false)
-        } else if Theme.liquid {
+        } else if Theme.frost {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(GlassStyle.liquidStroke, lineWidth: 1.5)
+                .strokeBorder(GlassStyle.frostStroke, lineWidth: 1.5)
                 .allowsHitTesting(false)
         }
     }

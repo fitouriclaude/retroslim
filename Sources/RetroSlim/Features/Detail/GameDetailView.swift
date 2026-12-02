@@ -23,10 +23,11 @@ struct GameDetailView: View {
     @State private var speedruns: SpeedrunInfo?
     @State private var loadingRuns = false
     @State private var runsLoaded = false
-    @State private var titleFound = false
-    @State private var snapFound = false
-    @State private var artToken = 0
+    @State private var gallery: [URL] = []
+    @State private var loadingGallery = false
+    @State private var galleryLoaded = false
     @State private var refreshing = false
+    @AppStorage(SectionPage.detail.key) private var sectionOrder = ""
 
     private var system: SystemConfig? { store.system(game.systemId) }
 
@@ -59,19 +60,10 @@ struct GameDetailView: View {
         }
         .frame(maxWidth: 900, maxHeight: 740)
         .themePage()
-        .background {
-            // unsichtbare Lader: prüfen, welche Screenshots existieren
-            HStack {
-                GameArt(game: game, kind: .title) { found in titleFound = found }
-                GameArt(game: game, kind: .snap) { found in snapFound = found }
-            }
-            .id(artToken)
-            .frame(width: 1, height: 1)
-            .hidden()
-        }
         .task(id: game.id) { await loadInfo(force: false) }
         .onChange(of: tab) {
             if tab == .speedruns && !runsLoaded { Task { await loadRuns(force: false) } }
+            if tab == .gallery && !galleryLoaded { Task { await loadGallery(force: false) } }
         }
     }
 
@@ -86,6 +78,23 @@ struct GameDetailView: View {
             if fresh != nil || force { info = fresh }
         }
         loadingInfo = false
+    }
+
+    private func loadGallery(force: Bool) async {
+        guard let system else { galleryLoaded = true; return }
+        if force { await GalleryService.shared.invalidate(game) }
+        if let stored = GalleryService.stored(for: game), !force {
+            gallery = stored
+            galleryLoaded = true
+            return
+        }
+        loadingGallery = true
+        if info == nil { info = MetadataService.stored(for: game) }
+        let found: [URL] = await GalleryService.shared.images(for: game, system: system, wikidataId: info?.wikidataId,
+                                                              sgdbKey: store.config.covers.steamGridDBKey)
+        withAnimation(.easeOut(duration: 0.25)) { gallery = found }
+        loadingGallery = false
+        galleryLoaded = true
     }
 
     private func loadRuns(force: Bool) async {
@@ -159,6 +168,18 @@ struct GameDetailView: View {
             tabHeader("Übersicht", source: "Wikipedia · Wikidata") {
                 await loadInfo(force: true)
             }
+            ForEach(PageSectionOrder.visible(.detail, sectionOrder), id: \.self) { id in
+                overviewSection(id)
+            }
+            footer
+        }
+    }
+
+    /// Abschnitt der Übersicht – Reihenfolge und Sichtbarkeit aus Einstellungen → Seiten.
+    @ViewBuilder
+    private func overviewSection(_ id: String) -> some View {
+        switch id {
+        case "summary":
             if let summary = info?.summary, !summary.isEmpty {
                 Text(summary)
                     .font(Theme.font(15))
@@ -169,11 +190,11 @@ struct GameDetailView: View {
             } else {
                 Text("Zu diesem Spiel wurde keine Beschreibung gefunden.").foregroundStyle(Theme.secondaryText)
             }
-            facts
-            CheatSection(game: library.effective(game))
-            SaveStateSection(game: library.effective(game))
-            GameTextureSection(game: game)
-            footer
+        case "facts": facts
+        case "cheats": CheatSection(game: library.effective(game))
+        case "saves": SaveStateSection(game: library.effective(game))
+        case "textures": GameTextureSection(game: game)
+        default: EmptyView()
         }
     }
 
@@ -324,44 +345,41 @@ struct GameDetailView: View {
     @ViewBuilder
     private var galleryTab: some View {
         VStack(alignment: .leading, spacing: 18) {
-            tabHeader("Bilder", source: "libretro-Archiv · SteamGridDB · ScreenScraper") {
+            tabHeader("Bilder", source: "libretro-Archiv · Wikimedia Commons · SteamGridDB") {
                 await CoverService.shared.invalidate(game)
                 ImageLoader.shared.removeAll()
-                titleFound = false
-                snapFound = false
                 library.coverReloadToken += 1
-                artToken += 1
+                await loadGallery(force: true)
             }
-            if titleFound || snapFound {
-                HStack(spacing: 18) {
-                    if titleFound { shot(.title, label: "Titelbild") }
-                    if snapFound { shot(.snap, label: "Im Spiel") }
+            if loadingGallery && gallery.isEmpty {
+                loadingRow("Bilder werden gesucht …")
+            } else if gallery.isEmpty {
+                emptyNote(symbol: "photo.on.rectangle", text: "Zu diesem Spiel wurden keine weiteren Bilder gefunden.")
+            } else {
+                // Größe wie bisher (zwei nebeneinander), weitere Bilder seitlich scrollbar
+                ScrollView(.horizontal, showsIndicators: true) {
+                    HStack(spacing: 18) {
+                        ForEach(gallery, id: \.self) { url in shot(url) }
+                    }
+                    .padding(.bottom, 10)
                 }
             }
-            HStack(alignment: .top, spacing: 18) {
-                VStack(alignment: .leading, spacing: 8) {
-                    CoverArt(game: game, style: .card, cardRadius: 14, cardAlignment: .top)
-                        .frame(width: 220, height: 293)
-                    Text("Cover").font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
-                }
-                if !titleFound && !snapFound {
-                    emptyNote(symbol: "photo.on.rectangle", text: "Zu diesem Spiel gibt es im libretro-Archiv keine Screenshots.")
-                }
+            VStack(alignment: .leading, spacing: 8) {
+                CoverArt(game: game, style: .card, cardRadius: 14, cardAlignment: .topLeading)
+                    .frame(width: 220, height: 293)
+                Text("Cover").font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
             }
-            Text("Animierte Clips gibt es ohne Konto bei einem Bilderdienst nicht – deshalb zeigt RetroSlim Titelbild und Spielszene.")
-                .font(Theme.font(12)).foregroundStyle(Theme.secondaryText)
         }
     }
 
-    private func shot(_ kind: ArtKind, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            GameArt(game: game, kind: kind)
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .shadow(color: Theme.shadow, radius: 14, y: 6)
-            Text(label).font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
+    /// Ein Bild vollständig (nie beschnitten) in fester 4:3-Fläche – so groß wie bisher.
+    private func shot(_ url: URL) -> some View {
+        ZStack {
+            Color.black
+            AsyncFileImage(url: url, maxPixel: 900, contentMode: .fit, smooth: false)
         }
-        .frame(maxWidth: .infinity)
+        .frame(width: 368, height: 276)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: Hilfen

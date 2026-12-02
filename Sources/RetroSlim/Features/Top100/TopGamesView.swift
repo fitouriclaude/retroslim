@@ -86,6 +86,7 @@ struct TopGamesPage: View {
     @Environment(\.gameActions) private var actions
     @AppStorage("topFilterSystem") private var filterSystem = "all"
     @AppStorage("topOnlyOwned") private var onlyOwned = false
+    @AppStorage(SectionPage.top100.key) private var sectionOrder = ""
 
     private var systemsInList: [SystemConfig] {
         let ids = Set(TopGames.all.map(\.system))
@@ -104,15 +105,32 @@ struct TopGamesPage: View {
                         .font(Theme.eyebrow).tracking(0.6)
                         .foregroundStyle(Theme.secondaryText)
                     Text("Die 100 besten Spiele.")
-                        .font(Theme.hero(54)).tracking(-1.2).glassTitle()
+                        .font(Theme.hero(54)).tracking(-1.2)
                     Text("Klassiker, die Kritiker und Fans immer wieder ganz oben sehen – von NES bis PS2. \(owned.count) davon sind in deiner Sammlung und mit einem Klick spielbereit.")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
                         .frame(maxWidth: 760, alignment: .leading)
                 }
 
-                filterBar(owned: owned)
+                ForEach(PageSectionOrder.visible(.top100, sectionOrder), id: \.self) { id in
+                    if id == "filter" {
+                        filterBar(owned: owned)
+                    } else if id == "list" {
+                        list(entries, owned: owned)
+                    }
+                }
+            }
+            .padding(.horizontal, 44)
+            .padding(.top, 30)
+            .padding(.bottom, 60)
+            .frame(maxWidth: 1400, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .themePage()
+    }
 
+    @ViewBuilder
+    private func list(_ entries: [TopGame], owned: [Int: Game]) -> some View {
                 if entries.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "trophy").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.secondaryText)
@@ -128,14 +146,6 @@ struct TopGamesPage: View {
                         }
                     }
                 }
-            }
-            .padding(.horizontal, 44)
-            .padding(.top, 30)
-            .padding(.bottom, 60)
-            .frame(maxWidth: 1400, alignment: .leading)
-            .frame(maxWidth: .infinity)
-        }
-        .themePage()
     }
 
     private func filterBar(owned: [Int: Game]) -> some View {

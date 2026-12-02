@@ -19,17 +19,23 @@ struct SystemPage: View {
     @Binding var selection: String?
     @Binding var columns: Int
     @Binding var sort: SortMode
+    @AppStorage(SectionPage.system.key) private var sectionOrder = ""
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     header
-                    SystemSetupBanner(system: system)
-                    if games.isEmpty {
-                        emptyState
-                    } else {
-                        GameGrid(games: games, selection: $selection, columns: $columns)
+                    ForEach(PageSectionOrder.visible(.system, sectionOrder), id: \.self) { id in
+                        if id == "setup" {
+                            SystemSetupBanner(system: system)
+                        } else if id == "games" {
+                            if games.isEmpty {
+                                emptyState
+                            } else {
+                                GameGrid(games: games, selection: $selection, columns: $columns)
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 44)
@@ -51,7 +57,6 @@ struct SystemPage: View {
                 Text(Theme.title(system.name))
                     .font(Theme.hero(54))
                     .tracking(-1)
-                    .glassTitle()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text(subtitle)
@@ -121,7 +126,7 @@ struct CollectionPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(Theme.title(title)).font(Theme.hero(54)).tracking(-1).glassTitle()
+                        Text(Theme.title(title)).font(Theme.hero(54)).tracking(-1)
                         Text(subtitle).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.secondaryText)
                     }
                     if games.isEmpty {
@@ -235,7 +240,7 @@ struct AllGamesPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Alle Spiele.").font(Theme.hero(54)).tracking(-1).glassTitle()
+                        Text("Alle Spiele.").font(Theme.hero(54)).tracking(-1)
                         Text("\(games.count.formatted()) von \(library.totalCount.formatted()) Titeln")
                             .font(Theme.font(19, .medium))
                             .foregroundStyle(Theme.secondaryText)
