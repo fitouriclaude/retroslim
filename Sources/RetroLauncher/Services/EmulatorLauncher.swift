@@ -188,6 +188,8 @@ final class EmulatorLauncher {
 
         NSApp.activate(ignoringOtherApps: true)
         guard !stoppedByUser, status != 0 || crashed else { return }
+        // Bekannter harmloser Absturz von RetroArch (Vulkan/MoltenVK) beim Schließen des Fensters nach dem Spielen
+        if runtime > 15, tail.contains("mutex lock failed") || tail.contains("Memory leaked in class allocator") { return }
 
         var message = "Spiel: \(info?.game.title ?? "–")\n"
         message += crashed ? "Der Emulator ist abgestürzt (Signal \(status)).\n" : "Exit-Code: \(status)\n"
