@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum Route: Hashable {
-    case home, top100, favorites, recent, all
+    case home, top100, favorites, recent, all, news
     case system(String)
 }
 
@@ -15,6 +15,7 @@ struct RootView: View {
     @Environment(EnrichmentService.self) private var enrichment
     @Environment(EmulatorInstaller.self) private var installer
     @Environment(SkinManager.self) private var skins
+    @Environment(NewsService.self) private var news
 
     @AppStorage("onboardingDone") private var onboardingDone = false
     @AppStorage("cacheGeneration") private var cacheGeneration = 0
@@ -26,6 +27,7 @@ struct RootView: View {
     @State private var sort: SortMode = .title
     @State private var allFilter = "all"
     @State private var wired = false
+    @State private var openArticle: NewsItem?
 
     var body: some View {
         Group {
@@ -58,6 +60,11 @@ struct RootView: View {
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Spiele suchen")
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { surprise() } label: { Label("Zufallsspiel", systemImage: "dice") }
+                    .help("Überrasch mich – ein zufälliges Spiel aus deiner Sammlung")
+                    .disabled(library.allGames.isEmpty)
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { library.scan(config: store.config) } label: { Label("Neu scannen", systemImage: "arrow.clockwise") }
                     .help("Bibliothek neu scannen (⌘R)")
@@ -110,10 +117,16 @@ struct RootView: View {
                     .badge(userData.favorites(from: library.allGames).count)
                     .tag(Route.favorites)
                 Label("Zuletzt gespielt", systemImage: "clock").tag(Route.recent)
+                if store.config.news?.enabled ?? false {
+                    Label("Gaming-News", systemImage: "newspaper").tag(Route.news)
+                }
             }
             Section("Systeme") {
+                // Nur der Name – klar gesetzt, ohne Symbol davor
                 ForEach(systemsWithGames) { system in
-                    Label { Text(system.name) } icon: { SystemBadge(system: system) }
+                    Text(system.name)
+                        .font(.system(size: 14, weight: .medium, design: Theme.fontDesign))
+                        .padding(.vertical, 1.5)
                         .badge(library.games[system.id]?.count ?? 0)
                         .tag(Route.system(system.id))
                 }
@@ -123,10 +136,25 @@ struct RootView: View {
                     .badge(library.totalCount)
                     .tag(Route.all)
             }
+            if store.config.news?.enabled ?? false, !news.items.isEmpty {
+                Section("Schlagzeilen") {
+                    ForEach(news.items.prefix(4)) { item in
+                        Button {
+                            route = .news
+                            openArticle = item
+                        } label: {
+                            SidebarHeadline(item: item)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
         }
         .scrollContentBackground(Theme.sidebar == nil ? .automatic : .hidden)
         .background(Theme.sidebar ?? Color.clear)
-        .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
+        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
         .safeAreaInset(edge: .bottom) { sidebarFooter }
     }
 
@@ -170,6 +198,8 @@ struct RootView: View {
         switch route ?? .home {
         case .home:
             return query.isEmpty ? [] : searchResults
+        case .news:
+            return []
         case .top100:
             let owned = TopGames.owned(in: library.games)
             return TopGames.all.compactMap { owned[$0.rank] }
@@ -215,6 +245,8 @@ struct RootView: View {
                 }
             case .top100:
                 TopGamesPage()
+            case .news:
+                NewsPage(openArticle: $openArticle)
             case .all:
                 AllGamesPage(games: visibleGames, filter: $allFilter, selection: $selection, columns: $columns, sort: $sort)
             case .favorites:
@@ -294,6 +326,12 @@ struct RootView: View {
         launcher.launch(game, system: system, config: store.config)
     }
 
+    /// Zufälliges Spiel – öffnet die Details, damit man es sich erst ansehen kann.
+    private func surprise() {
+        guard let game = library.allGames.randomElement() else { return }
+        detailGame = game
+    }
+
     private func wireUp() {
         guard !wired else { return }
         wired = true
@@ -339,6 +377,7 @@ struct RootView: View {
             enrichment.start(games: library.allGames, config: store.config)
         }
         installer.detectAll(store: store)
+        news.refreshIfStale(config: store.config.news)
         if !store.config.libraryFolders.isEmpty { library.scan(config: store.config) }
     }
 
@@ -372,6 +411,7 @@ struct RootView: View {
         }
         func switchRoute(_ delta: Int) {
             var routes: [Route] = [.home, .top100, .favorites, .recent]
+            if store.config.news?.enabled ?? false { routes.append(.news) }
             routes += systemsWithGames.map { Route.system($0.id) }
             routes.append(.all)
             let current = routes.firstIndex(of: route ?? .home) ?? 0

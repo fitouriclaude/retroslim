@@ -1,6 +1,6 @@
 {
   "id": "gameboy",
-  "order": 4,
+  "order": 10,
   "name": "Game Boy",
   "description": "Die vier Grüntöne des Originals, eckig und pixelig.",
   "appearance": "light",
@@ -14,5 +14,6 @@
     "text": "#0F380F",
     "secondaryText": "#306230",
     "accent": "#306230"
-  }
+  },
+  "layout": "compact"
 }

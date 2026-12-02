@@ -3,7 +3,7 @@ import Foundation
 /// Gesamte Konfiguration – wird aus config.json gelesen.
 /// Alles, was Pfade, Systeme, Emulatoren und Controller betrifft, steht dort und nicht im Code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 4
+    static let currentVersion = 5
 
     var version: Int
     var hinweise: [String]?
@@ -19,6 +19,8 @@ struct AppConfig: Codable, Equatable {
     var covers: CoverConfig
     var metadata: MetadataConfig
     var textures: TextureConfig
+    /// Gaming-News (optional für ältere Konfigurationen)
+    var news: NewsConfig?
     var emulators: [String: EmulatorConfig]
     var systems: [SystemConfig]
 }
@@ -94,7 +96,7 @@ struct UpscalingConfig: Codable, Equatable {
 }
 
 struct GameWindowConfig: Codable, Equatable {
-    /// "window" = randloses Fenster (Vollbild über die Spielleiste), "fullscreen" = direkt Vollbild
+    /// "window" = normales Fenster mit Rahmen (Vollbild über die Spielleiste), "fullscreen" = direkt Vollbild
     var mode: String
     /// Schwebende Spielleiste mit Pause, Speichern, Shader … anzeigen
     var showGameBar: Bool

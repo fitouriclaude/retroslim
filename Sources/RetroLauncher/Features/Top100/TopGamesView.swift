@@ -141,7 +141,7 @@ struct TopGamesPage: View {
             .frame(maxWidth: 1400, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.page)
+        .themePage()
     }
 
     private func filterBar(owned: [Int: Game]) -> some View {

@@ -1,0 +1,22 @@
+{
+  "id": "magazin",
+  "order": 7,
+  "name": "Retro-Magazin",
+  "description": "Wie ein Spielemagazin der 90er: Papier, Serifen, große Zeilen.",
+  "appearance": "light",
+  "font": "serif",
+  "cornerRadius": 2,
+  "shadowOpacity": 0.12,
+  "layout": "classic",
+  "effect": "paper",
+  "headline": "light",
+  "colors": {
+    "page": "#F3ECDD",
+    "card": "#FBF7EE",
+    "sidebar": "#EAE1CE",
+    "text": "#211B14",
+    "secondaryText": "#7A6A55",
+    "accent": "#C8361D",
+    "accent2": "#1F5AA8"
+  }
+}

@@ -37,7 +37,7 @@ struct SystemPage: View {
                 .frame(maxWidth: 1400, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.page)
+            .themePage()
             .onChange(of: selection) {
                 guard let selection else { return }
                 withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(selection, anchor: .center) }
@@ -48,7 +48,7 @@ struct SystemPage: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 30) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(system.name)
+                Text(Theme.title(system.name))
                     .font(Theme.hero(54))
                     .tracking(-1)
                     .lineLimit(1)
@@ -65,7 +65,7 @@ struct SystemPage: View {
                 .padding(.top, 10)
             }
             Spacer()
-            CrossfadingSystemArt(system: system)
+            SystemLogoPanel(system: system, radius: Theme.cornerRadius, padding: 26)
                 .frame(width: 320, height: 180)
                 .shadow(color: Theme.shadow, radius: 14, y: 5)
         }
@@ -120,7 +120,7 @@ struct CollectionPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(title).font(Theme.hero(54)).tracking(-1)
+                        Text(Theme.title(title)).font(Theme.hero(54)).tracking(-1)
                         Text(subtitle).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.secondaryText)
                     }
                     if games.isEmpty {
@@ -140,7 +140,7 @@ struct CollectionPage: View {
                 .frame(maxWidth: 1400, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.page)
+            .themePage()
             .onChange(of: selection) {
                 guard let selection else { return }
                 withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(selection, anchor: .center) }
@@ -258,7 +258,7 @@ struct AllGamesPage: View {
                 .frame(maxWidth: 1400, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.page)
+            .themePage()
             .onChange(of: selection) {
                 guard let selection else { return }
                 withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(selection, anchor: .center) }

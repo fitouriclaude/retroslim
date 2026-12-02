@@ -113,7 +113,7 @@ final class EmulatorLauncher {
         if window.showGameBar { gameBar.attach(session) }
     }
 
-    /// Fenstergröße für randlose Spielfenster: 4:3, ca. 80 % der Bildschirmhöhe, mittig.
+    /// Fenstergröße für Spielfenster: 4:3, ca. 80 % der Bildschirmhöhe, mittig.
     static func windowGeometry() -> [String: String] {
         guard let screen = NSScreen.main else { return [:] }
         let visible = screen.visibleFrame

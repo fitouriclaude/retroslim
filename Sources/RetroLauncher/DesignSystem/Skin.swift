@@ -19,6 +19,15 @@ struct Skin: Codable, Identifiable, Equatable {
     var shadowOpacity: Double?
     var colors: SkinColors
     var order: Int?
+    /// Aufbau der Oberfläche: "classic" | "showcase" | "tv" | "compact"
+    var layout: String?
+    /// Hintergrund-Effekt: "none" | "vaporwave" | "arcade" | "paper" | "aurora"
+    var effect: String?
+    /// Großbuchstaben-Überschriften, Laufschrift-Kopf u. Ä. – siehe ThemeLayout
+    var headline: String?
+
+    var themeLayout: ThemeLayout { ThemeLayout(rawValue: layout ?? "") ?? .classic }
+    var themeEffect: ThemeEffect { ThemeEffect(rawValue: effect ?? "") ?? .none }
 
     var fontDesign: Font.Design {
         switch font {
@@ -38,6 +47,23 @@ struct Skin: Codable, Identifiable, Equatable {
     }
 }
 
+/// Grundaufbau der Oberfläche – ein Theme ist Aufbau + Farben + Effekt.
+enum ThemeLayout: String, CaseIterable {
+    case classic, showcase, tv, compact
+    var label: String {
+        switch self {
+        case .classic: return "Klassisch"
+        case .showcase: return "Showcase"
+        case .tv: return "TV"
+        case .compact: return "Kompakt"
+        }
+    }
+}
+
+enum ThemeEffect: String {
+    case none, vaporwave, arcade, paper, aurora
+}
+
 struct SkinColors: Codable, Equatable {
     var page: SkinColor
     var card: SkinColor
@@ -45,6 +71,8 @@ struct SkinColors: Codable, Equatable {
     var text: SkinColor?
     var secondaryText: SkinColor
     var accent: SkinColor
+    /// Zweite Akzentfarbe für Effekte (Verläufe, Glühen)
+    var accent2: SkinColor?
 }
 
 /// Farbe als "#RRGGBB" oder { "light": "#…", "dark": "#…" }.

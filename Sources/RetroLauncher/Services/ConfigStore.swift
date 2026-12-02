@@ -83,6 +83,15 @@ final class ConfigStore {
         if let covers = object["covers"] as? [String: Any], let key = covers["steamGridDBKey"] as? String {
             fresh.covers.steamGridDBKey = key
         }
+        // Spielfenster-Einstellungen (Modus, Spielleiste, Shader, FPS) übernehmen
+        if let game = object["game"], let data = try? JSONSerialization.data(withJSONObject: game),
+           let old = try? JSONDecoder().decode(GameWindowConfig.self, from: data) {
+            fresh.game = old
+        }
+        if let controller = object["controller"], let data = try? JSONSerialization.data(withJSONObject: controller),
+           let old = try? JSONDecoder().decode(ControllerConfig.self, from: data) {
+            fresh.controller = old
+        }
         try encode(fresh).write(to: configURL, options: .atomic)
     }
 

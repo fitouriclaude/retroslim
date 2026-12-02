@@ -56,7 +56,7 @@ struct OnboardingView: View {
             .padding(40)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.page)
+        .themePage()
     }
 
     private func step<Content: View>(_ number: Int, title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {

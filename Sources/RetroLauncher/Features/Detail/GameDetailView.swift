@@ -58,7 +58,7 @@ struct GameDetailView: View {
             }
         }
         .frame(width: 900, height: 740)
-        .background(Theme.page)
+        .themePage()
         .background {
             // unsichtbare Lader: prüfen, welche Screenshots existieren
             HStack {
@@ -183,6 +183,7 @@ struct GameDetailView: View {
                 Text("Zu diesem Spiel wurde keine Beschreibung gefunden.").foregroundStyle(Theme.secondaryText)
             }
             facts
+            GameTextureSection(game: game)
             footer
         }
     }

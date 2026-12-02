@@ -12,11 +12,27 @@ enum Theme {
     static var text: Color { skin.colors.text?.color ?? .primary }
     static var secondaryText: Color { skin.colors.secondaryText.color }
     static var accent: Color { skin.colors.accent.color }
+    static var accent2: Color { skin.colors.accent2?.color ?? accent }
+    /// Schrift-/Symbolfarbe auf der Akzentfarbe (Schwarz auf hellem Akzent, sonst Weiß)
+    static var onAccent: Color {
+        let dark = skin.colorScheme == .dark
+        let hex = dark ? (skin.colors.accent.dark ?? skin.colors.accent.light) : skin.colors.accent.light
+        let c = SkinColor.nsColor(hex).usingColorSpace(.sRGB) ?? .white
+        let luminance = 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
+        return luminance > 0.65 ? .black : .white
+    }
+    static var layout: ThemeLayout { skin.themeLayout }
+    static var effect: ThemeEffect { skin.themeEffect }
+    /// Überschriften in Großbuchstaben (Arcade, Vaporwave)
+    static var shouty: Bool { skin.headline == "upper" }
     /// Alter Name, bleibt für Lesbarkeit erhalten.
     static var blue: Color { accent }
 
     static var fontDesign: Font.Design { skin.fontDesign }
-    static func hero(_ size: CGFloat = 48) -> Font { .system(size: size, weight: .bold, design: fontDesign) }
+    static func hero(_ size: CGFloat = 48) -> Font {
+        .system(size: size, weight: skin.headline == "light" ? .light : (fontDesign == .serif ? .semibold : .bold), design: fontDesign)
+    }
+    static func title(_ text: String) -> String { shouty ? text.uppercased() : text }
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: fontDesign) }
     static var eyebrow: Font { .system(size: 13, weight: .semibold, design: fontDesign) }
     static var sectionTitle: Font { .system(size: 28, weight: .bold, design: fontDesign) }
@@ -56,7 +72,7 @@ struct PillButtonStyle: ButtonStyle {
                 .font(Theme.font(large ? 17 : 14, .semibold))
                 .padding(.horizontal, large ? 26 : 18)
                 .padding(.vertical, large ? 12 : 8)
-                .foregroundStyle(prominent ? Color.white : Theme.accent)
+                .foregroundStyle(prominent ? Theme.onAccent : Theme.accent)
                 .background(prominent ? Theme.accent : Theme.accent.opacity(hovering ? 0.16 : 0.1), in: Capsule())
                 .brightness(prominent && hovering ? 0.06 : 0)
                 .fixedSize()

@@ -1,0 +1,22 @@
+{
+  "id": "arcade",
+  "order": 6,
+  "name": "Arcade-Automat",
+  "description": "Spielhalle um Mitternacht: Röhrenbild, Leuchtschrift, Münzschlitz-Gefühl.",
+  "appearance": "dark",
+  "font": "monospaced",
+  "cornerRadius": 4,
+  "shadowOpacity": 0.6,
+  "layout": "tv",
+  "effect": "arcade",
+  "headline": "upper",
+  "colors": {
+    "page": "#050507",
+    "card": "#121218",
+    "sidebar": "#08080B",
+    "text": "#F2FFF6",
+    "secondaryText": "#7FA88E",
+    "accent": "#FFD400",
+    "accent2": "#FF2E63"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "vaporwave",
+  "order": 5,
+  "name": "Vaporwave",
+  "description": "Sonnenuntergang, Neon-Gitter, Pink und Türkis – A E S T H E T I C.",
+  "appearance": "dark",
+  "font": "default",
+  "cornerRadius": 6,
+  "shadowOpacity": 0.55,
+  "layout": "showcase",
+  "effect": "vaporwave",
+  "headline": "upper",
+  "colors": {
+    "page": "#1A0B2E",
+    "card": "#2A1250",
+    "sidebar": "#140726",
+    "text": "#FFF0FB",
+    "secondaryText": "#C9A6E8",
+    "accent": "#FF4FD8",
+    "accent2": "#22F2FF"
+  }
+}

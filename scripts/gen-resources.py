@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bettet die JSON-Ressourcen in den Code ein (eine Quelle der Wahrheit):
    Support/default-config.json -> Core/DefaultConfig.swift
-   Support/Skins/*.json        -> DesignSystem/BuiltInSkins.swift"""
+   Support/Skins/*.json        -> DesignSystem/BuiltInSkins.swift
+   Support/textures.json       -> Core/TextureCatalogData.swift"""
 import json, pathlib, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -46,6 +47,20 @@ enum BuiltInSkins {{
     ]
 }}
 ''', encoding="utf-8")
+textures = (root / "Support" / "textures.json").read_text(encoding="utf-8")
+catalog = json.loads(textures)
+for pack in catalog["packs"]:
+    for key in ("id", "title", "system", "emulator", "match", "ids", "download", "target"):
+        if key not in pack:
+            sys.exit(f"textures.json: Paket {pack.get('id', '?')}: Feld '{key}' fehlt")
+    if pack["emulator"] not in catalog["emulators"]:
+        sys.exit(f"textures.json: Paket {pack['id']}: unbekannter Emulator {pack['emulator']}")
+(src / "Core" / "TextureCatalogData.swift").write_text(f'''// Automatisch erzeugt aus Support/textures.json – nicht von Hand bearbeiten.
+enum TextureCatalogData {{
+    static let json = {raw(textures)}
+}}
+''', encoding="utf-8")
+
 # Lokale Schlüssel (nie im Repository): Support/local-secrets.json -> Core/LocalSecrets.swift
 secrets_file = root / "Support" / "local-secrets.json"
 secrets = json.loads(secrets_file.read_text(encoding="utf-8")) if secrets_file.exists() else {}
@@ -57,4 +72,4 @@ enum LocalSecrets {{
 }}
 ''', encoding="utf-8")
 
-print(f"OK: DefaultConfig.swift, BuiltInSkins.swift ({len(skins)} Skins), LocalSecrets.swift")
+print(f"OK: DefaultConfig.swift, BuiltInSkins.swift ({len(skins)} Skins), TextureCatalogData.swift ({len(catalog['packs'])} Pakete), LocalSecrets.swift")

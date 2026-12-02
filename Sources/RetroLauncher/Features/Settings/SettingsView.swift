@@ -7,7 +7,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettings().tabItem { Label("Allgemein", systemImage: "gearshape") }
-            SkinSettings().tabItem { Label("Skins", systemImage: "paintpalette") }
+            SkinSettings().tabItem { Label("Themes", systemImage: "paintpalette") }
             GameSettings().tabItem { Label("Spielen", systemImage: "play.rectangle") }
             SystemSettings().tabItem { Label("Systeme", systemImage: "square.grid.3x3") }
             EmulatorSettings().tabItem { Label("Emulatoren", systemImage: "cpu") }
@@ -15,7 +15,7 @@ struct SettingsView: View {
             CoverSettings().tabItem { Label("Cover & Infos", systemImage: "photo.on.rectangle") }
             TextureSettings().tabItem { Label("Texturen", systemImage: "square.stack.3d.up") }
         }
-        .frame(width: 780, height: 600)
+        .frame(width: 820, height: 640)
         .onChange(of: store.config) { store.save() }
     }
 }
@@ -35,7 +35,6 @@ private func choosePath(directory: Bool, startAt: String? = nil, multiple: Bool 
 struct GeneralSettings: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
-    @AppStorage("systemArtStyle") private var artStyle: SystemArtStyle = .photo
 
     var body: some View {
         @Bindable var store = store
@@ -97,10 +96,6 @@ struct GeneralSettings: View {
                     Text("Hell").tag("light")
                     Text("Dunkel").tag("dark")
                     Text("System").tag("system")
-                }
-                .pickerStyle(.segmented)
-                Picker("Systeme zeigen als", selection: $artStyle) {
-                    ForEach(SystemArtStyle.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
             }
@@ -413,73 +408,133 @@ struct CoverSettings: View {
 struct TextureSettings: View {
     @Environment(ConfigStore.self) private var store
     @Environment(TextureService.self) private var textures
+    @Environment(LibraryStore.self) private var library
     @State private var newName = ""
     @State private var newURL = ""
     @State private var newTarget = "~/Library/Application Support/PCSX2/textures"
+    @State private var onlyOwned = false
+
+    private var emulatorKeys: [String] {
+        let order = ["pcsx2", "dolphin", "ppsspp", "mupen64plus"]
+        return textures.catalog.emulators.keys.sorted { (order.firstIndex(of: $0) ?? 99, $0) < (order.firstIndex(of: $1) ?? 99, $1) }
+    }
 
     var body: some View {
         @Bindable var store = store
         Form {
             Section {
-                Toggle("Texturen-Modul aktivieren", isOn: $store.config.textures.enabled)
+                Toggle("HD-Texturen anbieten", isOn: $store.config.textures.enabled)
+                Toggle("Nur Pakete für Spiele aus meiner Sammlung zeigen", isOn: $onlyOwned)
+                    .disabled(!store.config.textures.enabled)
             } footer: {
-                Text("Lädt Texturpakete von einer selbst eingetragenen Quelle und legt sie im Zielordner ab (PCSX2: textures/<Serial>, Dolphin: Load/Textures/<Spiel-ID>). Zip-Dateien werden entpackt.")
+                Text("Geprüfte Pakete werden per Klick geladen, automatisch entpackt (zip, 7z, rar, tar) und in den richtigen Ordner des Emulators gelegt. Das Laden eigener Texturen wird dabei im Emulator eingeschaltet. Pro Spiel geht das auch in den Spieldetails.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if store.config.textures.enabled {
-                Section("Pakete") {
-                    if store.config.textures.packs.isEmpty {
-                        Text("Noch keine Pakete eingetragen.").foregroundStyle(.secondary)
-                    }
-                    ForEach(store.config.textures.packs) { pack in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(pack.name)
-                                Text(pack.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                                Text("→ \(pack.targetDir)").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                                statusText(textures.status[pack.id] ?? .idle)
-                            }
-                            Spacer()
-                            if textures.status[pack.id] == .running {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Button("Laden") { textures.download(pack) }
-                            }
-                            Button { store.config.textures.packs.removeAll { $0.id == pack.id } } label: { Image(systemName: "trash") }
-                                .buttonStyle(.borderless)
-                        }
+                ForEach(emulatorKeys, id: \.self) { key in
+                    if let target = textures.catalog.emulators[key] {
+                        emulatorSection(key: key, target: target)
                     }
                 }
-                Section("Paket hinzufügen") {
-                    TextField("Name", text: $newName)
-                    TextField("Download-URL", text: $newURL)
-                    HStack {
-                        TextField("Zielordner", text: $newTarget)
-                        Button("Wählen …") { if let p = choosePath(directory: true).first { newTarget = p } }
-                    }
-                    Button("Hinzufügen") {
-                        store.config.textures.packs.append(TexturePack(id: UUID().uuidString, name: newName.isEmpty ? "Texturpaket" : newName,
-                                                                       url: newURL, targetDir: newTarget, unzip: true))
-                        newName = ""; newURL = ""
-                    }
-                    .disabled(newURL.isEmpty || newTarget.isEmpty)
-                }
+                customSection
             }
         }
         .formStyle(.grouped)
     }
 
     @ViewBuilder
-    private func statusText(_ status: TextureService.Status) -> some View {
-        switch status {
-        case .idle, .running: EmptyView()
-        case .done(let message): Text(message).font(.caption).foregroundStyle(.green)
-        case .failed(let message): Text(message).font(.caption).foregroundStyle(.red)
+    private func emulatorSection(key: String, target: TextureTarget) -> some View {
+        let packs = textures.catalog.packs.filter { $0.emulator == key }
+            .filter { !onlyOwned || ownedGame(for: $0) != nil }
+        Section {
+            HStack {
+                if textures.isLoadingEnabled(for: key) {
+                    Label("Eigene Texturen werden geladen", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else {
+                    Label("Laden eigener Texturen ist aus", systemImage: "circle.dashed").foregroundStyle(.secondary)
+                    Button("Einschalten") { _ = textures.enableLoading(for: key) }
+                }
+                Spacer()
+                Button("Ordner öffnen") {
+                    let root = TextureService.rootURL(target, config: store.config)
+                    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(root)
+                }
+            }
+            .font(.callout)
+            if packs.isEmpty {
+                Text(onlyOwned ? "Kein passendes Spiel in deiner Sammlung." : "Keine Pakete im Katalog.").foregroundStyle(.secondary)
+            }
+            ForEach(packs) { pack in
+                TexturePackRow(pack: pack, game: ownedGame(for: pack), showGame: true)
+            }
+        } header: {
+            Text(target.name)
+        } footer: {
+            Text(TextureService.rootURL(target, config: store.config).path.abbreviatingTilde)
+                .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+    }
+
+    private func ownedGame(for pack: HDTexturePack) -> Game? {
+        (library.games[pack.system] ?? []).first { textures.catalog.packs(for: $0).contains(pack) }
+    }
+
+    private var customSection: some View {
+        @Bindable var store = store
+        return Section {
+            ForEach(store.config.textures.packs) { pack in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pack.name)
+                        Text(pack.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text("→ \(pack.targetDir)").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        TextureStateText(state: textures.status[pack.id] ?? .idle)
+                    }
+                    Spacer()
+                    if textures.status[pack.id]?.isBusy == true {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Laden") { textures.download(pack) }
+                    }
+                    Button { store.config.textures.packs.removeAll { $0.id == pack.id } } label: { Image(systemName: "trash") }
+                        .buttonStyle(.borderless)
+                }
+            }
+            TextField("Name", text: $newName)
+            TextField("Download-URL", text: $newURL)
+            HStack {
+                TextField("Zielordner", text: $newTarget)
+                Button("Wählen …") { if let p = choosePath(directory: true).first { newTarget = p } }
+            }
+            HStack {
+                Button("Hinzufügen") {
+                    store.config.textures.packs.append(TexturePack(id: UUID().uuidString, name: newName.isEmpty ? "Texturpaket" : newName,
+                                                                   url: newURL, targetDir: newTarget, unzip: true))
+                    newName = ""; newURL = ""
+                }
+                .disabled(newURL.isEmpty || newTarget.isEmpty)
+                Spacer()
+                Button("Katalog-Datei öffnen") {
+                    let file = TextureCatalog.userFile
+                    if !FileManager.default.fileExists(atPath: file.path) {
+                        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try? Data(#"{ "emulators": {}, "packs": [] }"#.utf8).write(to: file)
+                    }
+                    NSWorkspace.shared.open(file)
+                }
+                Button("Katalog neu laden") { textures.reloadCatalog() }
+            }
+        } header: {
+            Text("Eigene Quellen")
+        } footer: {
+            Text("Eigene Pakete: Download-Adresse und Zielordner eintragen – Archive werden automatisch entpackt. Dauerhafte Katalog-Einträge gehören in textures.json (gleiches Format wie der eingebaute Katalog).")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 
-// MARK: - Skins
+// MARK: - Themes
 
 struct SkinSettings: View {
     @Environment(SkinManager.self) private var skins
@@ -487,7 +542,7 @@ struct SkinSettings: View {
     var body: some View {
         Form {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 16)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 18) {
                     ForEach(skins.skins) { skin in
                         SkinPreview(skin: skin, selected: skin.id == skins.current.id)
                             .onTapGesture { withAnimation(.easeInOut(duration: 0.3)) { skins.select(skin) } }
@@ -495,15 +550,15 @@ struct SkinSettings: View {
                 }
                 .padding(.vertical, 6)
             } header: {
-                Text("Skin wählen")
+                Text("Theme wählen")
             } footer: {
-                Text("Eigene Skins sind JSON-Dateien. Sie werden aus dem Skin-Ordner und aus einem Ordner „Skins“ neben deinem ROM-Ordner automatisch geladen.")
+                Text("Ein Theme bestimmt Aufbau (Klassisch, Showcase, TV, Kompakt), Farben, Schrift und Hintergrund. Eigene Themes sind JSON-Dateien mit den Feldern layout, effect und colors – sie werden aus dem Theme-Ordner und aus einem Ordner „Skins“ neben deinem ROM-Ordner geladen.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Eigene Skins") {
+            Section("Eigene Themes") {
                 HStack {
-                    Button("Skin-Datei importieren …") { skins.importSkin() }
-                    Button("Skin-Ordner öffnen") { skins.openFolder() }
+                    Button("Theme-Datei importieren …") { skins.importSkin() }
+                    Button("Theme-Ordner öffnen") { skins.openFolder() }
                     Button("Neu laden") { skins.reload(libraryFolders: []) }
                 }
                 if let error = skins.lastError {
@@ -515,7 +570,7 @@ struct SkinSettings: View {
     }
 }
 
-/// Kleine Vorschau eines Skins: Seitenfarbe, Karte, Akzent, Schrift.
+/// Vorschau eines Themes: zeigt Aufbau, Farben, Schrift und Effekt im Kleinen.
 struct SkinPreview: View {
     let skin: Skin
     let selected: Bool
@@ -523,36 +578,33 @@ struct SkinPreview: View {
 
     var body: some View {
         let colors = skin.colors
+        let radius = CGFloat(min(skin.cornerRadius ?? 18, 14)) / 3
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 colors.page.color
+                effect
                 HStack(spacing: 0) {
-                    (colors.sidebar?.color ?? colors.card.color).frame(width: 46)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Aa")
-                            .font(.system(size: 20, weight: .bold, design: skin.fontDesign))
-                            .foregroundStyle(colors.text?.color ?? .primary)
-                        RoundedRectangle(cornerRadius: CGFloat(min(skin.cornerRadius ?? 18, 14)) / 2, style: .continuous)
-                            .fill(colors.card.color)
-                            .frame(height: 30)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(colors.accent.color).frame(width: 42, height: 12).padding(.leading, 8)
-                            }
-                        Capsule().fill(colors.secondaryText.color.opacity(0.5)).frame(width: 70, height: 5)
-                    }
-                    .padding(10)
+                    (colors.sidebar?.color ?? colors.card.color).opacity(0.92).frame(width: 34)
+                    layoutSketch(radius: radius)
+                        .padding(8)
                 }
             }
-            .frame(height: 104)
+            .frame(height: 118)
             .environment(\.colorScheme, skin.colorScheme ?? scheme)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: selected ? 3 : 1)
             )
-            HStack {
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(skin.name).font(.system(size: 13, weight: .semibold))
+                    HStack(spacing: 6) {
+                        Text(skin.name).font(.system(size: 13, weight: .semibold, design: skin.fontDesign))
+                        Text(skin.themeLayout.label)
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 5).padding(.vertical, 1.5)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                    }
                     if let description = skin.description {
                         Text(description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
@@ -562,6 +614,72 @@ struct SkinPreview: View {
             }
         }
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var effect: some View {
+        switch skin.themeEffect {
+        case .vaporwave:
+            ZStack(alignment: .bottomTrailing) {
+                LinearGradient(colors: [Color(red: 0.3, green: 0.07, blue: 0.4), Color(red: 0.8, green: 0.2, blue: 0.55)], startPoint: .top, endPoint: .bottom)
+                Circle().fill(LinearGradient(colors: [.yellow, .pink], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 44, height: 44).offset(x: -18, y: 6)
+            }
+            .opacity(0.8)
+        case .arcade:
+            Canvas { context, size in
+                var y: CGFloat = 0
+                while y < size.height { context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.white.opacity(0.06))); y += 3 }
+            }
+        case .aurora:
+            Ellipse().fill((skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.45)).blur(radius: 26).frame(width: 140, height: 60).offset(x: 60, y: -10)
+        case .paper, .none:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func layoutSketch(radius: CGFloat) -> some View {
+        let card = skin.colors.card.color
+        let accent = skin.colors.accent.color
+        let text = skin.colors.text?.color ?? .primary
+        switch skin.themeLayout {
+        case .classic:
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Aa").font(.system(size: 15, weight: .bold, design: skin.fontDesign)).foregroundStyle(text)
+                RoundedRectangle(cornerRadius: radius).fill(accent.opacity(0.85)).frame(height: 30)
+                HStack(spacing: 4) { ForEach(0..<5, id: \.self) { _ in RoundedRectangle(cornerRadius: radius / 2).fill(card).frame(height: 30) } }
+            }
+        case .showcase:
+            HStack(alignment: .center, spacing: 5) {
+                RoundedRectangle(cornerRadius: radius / 2).fill(card.opacity(0.6)).frame(width: 22, height: 40)
+                RoundedRectangle(cornerRadius: radius / 2).fill(card.opacity(0.8)).frame(width: 30, height: 52)
+                RoundedRectangle(cornerRadius: radius / 2).fill(accent).frame(width: 44, height: 70).shadow(color: accent.opacity(0.6), radius: 6)
+                RoundedRectangle(cornerRadius: radius / 2).fill(card.opacity(0.8)).frame(width: 30, height: 52)
+                RoundedRectangle(cornerRadius: radius / 2).fill(card.opacity(0.6)).frame(width: 22, height: 40)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .tv:
+            VStack(alignment: .leading, spacing: 5) {
+                ZStack(alignment: .bottomLeading) {
+                    RoundedRectangle(cornerRadius: radius).fill(LinearGradient(colors: [accent.opacity(0.5), card], startPoint: .topTrailing, endPoint: .bottomLeading))
+                    Text("Aa").font(.system(size: 16, weight: .heavy, design: skin.fontDesign)).foregroundStyle(text).padding(5)
+                }
+                .frame(height: 52)
+                HStack(spacing: 4) { ForEach(0..<4, id: \.self) { i in RoundedRectangle(cornerRadius: radius / 2).fill(i == 0 ? accent : card).frame(height: 30) } }
+            }
+        case .compact:
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(0..<6, id: \.self) { i in
+                    HStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 2).fill(i == 1 ? accent : card).frame(width: 12, height: 12)
+                        Capsule().fill(text.opacity(0.55)).frame(width: CGFloat(60 + (i * 23) % 50), height: 4)
+                        Spacer()
+                        Capsule().fill(text.opacity(0.25)).frame(width: 20, height: 4)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -579,7 +697,7 @@ struct GameSettings: View {
         Form {
             Section {
                 Picker("Spiele starten", selection: game.mode) {
-                    Text("Im randlosen Fenster").tag("window")
+                    Text("Im Fenster").tag("window")
                     Text("Im Vollbild").tag("fullscreen")
                 }
                 .pickerStyle(.segmented)
@@ -588,7 +706,7 @@ struct GameSettings: View {
             } header: {
                 Text("Spielfenster")
             } footer: {
-                Text("Die Spielleiste erscheint, wenn die Maus an den unteren Bildschirmrand geht oder die PS-Taste gedrückt wird. „Vollbild“ in der Leiste schaltet um. Volle Steuerung gibt es bei RetroArch-Systemen; PCSX2 und Dolphin bieten dort „Beenden“.")
+                Text("Die Spielleiste erscheint, sobald du die Maus bewegst, und verschwindet, wenn sie ruht – wie bei VLC. Am Griff links lässt sie sich frei verschieben. Die PS-Taste öffnet sie ebenfalls. „Vollbild“ in der Leiste schaltet um. Volle Steuerung gibt es bei RetroArch-Systemen; PCSX2 und Dolphin bieten dort „Beenden“.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -607,7 +725,8 @@ struct GameSettings: View {
             Section("Pro System") {
                 ForEach(store.config.systems.filter { $0.enabled && store.config.emulators[$0.emulator]?.shaderArgs != nil }) { system in
                     HStack {
-                        SystemBadge(system: system)
+                        SystemLogoPanel(system: system, radius: 6, padding: 4)
+                            .frame(width: 54, height: 30)
                         Text(system.name)
                         Spacer()
                         Picker("", selection: shaderBinding(system.id)) {

@@ -27,9 +27,17 @@ struct GameBarView: View {
 
     private var bar: some View {
         HStack(spacing: 6) {
+            // Griff zum Verschieben 
+            Image(systemName: "grip.vertical")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.45))
+                .frame(width: 18, height: 38)
+                .overlay(WindowDragHandle())
+                .help("Leiste verschieben")
             // Spiel
             HStack(spacing: 10) {
-                SystemBadge(system: session.system, size: 1.1)
+                SystemLogoPanel(system: session.system, radius: 7, padding: 4)
+                    .frame(width: 58, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.game.title)
                         .font(.system(size: 13, weight: .semibold))

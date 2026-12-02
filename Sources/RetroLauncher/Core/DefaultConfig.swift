@@ -4,7 +4,7 @@ import Foundation
 enum DefaultConfig {
     static let json = ###"""
 {
-  "version": 4,
+  "version": 5,
   "hinweise": [
     "RetroLauncher-Konfiguration. Liegt unter ~/Library/Application Support/RetroLauncher/config.json.",
     "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
@@ -74,8 +74,50 @@ enum DefaultConfig {
     "language": "de"
   },
   "textures": {
-    "enabled": false,
+    "enabled": true,
     "packs": []
+  },
+  "news": {
+    "enabled": true,
+    "refreshHours": 6,
+    "feeds": [
+      {
+        "id": "timeextension",
+        "name": "Time Extension",
+        "url": "https://www.timeextension.com/feeds/latest",
+        "category": "retro"
+      },
+      {
+        "id": "retrododo",
+        "name": "Retro Dodo",
+        "url": "https://retrododo.com/feed/",
+        "category": "retro"
+      },
+      {
+        "id": "retrorgb",
+        "name": "RetroRGB",
+        "url": "https://www.retrorgb.com/feed",
+        "category": "retro"
+      },
+      {
+        "id": "hackaday",
+        "name": "Hackaday Retro",
+        "url": "https://hackaday.com/category/retrocomputing/feed/",
+        "category": "nerd"
+      },
+      {
+        "id": "nintendolife",
+        "name": "Nintendo Life",
+        "url": "https://www.nintendolife.com/feeds/latest",
+        "category": "nintendo"
+      },
+      {
+        "id": "pushsquare",
+        "name": "Push Square",
+        "url": "https://www.pushsquare.com/feeds/latest",
+        "category": "playstation"
+      }
+    ]
   },
   "emulators": {
     "retroarch": {
@@ -103,7 +145,7 @@ enum DefaultConfig {
       "appendConfig": {
         "video_fullscreen": "{fullscreen}",
         "video_windowed_fullscreen": "false",
-        "video_window_show_decorations": "false",
+        "video_window_show_decorations": "true",
         "video_window_save_positions": "true",
         "video_windowed_position_x": "{winX}",
         "video_windowed_position_y": "{winY}",

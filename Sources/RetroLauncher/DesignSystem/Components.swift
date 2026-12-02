@@ -165,16 +165,10 @@ struct GameArt: View {
     }
 }
 
-/// Darstellung der Systeme: Gerätefoto oder Logo – überall gleich, umschaltbar.
-enum SystemArtStyle: String, CaseIterable, Identifiable {
-    case photo, logo
-    var id: String { rawValue }
-    var label: String { self == .photo ? "Geräte" : "Logos" }
-}
-
-struct SystemArt: View {
+/// Offizielles Logo eines Systems (Wikidata/Commons, dauerhaft im Cache). Ohne Logo: gesetzter Schriftzug.
+struct SystemLogo: View {
     let system: SystemConfig
-    let style: SystemArtStyle
+    var padding: CGFloat = 14
     @State private var url: URL?
     @State private var loaded = false
 
@@ -182,38 +176,38 @@ struct SystemArt: View {
         ZStack {
             if let url {
                 AsyncFileImage(url: url, maxPixel: 900, contentMode: .fit)
-                    .padding(style == .logo ? 18 : 6)
+                    .padding(padding)
             } else if loaded {
-                Image(systemName: system.symbol)
-                    .font(.system(size: 46, weight: .ultraLight))
+                Text(system.name)
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .tracking(-0.5)
                     .foregroundStyle(Color(hex: system.accent, fallback: .gray))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.4)
+                    .lineLimit(2)
+                    .padding(padding)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: "\(system.id)-\(style.rawValue)") {
+        .task(id: system.id) {
             url = nil
             loaded = false
-            switch style {
-            case .photo:
-                if let title = system.wikiTitle { url = await MetadataService.wikipediaImage(title: title) }
-            case .logo:
-                if let id = system.wikidataPlatform { url = await MetadataService.systemLogo(wikidataId: id) }
-            }
+            if let id = system.wikidataPlatform { url = await MetadataService.systemLogo(wikidataId: id) }
             loaded = true
         }
     }
 }
 
-/// Heller Rahmen, in dem Fotos und Logos aller Systeme gleich wirken (auch im dunklen Modus).
-struct SystemArtPanel: View {
+/// Heller Rahmen, in dem die Logos aller Systeme gleich wirken (auch in dunklen Themes).
+struct SystemLogoPanel: View {
     let system: SystemConfig
-    let style: SystemArtStyle
+    var radius: CGFloat = 16
+    var padding: CGFloat = 14
 
     var body: some View {
-        SystemArt(system: system, style: style)
+        SystemLogo(system: system, padding: padding)
             .environment(\.colorScheme, .light)
-            .padding(14)
-            .background(Color(white: 0.965), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Color(white: 0.965), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
@@ -329,11 +323,20 @@ struct GameGrid: View {
     @Binding var columns: Int
     var showSystem = false
 
-    private let minTile: CGFloat = 158
-    private let spacing: CGFloat = 26
+    private var minTile: CGFloat { Theme.layout == .tv ? 190 : 158 }
+    private var spacing: CGFloat { Theme.layout == .tv ? 32 : 26 }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minTile, maximum: 210), spacing: spacing, alignment: .top)],
+        if Theme.layout == .compact {
+            GameList(games: games, selection: $selection, showSystem: showSystem)
+                .onAppear { columns = 1 }
+        } else {
+            grid
+        }
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minTile, maximum: minTile + 52), spacing: spacing, alignment: .top)],
                   alignment: .leading, spacing: 34) {
             ForEach(games) { game in
                 GameTile(game: game, isSelected: game.id == selection, subtitle: subtitle(for: game))
@@ -431,7 +434,7 @@ struct PlayCircleButton: View {
         Button(action: action) {
             Image(systemName: "play.fill")
                 .font(.system(size: size * 0.37, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .offset(x: size * 0.03)
                 .frame(width: size, height: size)
                 .background(Theme.accent, in: Circle())
@@ -487,60 +490,6 @@ struct FlowLayout: Layout {
             view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
             x += size.width + spacing
             lineHeight = max(lineHeight, size.height)
-        }
-    }
-}
-
-// MARK: - System-Kürzel als Symbol (Seitenleiste)
-
-struct SystemBadge: View {
-    let system: SystemConfig
-    var size: CGFloat = 1
-
-    var body: some View {
-        Text(system.shortName)
-            .font(.system(size: 8.5 * size, weight: .heavy, design: .rounded))
-            .tracking(-0.2)
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .frame(width: 30 * size, height: 20 * size)
-            .background(
-                LinearGradient(colors: [Color(hex: system.accent, fallback: .gray).opacity(0.85), Color(hex: system.accent, fallback: .gray)],
-                               startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: 5 * size, style: .continuous)
-            )
-            .overlay(RoundedRectangle(cornerRadius: 5 * size, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-    }
-}
-
-// MARK: - Gerätefoto und Logo im ruhigen Wechsel
-
-struct CrossfadingSystemArt: View {
-    let system: SystemConfig
-    @State private var showLogo = false
-
-    var body: some View {
-        ZStack {
-            SystemArt(system: system, style: .photo)
-                .opacity(showLogo ? 0 : 1)
-                .scaleEffect(showLogo ? 0.96 : 1)
-                .blur(radius: showLogo ? 6 : 0)
-            SystemArt(system: system, style: .logo)
-                .opacity(showLogo ? 1 : 0)
-                .scaleEffect(showLogo ? 1 : 1.04)
-                .blur(radius: showLogo ? 0 : 6)
-        }
-        .environment(\.colorScheme, .light)
-        .padding(14)
-        .background(Color(white: 0.965), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .task(id: system.id) {
-            showLogo = false
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(4.5))
-                if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: 1.6)) { showLogo.toggle() }
-            }
         }
     }
 }

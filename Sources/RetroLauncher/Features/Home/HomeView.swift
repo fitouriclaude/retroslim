@@ -5,7 +5,6 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(UserDataStore.self) private var userData
     @Environment(\.gameActions) private var actions
-    @AppStorage("systemArtStyle") private var artStyle: SystemArtStyle = .photo
 
     private var allGames: [Game] { library.allGames }
     private var recent: [Game] { userData.recent(from: allGames) }
@@ -36,7 +35,43 @@ struct HomeView: View {
         store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
     }
 
+    /// Alles, was die verschiedenen Startseiten-Aufbauten brauchen.
+    private var data: HomeData {
+        let owned = TopGames.owned(in: library.games)
+        var discover = picks(16, salt: 2)
+        discover.removeAll { recent.prefix(6).contains($0) }
+        return HomeData(recent: recent, favorites: favorites, featured: featured,
+                        carousel: carousel, discover: discover,
+                        topOwned: TopGames.all.compactMap { owned[$0.rank] },
+                        systems: systemsWithGames,
+                        counts: library.games.mapValues(\.count),
+                        total: allGames.count,
+                        hasScanned: library.hasScanned)
+    }
+
+    /// Für das Karussell: zuletzt gespielt, Favoriten, Klassiker, Tagesauswahl – ohne Doppelte.
+    private var carousel: [Game] {
+        var list: [Game] = []
+        let owned = TopGames.owned(in: library.games)
+        let classics: [Game] = TopGames.all.compactMap { owned[$0.rank] }
+        var candidates: [Game] = Array(recent.prefix(4))
+        candidates += Array(favorites.prefix(4))
+        candidates += Array(classics.prefix(6))
+        candidates += picks(8, salt: 3)
+        for game in candidates where !list.contains(game) { list.append(game) }
+        return Array(list.prefix(15))
+    }
+
     var body: some View {
+        switch Theme.layout {
+        case .classic: classic
+        case .showcase: ShowcaseHome(data: data)
+        case .tv: TVHome(data: data)
+        case .compact: CompactHome(data: data)
+        }
+    }
+
+    private var classic: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 56) {
                 header
@@ -44,11 +79,11 @@ struct HomeView: View {
                     HeroBanner(games: featured, eyebrow: recent.isEmpty ? "Aus deiner Sammlung" : "Weiterspielen")
                 }
                 SetupHint()
-                if !recent.isEmpty { Shelf(title: "Zuletzt gespielt", subtitle: "Genau da weitermachen, wo du aufgehört hast.", games: recent) }
+                if !recent.isEmpty { Shelf(title: Theme.title("Zuletzt gespielt"), subtitle: "Genau da weitermachen, wo du aufgehört hast.", games: recent) }
                 TopTeaser()
-                if !favorites.isEmpty { Shelf(title: "Favoriten", games: favorites) }
+                if !favorites.isEmpty { Shelf(title: Theme.title("Favoriten"), games: favorites) }
                 if !systemsWithGames.isEmpty { systemsSection }
-                if allGames.count > 8 { Shelf(title: "Entdecken", subtitle: "Eine Auswahl aus deiner Sammlung – jeden Tag neu.", games: picks(14, salt: 2)) }
+                if allGames.count > 8 { Shelf(title: Theme.title("Entdecken"), subtitle: "Eine Auswahl aus deiner Sammlung – jeden Tag neu.", games: picks(14, salt: 2)) }
                 if allGames.isEmpty && library.hasScanned { emptyLibrary }
             }
             .padding(.horizontal, 44)
@@ -57,7 +92,7 @@ struct HomeView: View {
             .frame(maxWidth: 1400, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.page)
+        .themePage()
     }
 
     private var header: some View {
@@ -66,7 +101,7 @@ struct HomeView: View {
                 .font(Theme.eyebrow)
                 .foregroundStyle(Theme.secondaryText)
                 .textCase(.uppercase)
-            Text("Deine Spiele.")
+            Text(Theme.title("Deine Spiele."))
                 .font(Theme.hero(56))
                 .tracking(-1.2)
             Text(allGames.isEmpty ? "Wähle einen ROM-Ordner, um loszulegen." : "\(allGames.count.formatted()) Titel auf \(systemsWithGames.count) Systemen – bereit zum Spielen.")
@@ -85,23 +120,35 @@ struct HomeView: View {
 
     private var systemsSection: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SectionHeader(title: "Systeme", subtitle: "Deine Sammlung nach Konsole.") {
-                Picker("Darstellung", selection: $artStyle) {
-                    ForEach(SystemArtStyle.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 170)
-            }
+            SectionHeader(title: Theme.title("Systeme"), subtitle: "Deine Sammlung nach Konsole.")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 22)], spacing: 22) {
                 ForEach(systemsWithGames) { system in
-                    SystemCard(system: system, count: library.games[system.id]?.count ?? 0, style: artStyle)
+                    SystemCard(system: system, count: library.games[system.id]?.count ?? 0)
                 }
             }
         }
     }
 
-    private var emptyLibrary: some View {
+    private var emptyLibrary: some View { EmptyLibraryCard() }
+}
+
+struct HomeData {
+    var recent: [Game]
+    var favorites: [Game]
+    var featured: [Game]
+    var carousel: [Game]
+    var discover: [Game]
+    var topOwned: [Game]
+    var systems: [SystemConfig]
+    var counts: [String: Int]
+    var total: Int
+    var hasScanned: Bool
+}
+
+struct EmptyLibraryCard: View {
+    @Environment(LibraryStore.self) private var library
+
+    var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "folder.badge.questionmark").font(.system(size: 44, weight: .light)).foregroundStyle(Theme.secondaryText)
             Text("Keine Spiele gefunden").font(.system(size: 24, weight: .bold))
@@ -126,13 +173,12 @@ struct SystemCard: View {
     @Environment(\.gameActions) private var actions
     let system: SystemConfig
     let count: Int
-    let style: SystemArtStyle
     @State private var hovering = false
 
     var body: some View {
         Button { actions.openSystem(system.id) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                SystemArtPanel(system: system, style: style)
+                SystemLogoPanel(system: system, radius: max(Theme.cornerRadius - 6, 2), padding: 22)
                     .frame(height: 150)
                     .padding([.horizontal, .top], 12)
                 HStack(alignment: .center) {

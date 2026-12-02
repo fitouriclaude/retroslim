@@ -101,8 +101,8 @@ enum SelfTest {
                 check(content.contains("input_menu_toggle_gamepad_combo = \"2\""), "Menü über L3 + R3")
                 check(content.contains("network_cmd_enable = \"true\"") && content.contains("network_cmd_port = \"55355\""),
                       "Spielleiste: Netzwerksteuerung aktiv")
-                check(content.contains("video_fullscreen = \"false\"") && content.contains("video_window_show_decorations = \"false\"")
-                      && content.contains("video_windowed_position_width = \"800\""), "Randloses Fenster mit berechneter Größe")
+                check(content.contains("video_fullscreen = \"false\"") && content.contains("video_window_show_decorations = \"true\"")
+                      && content.contains("video_windowed_position_width = \"800\""), "Fenster mit Rahmen und berechneter Größe")
             } catch {
                 check(false, "Startaufruf RetroArch", error.localizedDescription)
             }
@@ -213,6 +213,151 @@ enum SelfTest {
         let facts = MetadataService.extractFacts(from: article, language: "de")
         check(facts.count == 1 && facts[0].hasPrefix("Das Spiel wurde"), "Wissenswertes aus passenden Abschnitten", "\(facts)")
         check(SpeedrunService.format(4521.25) == "1:15:21,250" && SpeedrunService.format(83) == "1:23", "Speedrun-Zeiten formatiert")
+
+        // 6d. Themes mit eigenem Aufbau
+        let layouts = Set(SkinCatalog.builtIn.map(\.themeLayout))
+        check(layouts == Set(ThemeLayout.allCases), "Themes decken alle Aufbauten ab", "\(layouts)")
+        check(["vaporwave", "arcade", "magazin", "showcase", "tv", "compact"].allSatisfy { id in SkinCatalog.builtIn.contains { $0.id == id } },
+              "Neue Themes vorhanden (Vaporwave, Arcade, Magazin, Showcase, TV, Kompakt)")
+        check(SkinCatalog.builtIn.first { $0.id == "vaporwave" }?.themeEffect == .vaporwave, "Vaporwave mit eigenem Hintergrund")
+
+        // 6e. Gaming-News
+        let rss = """
+        <?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <channel><title>Feed</title><image><url>https://x/logo.png</url><title>Logo</title></image>
+        <item><title>Zelda &amp; Link&#8217;s Rückkehr</title><link>https://example.com/a</link>
+        <pubDate>Tue, 01 Dec 2026 14:17:00 GMT</pubDate><dc:creator><![CDATA[Bob]]></dc:creator>
+        <description><![CDATA[<p>Erster <b>Absatz</b>.</p>]]></description>
+        <media:thumbnail url="https://img/small.jpg" /><media:content url="https://img/large.jpg" medium="image" /></item>
+        <item><title>Zweite</title><link>https://example.com/b</link><pubDate>Mon, 30 Nov 2026 23:03:16 +0000</pubDate>
+        <description><![CDATA[<a href="x"><img width="150" src="https://img/inline.jpg" /></a>Text]]></description></item>
+        </channel></rss>
+        """
+        let entries = FeedParser.parse(Data(rss.utf8))
+        check(entries.count == 2, "RSS: Einträge gelesen", "\(entries.count)")
+        if entries.count == 2 {
+            check(entries[0].title == "Zelda & Link’s Rückkehr", "RSS: Entitäten im Titel", entries[0].title)
+            check(entries[0].image == "https://img/large.jpg" && entries[1].image == "https://img/inline.jpg", "RSS: Bilder aus media:content und <img>",
+                  "\(entries.map(\.image))")
+            check(entries[0].summary == "Erster Absatz.", "RSS: HTML entfernt", entries[0].summary)
+            check(entries[0].author == "Bob" && entries[0].date != nil && entries[1].date != nil, "RSS: Autor und Datum")
+        }
+        let atom = """
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>A</title><entry><title>Atom-Eintrag</title>
+        <link rel="alternate" href="https://example.com/atom"/><updated>2026-12-01T10:00:00Z</updated><summary>Kurz</summary></entry></feed>
+        """
+        let atomEntries = FeedParser.parse(Data(atom.utf8))
+        check(atomEntries.first?.link == "https://example.com/atom" && atomEntries.first?.date != nil, "Atom-Feeds werden gelesen")
+        check((config.news?.feeds.count ?? 0) >= 4 && config.news?.feeds.allSatisfy({ $0.url.hasPrefix("https://") }) == true, "News-Quellen konfiguriert")
+
+        // 6f. HD-Texturen
+        let catalog = TextureCatalog.builtIn
+        check(catalog.packs.count >= 10, "Texturkatalog lesbar (\(catalog.packs.count) Pakete)")
+        check(catalog.packs.allSatisfy { pack in catalog.emulators[pack.emulator]?.systems.contains(pack.system) == true },
+              "Jedes Paket passt zu seinem Emulator")
+        check(catalog.packs.allSatisfy { pack in config.systems.contains { $0.id == pack.system } && !pack.ids.isEmpty && pack.download.hasPrefix("https://") },
+              "Pakete: System bekannt, IDs und Download vorhanden")
+        check(catalog.emulators.values.allSatisfy { target in target.systems.allSatisfy { id in config.systems.first { $0.id == id }?.emulator == target.emulator } },
+              "Texturziele passen zu den Standard-Emulatoren")
+        func testGame(_ title: String, _ system: String, _ file: String) -> Game {
+            Game(id: file, url: base.appendingPathComponent(file), title: title, fileName: file, stem: file, systemId: system, size: 1, baseDir: base)
+        }
+        check(catalog.packs(for: testGame("WipEout Fusion", "ps2", "WipEout Fusion (Europe).iso")).map(\.id) == ["wipeout-fusion"], "Paket wird am Titel erkannt")
+        check(catalog.packs(for: testGame("Metal Gear Solid 2 - Sons of Liberty", "ps2", "x.iso")).isEmpty, "Falsches Spiel bekommt kein Paket")
+        check(catalog.packs(for: testGame("Super Mario 64", "nds", "x.nds")).isEmpty, "Falsches System bekommt kein Paket")
+        check(GameIdentifier.playStationSerial(fromSystemCNF: "BOOT2 = cdrom0:\\SLUS_204.62;1\r\nVER = 1.00\r\n") == "SLUS-20462", "PS2-Seriennummer aus SYSTEM.CNF")
+        check(GameIdentifier.pspSerial(fromUMDData: "ULUS-10509|0001|G") == "ULUS10509", "PSP-ID aus UMD_DATA.BIN")
+        check(GameIdentifier.region(fromFileName: "WipEout Fusion (Europe) (En,Fr,De).iso") == "Europe"
+              && GameIdentifier.region(fromFileName: "Tekken 6 (USA).iso") == "USA"
+              && GameIdentifier.region(fromFileName: "Among Us.iso") == nil, "Region aus dem Dateinamen")
+        if let fusion = catalog.packs.first(where: { $0.id == "wipeout-fusion" }) {
+            let europe = testGame("WipEout Fusion", "ps2", "WipEout Fusion (Europe).iso")
+            check(GameIdentifier.resolve(pack: fusion, game: europe, detected: "SLUS-20462").primary == "SLUS-20462", "Gelesene ID schlägt Dateinamen")
+            check(GameIdentifier.resolve(pack: fusion, game: europe, detected: nil).primary == "SCES-50005", "Region aus Dateiname wählt die ID")
+            let unknown = GameIdentifier.resolve(pack: fusion, game: testGame("WipEout Fusion", "ps2", "wf.chd"), detected: nil)
+            check(unknown.primary == "SLUS-20462" && unknown.alsoLink == ["SCES-50005"], "Unklare Fassung: alle Regionen eingerichtet")
+
+            // Kleines ISO-9660-Abbild mit SYSTEM.CNF bauen und auslesen
+            var iso = Data(count: 20 * ISO9660.sector)
+            func put32(_ value: Int, _ at: Int) {
+                for i in 0..<4 { iso[at + i] = UInt8((value >> (8 * i)) & 0xFF) }
+            }
+            let pvd = 16 * ISO9660.sector
+            iso[pvd] = 1
+            iso.replaceSubrange((pvd + 1)..<(pvd + 6), with: Data("CD001".utf8))
+            iso[pvd + 156] = 34
+            put32(18, pvd + 156 + 2)
+            put32(ISO9660.sector, pvd + 156 + 10)
+            let cnf = Data("BOOT2 = cdrom0:\\SCES_500.05;1\nVER = 1.00\n".utf8)
+            var dir = 18 * ISO9660.sector
+            for (name, lba, size) in [("\u{0}", 18, ISO9660.sector), ("\u{1}", 18, ISO9660.sector), ("SYSTEM.CNF;1", 19, cnf.count)] {
+                let nameData = Data(name.utf8)
+                let length = 33 + nameData.count + (nameData.count % 2 == 0 ? 1 : 0)
+                iso[dir] = UInt8(length)
+                put32(lba, dir + 2)
+                put32(size, dir + 10)
+                iso[dir + 32] = UInt8(nameData.count)
+                iso.replaceSubrange((dir + 33)..<(dir + 33 + nameData.count), with: nameData)
+                dir += length
+            }
+            iso.replaceSubrange((19 * ISO9660.sector)..<(19 * ISO9660.sector + cnf.count), with: cnf)
+            let isoURL = base.appendingPathComponent("WipEout Fusion.iso")
+            try? iso.write(to: isoURL)
+            let isoGame = Game(id: isoURL.path, url: isoURL, title: "WipEout Fusion", fileName: "WipEout Fusion.iso", stem: "WipEout Fusion",
+                               systemId: "ps2", size: Int64(iso.count), baseDir: base)
+            check(GameIdentifier.serial(for: isoGame) == "SCES-50005", "Seriennummer direkt aus dem ISO-Abbild", "\(GameIdentifier.serial(for: isoGame) ?? "nil")")
+
+            // Ende-zu-Ende ohne Netz: Zip wie von GitHub (Hüllordner, README) entpacken und richtig ablegen
+            let source = base.appendingPathComponent("zipsrc/WipEout-Fusion-HD-Texture-Pack-master")
+            let deep = source.appendingPathComponent("textures/serial/replacements/Ships/FEISAR")
+            try? fm.createDirectory(at: deep, withIntermediateDirectories: true)
+            fm.createFile(atPath: deep.appendingPathComponent("hash1.png").path, contents: Data([1, 2, 3]))
+            fm.createFile(atPath: source.appendingPathComponent("README.md").path, contents: Data("x".utf8))
+            let zip = base.appendingPathComponent("pack.zip")
+            let ditto = Process()
+            ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            ditto.arguments = ["-c", "-k", "--keepParent", source.path, zip.path]
+            try? ditto.run(); ditto.waitUntilExit()
+            let texRoot = base.appendingPathComponent("PCSX2/textures")
+            do {
+                let folder = try TextureService.installArchive(zip, pack: fusion, root: texRoot, resolution: unknown)
+                let png = texRoot.appendingPathComponent("SLUS-20462/replacements/Ships/FEISAR/hash1.png")
+                check(folder.path == texRoot.appendingPathComponent("SLUS-20462/replacements").path && fm.fileExists(atPath: png.path),
+                      "Zip entpackt, Inhalt in textures/<Serial>/replacements", folder.path)
+                check((try? fm.destinationOfSymbolicLink(atPath: texRoot.appendingPathComponent("SCES-50005").path)) != nil,
+                      "Zweite Region verlinkt statt doppelt gespeichert")
+                check(fm.fileExists(atPath: TextureService.markerURL(fusion, in: folder).path), "Installation wird erkannt")
+                let leftovers = (try? fm.contentsOfDirectory(atPath: texRoot.path))?.filter { $0.hasPrefix(".retrolauncher-work") } ?? []
+                check(leftovers.isEmpty && !fm.fileExists(atPath: folder.appendingPathComponent("README.md").path), "Aufgeräumt, keine Repo-Dateien kopiert")
+                _ = try TextureService.installArchive(zip, pack: fusion, root: texRoot, resolution: unknown)
+                check(fm.fileExists(atPath: png.path), "Erneute Installation überschreibt sauber")
+            } catch {
+                check(false, "Zip-Paket installieren", error.localizedDescription)
+            }
+        }
+        // PSP-Paket als .tar.gz mit textures.ini in Unterordner
+        if let pure = catalog.packs.first(where: { $0.id == "wipeout-pure" }) {
+            let src = base.appendingPathComponent("tarsrc/Pack/inner")
+            try? fm.createDirectory(at: src.appendingPathComponent("font"), withIntermediateDirectories: true)
+            fm.createFile(atPath: src.appendingPathComponent("textures.ini").path, contents: Data("[options]\n".utf8))
+            fm.createFile(atPath: src.appendingPathComponent("font/a.png").path, contents: Data([9]))
+            let tgz = base.appendingPathComponent("pack.tar.gz")
+            let tar = Process()
+            tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            tar.arguments = ["-czf", tgz.path, "-C", base.appendingPathComponent("tarsrc").path, "Pack"]
+            try? tar.run(); tar.waitUntilExit()
+            let pspRoot = base.appendingPathComponent("PSP/TEXTURES")
+            let resolution = GameIdentifier.Resolution(primary: "UCES00001", alsoLink: [], how: "Test")
+            do {
+                let folder = try TextureService.installArchive(tgz, pack: pure, root: pspRoot, resolution: resolution)
+                check(fm.fileExists(atPath: folder.appendingPathComponent("textures.ini").path) && fm.fileExists(atPath: folder.appendingPathComponent("font/a.png").path)
+                      && folder.lastPathComponent == "UCES00001", "tar.gz entpackt, textures.ini liegt direkt im ID-Ordner", folder.path)
+            } catch {
+                check(false, "tar.gz-Paket installieren", error.localizedDescription)
+            }
+        }
+        check(TextureService.iniValue("[Graphics]\nReplaceTextures = True\n[Other]\nReplaceTextures = False\n", section: "Graphics", key: "ReplaceTextures") == "True",
+              "INI-Werte werden gelesen")
 
         // 7. Prozessüberwachung
         let ok = Process(); ok.executableURL = URL(fileURLWithPath: "/usr/bin/true")

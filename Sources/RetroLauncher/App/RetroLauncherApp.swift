@@ -30,6 +30,7 @@ struct RetroLauncherApp: App {
     @State private var userData = UserDataStore()
     @State private var enrichment = EnrichmentService()
     @State private var skins = SkinManager()
+    @State private var news = NewsService()
 
     var body: some Scene {
         WindowGroup("RetroLauncher") {
@@ -52,6 +53,7 @@ struct RetroLauncherApp: App {
                     .keyboardShortcut(",", modifiers: [.command, .option])
                 Button("Laufendes Spiel beenden") { launcher.stop() }
                     .keyboardShortcut(".", modifiers: .command)
+                Button("Spielleiste zurück nach unten") { launcher.gameBar.resetPosition() }
             }
         }
 
@@ -76,7 +78,7 @@ struct RetroLauncherApp: App {
 
     private var dependencies: Dependencies {
         Dependencies(config: configStore, library: library, launcher: launcher, controller: controller, textures: textures,
-                     installer: installer, userData: userData, enrichment: enrichment, skins: skins)
+                     installer: installer, userData: userData, enrichment: enrichment, skins: skins, news: news)
     }
 }
 
@@ -91,6 +93,7 @@ struct Dependencies: ViewModifier {
     let userData: UserDataStore
     let enrichment: EnrichmentService
     let skins: SkinManager
+    let news: NewsService
 
     func body(content: Content) -> some View {
         content
@@ -103,5 +106,6 @@ struct Dependencies: ViewModifier {
             .environment(userData)
             .environment(enrichment)
             .environment(skins)
+            .environment(news)
     }
 }

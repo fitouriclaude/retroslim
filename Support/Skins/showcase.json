@@ -1,0 +1,21 @@
+{
+  "id": "showcase",
+  "order": 2,
+  "name": "Showcase",
+  "description": "Kino-Bühne: großes Cover-Karussell, dunkler Raum, weiche Polarlichter.",
+  "appearance": "dark",
+  "font": "default",
+  "cornerRadius": 20,
+  "shadowOpacity": 0.45,
+  "layout": "showcase",
+  "effect": "aurora",
+  "colors": {
+    "page": "#07080C",
+    "card": "#14161D",
+    "sidebar": "#0B0C11",
+    "text": "#F4F5F8",
+    "secondaryText": "#8D93A5",
+    "accent": "#5E8BFF",
+    "accent2": "#B05CFF"
+  }
+}
