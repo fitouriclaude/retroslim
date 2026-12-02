@@ -31,8 +31,12 @@ enum SelfTest {
         let badOptions = config.systems.flatMap { s in (s.options ?? []).filter { config.emulators[$0.emulator] == nil }.map { "\(s.id):\($0.emulator)" } }
         check(badOptions.isEmpty, "Emulator-Optionen gültig", "\(badOptions)")
         check(config.emulators.values.allSatisfy { $0.install != nil }, "Jeder Emulator hat eine Download-Quelle")
-        check(config.systems.first { $0.id == "n64" }?.basePatches?.contains { $0.key == "video_driver" && $0.value == "\"glcore\"" } == true,
-              "N64 startet mit OpenGL (sonst schwarzes Bild mit dem Metal-Treiber)")
+        check(config.systems.first { $0.id == "n64" }?.basePatches?.contains { $0.key == "video_driver" && $0.remove == true } == true,
+              "Früherer Grafiktreiber-Override für N64 wird zurückgenommen")
+        let qt = Data(base64Encoded: IniPatcher.qtGeometry(x: 100, y: 50, width: 800, height: 600)) ?? Data()
+        check(qt.count == 66 && qt.prefix(4) == Data([0x01, 0xD9, 0xD0, 0xCB]), "Fenstergröße im Qt-Format (PCSX2)", "\(qt.count)")
+        var iniLines = ["a = 1", "video_driver = \"glcore\"", "b = 2"]
+        check(IniPatcher.remove(&iniLines, section: "", key: "video_driver") && iniLines == ["a = 1", "b = 2"], "INI-Schlüssel lassen sich entfernen")
 
         // 2. Automatische Systemerkennung bei beliebiger Ordnerstruktur
         let root = base.appendingPathComponent("Sammlung")
@@ -367,6 +371,10 @@ enum SelfTest {
         check(!LaunchPlanner.containsBIOS(texOnly.path), "Texturen und leere Systemordner gelten nicht als BIOS")
         fm.createFile(atPath: texOnly.appendingPathComponent("nds/bios7.bin").path, contents: Data([1]))
         check(LaunchPlanner.containsBIOS(texOnly.path), "BIOS-Datei im Systemordner wird erkannt")
+        let mfPage = #"<a class="input popsok" aria-label="Download file" href="https://download2280.mediafire.com/abc123/fuxwb/replacements.7z" id="downloadButton">"#
+        check(TextureService.mediafireLink(in: mfPage) == "https://download2280.mediafire.com/abc123/fuxwb/replacements.7z", "MediaFire-Downloadlink wird gefunden")
+        check(catalog.packs(for: testGame("Grand Theft Auto - San Andreas", "ps2", "Grand Theft Auto - San Andreas (USA).iso")).map(\.id) == ["gta-sa-hd"],
+              "GTA San Andreas bekommt sein HD-Paket")
         check(TextureService.iniValue("[Graphics]\nReplaceTextures = True\n[Other]\nReplaceTextures = False\n", section: "Graphics", key: "ReplaceTextures") == "True",
               "INI-Werte werden gelesen")
 

@@ -3,7 +3,7 @@ import Foundation
 /// Gesamte Konfiguration – wird aus config.json gelesen.
 /// Alles, was Pfade, Systeme, Emulatoren und Controller betrifft, steht dort und nicht im Code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 6
+    static let currentVersion = 7
 
     var version: Int
     var hinweise: [String]?
@@ -87,6 +87,8 @@ struct IniPatch: Codable, Equatable, Hashable {
     var value: String
     /// Datei anlegen, wenn sie fehlt.
     var create: Bool?
+    /// Schlüssel entfernen statt setzen (frühere Einstellung zurücknehmen)
+    var remove: Bool?
 }
 
 struct UpscalingConfig: Codable, Equatable {

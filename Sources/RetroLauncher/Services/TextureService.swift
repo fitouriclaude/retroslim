@@ -67,7 +67,8 @@ final class TextureService {
         states[pack.id] = .downloading(nil, "Verbinde …")
         tasks[pack.id] = Task {
             do {
-                guard let url = URL(string: pack.download) else { throw SimpleError("Ungültige Download-Adresse") }
+                guard let page = URL(string: pack.download) else { throw SimpleError("Ungültige Download-Adresse") }
+                let url = try await Self.directDownloadURL(for: page)
                 let archive = try await EmulatorInstaller.download(url) { written, total in
                     let fraction = total > 0 ? Double(written) / Double(total) : nil
                     let text = total > 0
@@ -142,6 +143,26 @@ final class TextureService {
             guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { return false }
             return Self.iniValue(text, section: patch.section, key: patch.key)?.lowercased() == patch.value.lowercased()
         }
+    }
+
+    // MARK: Download-Seiten
+
+    /// Manche Pakete liegen auf Seiten mit Download-Knopf (MediaFire). Die eigentliche Adresse wird beim Laden gelesen.
+    nonisolated static func directDownloadURL(for url: URL) async throws -> URL {
+        guard let host = url.host?.lowercased(), host.hasSuffix("mediafire.com"), !host.hasPrefix("download") else { return url }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                         forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        guard let direct = mediafireLink(in: String(decoding: data, as: UTF8.self)), let result = URL(string: direct) else {
+            throw SimpleError("Download-Link auf der MediaFire-Seite nicht gefunden – Datei evtl. entfernt.")
+        }
+        return result
+    }
+
+    nonisolated static func mediafireLink(in html: String) -> String? {
+        guard let range = html.range(of: "https://download[0-9]*\\.mediafire\\.com/[^\"'\\s<>]+", options: .regularExpression) else { return nil }
+        return HTMLText.decodeEntities(String(html[range]))
     }
 
     // MARK: Pfade

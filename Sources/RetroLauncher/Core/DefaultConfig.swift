@@ -4,7 +4,7 @@ import Foundation
 enum DefaultConfig {
     static let json = ###"""
 {
-  "version": 6,
+  "version": 7,
   "hinweise": [
     "RetroLauncher-Konfiguration. Liegt unter ~/Library/Application Support/RetroLauncher/config.json.",
     "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
@@ -253,6 +253,13 @@ enum DefaultConfig {
           "section": "EmuCore",
           "key": "SaveStateOnShutdown",
           "value": "{resume}",
+          "create": true
+        },
+        {
+          "file": "~/Library/Application Support/PCSX2/inis/PCSX2.ini",
+          "section": "UI",
+          "key": "DisplayWindowGeometry",
+          "value": "{qtGeometry}",
           "create": true
         }
       ],
@@ -665,7 +672,37 @@ enum DefaultConfig {
         "type": "page",
         "url": "https://dolphin-emu.org/download/",
         "linkPattern": "https://dl\\.dolphin-emu\\.org/releases/[^\"'<> ]+-universal\\.dmg"
-      }
+      },
+      "basePatches": [
+        {
+          "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
+          "section": "Display",
+          "key": "RenderWindowXPos",
+          "value": "{winX}",
+          "create": true
+        },
+        {
+          "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
+          "section": "Display",
+          "key": "RenderWindowYPos",
+          "value": "{winY}",
+          "create": true
+        },
+        {
+          "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
+          "section": "Display",
+          "key": "RenderWindowWidth",
+          "value": "{winW}",
+          "create": true
+        },
+        {
+          "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
+          "section": "Display",
+          "key": "RenderWindowHeight",
+          "value": "{winH}",
+          "create": true
+        }
+      ]
     },
     "ppsspp": {
       "name": "PPSSPP",
@@ -697,6 +734,36 @@ enum DefaultConfig {
       },
       "fullscreenArgs": [
         "--fullscreen"
+      ],
+      "basePatches": [
+        {
+          "file": "~/.config/ppsspp/PSP/SYSTEM/ppsspp.ini",
+          "section": "Graphics",
+          "key": "WindowX",
+          "value": "{winX}",
+          "create": true
+        },
+        {
+          "file": "~/.config/ppsspp/PSP/SYSTEM/ppsspp.ini",
+          "section": "Graphics",
+          "key": "WindowY",
+          "value": "{winY}",
+          "create": true
+        },
+        {
+          "file": "~/.config/ppsspp/PSP/SYSTEM/ppsspp.ini",
+          "section": "Graphics",
+          "key": "WindowWidth",
+          "value": "{winW}",
+          "create": true
+        },
+        {
+          "file": "~/.config/ppsspp/PSP/SYSTEM/ppsspp.ini",
+          "section": "Graphics",
+          "key": "WindowHeight",
+          "value": "{winH}",
+          "create": true
+        }
       ]
     },
     "melonds": {
@@ -939,8 +1006,9 @@ enum DefaultConfig {
           "file": "~/Library/Application Support/RetroArch/config/Mupen64Plus-Next/Mupen64Plus-Next.cfg",
           "section": "",
           "key": "video_driver",
-          "value": "\"glcore\"",
-          "create": true
+          "value": "",
+          "create": true,
+          "remove": true
         },
         {
           "file": "~/Library/Application Support/RetroArch/config/Mupen64Plus-Next/Mupen64Plus-Next.opt",
@@ -1253,8 +1321,9 @@ enum DefaultConfig {
           "file": "~/Library/Application Support/RetroArch/config/Flycast/Flycast.cfg",
           "section": "",
           "key": "video_driver",
-          "value": "\"glcore\"",
-          "create": true
+          "value": "",
+          "create": true,
+          "remove": true
         }
       ]
     },

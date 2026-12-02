@@ -146,6 +146,26 @@ enum TextureCatalogData {
       "note": "Menüs, Codec, Radar und Anzeigen aus der HD Collection. Für die US-Fassung (SLUS-20554)."
     },
     {
+      "id": "gta-sa-hd",
+      "title": "GTA San Andreas HD",
+      "system": "ps2",
+      "emulator": "pcsx2",
+      "match": [
+        "grandtheftautosanandreas",
+        "gtasanandreas"
+      ],
+      "ids": {
+        "USA": "SLUS-20946"
+      },
+      "author": "nunyaofc",
+      "page": "https://gbatemp.net/threads/slus-20946-gta-sa-hd-texture-pack.680000/",
+      "download": "https://www.mediafire.com/file/fuxwb25ybvgvcbk/replacements.7z/file",
+      "sizeMB": 513,
+      "contentFolder": "replacements",
+      "target": "{id}/replacements",
+      "note": "Über 6000 Texturen hochskaliert: Landschaft, Figuren, CJ. Für die US-Fassung (SLUS-20946)."
+    },
+    {
       "id": "sms-uhd",
       "title": "Super Mario Sunshine UHD (1080p)",
       "system": "gc",

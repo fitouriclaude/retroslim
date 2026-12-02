@@ -165,6 +165,9 @@ enum LaunchPlanner {
         for (key, fallback) in [("winX", "120"), ("winY", "80"), ("winW", "1280"), ("winH", "960")] where vars[key] == nil {
             vars[key] = fallback
         }
+        // Fenstergröße für Qt-Programme (PCSX2): gespeicherte Fenstergeometrie im Qt-Format
+        vars["qtGeometry"] = IniPatcher.qtGeometry(x: Int(vars["winX"] ?? "") ?? 120, y: Int(vars["winY"] ?? "") ?? 80,
+                                        width: Int(vars["winW"] ?? "") ?? 1280, height: Int(vars["winH"] ?? "") ?? 960)
         vars["romDir"] = game.url.deletingLastPathComponent().path
         vars["romName"] = game.stem
         var warnings = biosWarnings(for: system, vars: vars)
@@ -202,7 +205,7 @@ enum LaunchPlanner {
         }
         patches = patches.map {
             IniPatch(file: expand($0.file, vars).expandingTilde, section: $0.section, key: $0.key,
-                     value: expand($0.value, vars), create: $0.create)
+                     value: expand($0.value, vars), create: $0.create, remove: $0.remove)
         }
 
         var generated: (url: URL, content: String)?
@@ -298,7 +301,8 @@ enum IniPatcher {
                 }
                 var changed = !exists
                 for p in filePatches where exists || p.create == true {
-                    if set(&lines, section: p.section, key: p.key, value: p.value) { changed = true }
+                    if p.remove == true { if remove(&lines, section: p.section, key: p.key) { changed = true } }
+                    else if set(&lines, section: p.section, key: p.key, value: p.value) { changed = true }
                 }
                 guard changed else { continue }
                 var text = lines.joined(separator: "\n")
@@ -312,6 +316,44 @@ enum IniPatcher {
     }
 
     /// Gibt true zurück, wenn sich etwas geändert hat.
+    /// Fenstergeometrie wie QWidget::saveGeometry (Qt 6, Version 3.0), Base64 – so merkt sich PCSX2 die Fenstergröße.
+    /// x/y = linke obere Ecke des Fensters (inkl. Titelleiste), von oben gezählt.
+    static func qtGeometry(x: Int, y: Int, width: Int, height: Int, titleBar: Int = 28) -> String {
+        var data = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.bigEndian) { data.append(contentsOf: $0) } }
+        func i32(_ v: Int) { withUnsafeBytes(of: Int32(truncatingIfNeeded: v).bigEndian) { data.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.bigEndian) { data.append(contentsOf: $0) } }
+        func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int) { i32(x); i32(y); i32(x + w - 1); i32(y + h - 1) }
+        u32(0x01D9D0CB)
+        u16(3); u16(0)
+        rect(x, y, width, height + titleBar)          // Rahmen
+        rect(x, y + titleBar, width, height)          // normale Geometrie
+        i32(0)                                        // Bildschirm
+        data.append(0); data.append(0)                // nicht maximiert, kein Vollbild
+        i32(Int(NSScreen.main?.frame.width ?? 1920))
+        rect(x, y + titleBar, width, height)          // Geometrie
+        return data.base64EncodedString()
+    }
+
+    /// Entfernt einen Schlüssel (z. B. eine frühere Einstellung, die zurückgenommen wird).
+    static func remove(_ lines: inout [String], section: String, key: String) -> Bool {
+        var inSection = section.isEmpty
+        for i in lines.indices {
+            let t = lines[i].trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("[") && t.hasSuffix("]") {
+                if inSection && !section.isEmpty { return false }
+                inSection = String(t.dropFirst().dropLast()) == section
+                continue
+            }
+            guard inSection, let eq = t.firstIndex(of: "=") else { continue }
+            if t[..<eq].trimmingCharacters(in: .whitespaces) == key {
+                lines.remove(at: i)
+                return true
+            }
+        }
+        return false
+    }
+
     static func set(_ lines: inout [String], section: String, key: String, value: String) -> Bool {
         var inSection = section.isEmpty
         var sectionFound = section.isEmpty
