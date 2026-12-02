@@ -73,7 +73,7 @@ struct NewsPage: View {
     @Environment(NewsService.self) private var news
     @Environment(ConfigStore.self) private var store
     @Binding var openArticle: NewsItem?
-    @State private var category: NewsCategory = .all
+    @Binding var category: NewsCategory
 
     var body: some View {
         let items = news.filtered(category)
@@ -374,7 +374,7 @@ struct NewsTeaser: View {
         if store.config.news?.enabled ?? false, !items.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
                 SectionHeader(title: Theme.title(title), subtitle: subtitle) {
-                    Button { actions.openNews(nil) } label: { Text("Alle News") }
+                    Button { homebrewOnly ? actions.openNewsCategory(.homebrew) : actions.openNews(nil) } label: { Text("Alle News") }
                         .buttonStyle(PillButtonStyle(prominent: false))
                 }
                 PagedRow(items: Array(items.prefix(12)), spacing: 20, itemWidth: 300) { item in

@@ -89,6 +89,11 @@ final class GameBarController {
     func show(autoHideAfter seconds: Double?) {
         guard let panel else { return }
         if !isVisible {
+            // Auf dem Bildschirm zeigen, auf dem gerade gespielt wird (dort ist die Maus)
+            let mouse = NSEvent.mouseLocation
+            if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }), screen != panel.screen {
+                position(on: screen)
+            }
             isVisible = true
             panel.ignoresMouseEvents = false
             NSAnimationContext.runAnimationGroup { context in
@@ -146,7 +151,13 @@ final class GameBarController {
     }
 
     private func position() {
-        guard let panel, let screen = NSScreen.main else { return }
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else { return }
+        position(on: screen)
+    }
+
+    private func position(on screen: NSScreen) {
+        guard let panel else { return }
         let frame = screen.frame
         var origin = NSPoint(x: frame.midX - panelSize.width / 2, y: frame.minY + 8)
         if let saved = UserDefaults.standard.array(forKey: Self.positionKey) as? [Double], saved.count == 2 {

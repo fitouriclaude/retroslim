@@ -29,6 +29,7 @@ struct RootView: View {
     @State private var allFilter = "all"
     @State private var wired = false
     @State private var openArticle: NewsItem?
+    @State private var newsCategory: NewsCategory = .all
 
     var body: some View {
         Group {
@@ -40,8 +41,9 @@ struct RootView: View {
         }
         .environment(\.gameActions, GameActions(play: play, details: { detailGame = $0 }, openSystem: { route = .system($0) },
                                                 openTop: { route = .top100 },
-                                                openNews: { item in route = .news; openArticle = item },
-                                                openHomebrew: { route = .homebrew }))
+                                                openNews: { item in newsCategory = .all; route = .news; openArticle = item },
+                                                openHomebrew: { route = .homebrew },
+                                                openNewsCategory: { category in newsCategory = category; route = .news }))
         .onAppear(perform: wireUp)
         .onChange(of: store.config.controller) { applyControllerSettings() }
         .onChange(of: store.config.libraryFolders) { library.scan(config: store.config) }
@@ -250,7 +252,7 @@ struct RootView: View {
             case .top100:
                 TopGamesPage()
             case .news:
-                NewsPage(openArticle: $openArticle)
+                NewsPage(openArticle: $openArticle, category: $newsCategory)
             case .homebrew:
                 HomebrewPage()
             case .all:

@@ -27,6 +27,13 @@ if [ -d Support/AppIcon.iconset ]; then
 fi
 
 # Ad-hoc-Signatur (keine Apple-ID nötig). Apple Silicon führt nur signierte arm64-Binaries aus.
-codesign --force --deep --sign - "$APP"
+# Feste lokale Signatur (scripts/setup-signing.sh), sonst ad hoc.
+# Mit fester Signatur fragt macOS nach einem Neubau nicht erneut nach Ordnerzugriff.
+if security find-certificate -c "RetroLauncher Local" >/dev/null 2>&1 \
+   && codesign --force --deep --sign "RetroLauncher Local" "$APP" 2>/dev/null; then
+  echo "Signiert mit „RetroLauncher Local“"
+else
+  codesign --force --deep --sign - "$APP"
+fi
 xattr -cr "$APP" 2>/dev/null || true
 echo "App gebaut: $APP"

@@ -11,6 +11,8 @@ struct GameActions {
     /// Gaming-News öffnen, optional direkt mit einem Artikel
     var openNews: (NewsItem?) -> Void = { _ in }
     var openHomebrew: () -> Void = {}
+    /// News-Seite mit einer Kategorie öffnen (z. B. Homebrew)
+    var openNewsCategory: (NewsCategory) -> Void = { _ in }
 }
 
 private struct GameActionsKey: EnvironmentKey {
