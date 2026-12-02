@@ -1,0 +1,134 @@
+import AppKit
+import SwiftUI
+
+/// Design-System: alle Farben, Schriften und Formen kommen aus dem aktiven Skin.
+/// Beim Skin-Wechsel baut sich die Oberfläche neu auf (siehe RootView `.id(skins.revision)`).
+enum Theme {
+    static var skin: Skin { ActiveSkin.current }
+
+    static var page: Color { skin.colors.page.color }
+    static var card: Color { skin.colors.card.color }
+    static var sidebar: Color? { skin.colors.sidebar?.color }
+    static var text: Color { skin.colors.text?.color ?? .primary }
+    static var secondaryText: Color { skin.colors.secondaryText.color }
+    static var accent: Color { skin.colors.accent.color }
+    /// Alter Name, bleibt für Lesbarkeit erhalten.
+    static var blue: Color { accent }
+
+    static var fontDesign: Font.Design { skin.fontDesign }
+    static func hero(_ size: CGFloat = 48) -> Font { .system(size: size, weight: .bold, design: fontDesign) }
+    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: fontDesign) }
+    static var eyebrow: Font { .system(size: 13, weight: .semibold, design: fontDesign) }
+    static var sectionTitle: Font { .system(size: 28, weight: .bold, design: fontDesign) }
+
+    static var cornerRadius: CGFloat { CGFloat(skin.cornerRadius ?? 18) }
+    static var shadow: Color { Color.black.opacity(skin.shadowOpacity ?? 0.08) }
+}
+
+extension Color {
+    /// "#RRGGBB"
+    init(hex: String?, fallback: Color = .accentColor) {
+        guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else {
+            self = fallback
+            return
+        }
+        self.init(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+}
+
+/// Apple-typischer Pillen-Button, reagiert auf Zeigen und Drücken.
+struct PillButtonStyle: ButtonStyle {
+    var prominent = true
+    var large = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PillBody(configuration: configuration, prominent: prominent, large: large)
+    }
+
+    private struct PillBody: View {
+        let configuration: ButtonStyleConfiguration
+        let prominent: Bool
+        let large: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(Theme.font(large ? 17 : 14, .semibold))
+                .padding(.horizontal, large ? 26 : 18)
+                .padding(.vertical, large ? 12 : 8)
+                .foregroundStyle(prominent ? Color.white : Theme.accent)
+                .background(prominent ? Theme.accent : Theme.accent.opacity(hovering ? 0.16 : 0.1), in: Capsule())
+                .brightness(prominent && hovering ? 0.06 : 0)
+                .fixedSize()
+                .scaleEffect(configuration.isPressed ? 0.96 : (hovering ? 1.03 : 1))
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Halbtransparenter heller Knopf auf dunklem Grund.
+struct WhitePillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        WhitePillBody(configuration: configuration)
+    }
+
+    private struct WhitePillBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(Theme.font(17, .semibold))
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .foregroundStyle(.white)
+                .background(.white.opacity(configuration.isPressed ? 0.32 : (hovering ? 0.26 : 0.18)), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                .fixedSize()
+                .scaleEffect(configuration.isPressed ? 0.96 : (hovering ? 1.03 : 1))
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Karte mit großem Radius und weichem Schatten.
+struct CardBackground: ViewModifier {
+    var radius: CGFloat?
+    func body(content: Content) -> some View {
+        content
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: radius ?? Theme.cornerRadius, style: .continuous))
+            .shadow(color: Theme.shadow, radius: 18, y: 6)
+    }
+}
+
+extension View {
+    func card(radius: CGFloat? = nil) -> some View { modifier(CardBackground(radius: radius)) }
+}
+
+/// Lädt ein Bild verkleinert aus einer Datei-URL.
+struct AsyncFileImage: View {
+    let url: URL?
+    var maxPixel = 700
+    var contentMode: ContentMode = .fill
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: url) {
+            guard let url else { image = nil; return }
+            if let cached = ImageLoader.shared.cachedImage(url, maxPixel: maxPixel) { image = cached; return }
+            let loaded = await ImageLoader.shared.image(url, maxPixel: maxPixel)
+            withAnimation(.easeOut(duration: 0.25)) { image = loaded }
+        }
+    }
+}

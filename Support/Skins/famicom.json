@@ -1,0 +1,18 @@
+{
+  "id": "famicom",
+  "order": 5,
+  "name": "Famicom",
+  "description": "Creme und Weinrot wie die japanische Konsole von 1983.",
+  "appearance": "light",
+  "font": "rounded",
+  "cornerRadius": 14,
+  "shadowOpacity": 0.08,
+  "colors": {
+    "page": "#F2ECDF",
+    "card": "#FFFCF5",
+    "sidebar": "#E8DFCC",
+    "text": "#2B2622",
+    "secondaryText": "#8A7E6B",
+    "accent": "#A51C30"
+  }
+}

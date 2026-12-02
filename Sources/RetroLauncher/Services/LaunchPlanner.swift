@@ -1,0 +1,323 @@
+import AppKit
+import Foundation
+
+struct LaunchPlan {
+    var emulatorName: String
+    var executable: URL
+    var arguments: [String]
+    var environment: [String: String]
+    var iniPatches: [IniPatch]
+    /// Datei, die vor dem Start geschrieben wird (z. B. RetroArch --appendconfig).
+    var generatedFile: (url: URL, content: String)?
+    var warnings: [String]
+}
+
+/// Baut aus Konfiguration + Spiel den konkreten Kommandozeilenaufruf. Rein funktional, daher testbar.
+enum LaunchPlanner {
+    // MARK: Emulator finden
+
+    static func executable(inApp path: String) -> URL? {
+        let expanded = path.expandingTilde
+        if expanded.hasSuffix(".app") {
+            guard let bundle = Bundle(path: expanded), let exe = bundle.executableURL,
+                  FileManager.default.isExecutableFile(atPath: exe.path) else { return nil }
+            return exe
+        }
+        return FileManager.default.isExecutableFile(atPath: expanded) ? URL(fileURLWithPath: expanded) : nil
+    }
+
+    /// Kompatibilität: prüft nur den konfigurierten Pfad.
+    static func resolveExecutable(_ path: String) -> URL? { executable(inApp: path) }
+
+    /// Sucht einen Emulator: konfigurierter Pfad → /Applications, ~/Applications → Bundle-ID → Spotlight.
+    /// Gibt den Pfad der .app (bzw. Binary) zurück.
+    static func locate(_ emu: EmulatorConfig) -> String? {
+        if executable(inApp: emu.path) != nil { return emu.path }
+        let fm = FileManager.default
+        let names = emu.appNames ?? []
+        for dir in ["/Applications", AppPaths.userApplications.path, "/Applications/Emulators", "\(AppPaths.userApplications.path)/Emulators"] {
+            for name in names where !name.contains("*") {
+                let candidate = "\(dir)/\(name)"
+                if fm.fileExists(atPath: candidate), executable(inApp: candidate) != nil { return candidate.abbreviatingTilde }
+            }
+        }
+        var queries: [String] = []
+        for id in emu.bundleIds ?? [] {
+            queries.append("kMDItemCFBundleIdentifier == '\(id.replacingOccurrences(of: "'", with: ""))'")
+        }
+        for name in names {
+            queries.append("kMDItemContentType == 'com.apple.application-bundle' && kMDItemFSName == '\(name.replacingOccurrences(of: "'", with: ""))'c")
+        }
+        for query in queries {
+            for path in spotlight(query) where executable(inApp: path) != nil && !path.contains("/.Trash/") && !path.hasPrefix("/Volumes/") {
+                return path.abbreviatingTilde
+            }
+        }
+        return nil
+    }
+
+    private static func spotlight(_ query: String) -> [String] {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
+        p.arguments = [query]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return [] }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+    }
+
+    // MARK: Startaufruf
+
+    /// BIOS-Hauptordner: der eingestellte Ordner, sonst ein Ordner „BIOS“ in oder neben einem ROM-Ordner.
+    static func biosRoot(config: AppConfig) -> String {
+        let fm = FileManager.default
+        let configured = config.biosDir.expandingTilde
+        func hasContent(_ path: String) -> Bool {
+            let items = (try? fm.contentsOfDirectory(atPath: path))?.filter { !$0.hasPrefix(".") } ?? []
+            return !items.isEmpty
+        }
+        if hasContent(configured) { return configured }
+        for folder in config.libraryFolders {
+            let library = URL(fileURLWithPath: folder.expandingTilde, isDirectory: true)
+            for candidate in [library.appendingPathComponent("BIOS"), library.deletingLastPathComponent().appendingPathComponent("BIOS")] {
+                if hasContent(candidate.path) { return candidate.path }
+            }
+        }
+        return configured
+    }
+
+    /// BIOS-Ordner eines Systems: Unterordner mit der System-ID (z. B. BIOS/ps2), falls vorhanden, sonst der Hauptordner.
+    static func biosDir(for system: SystemConfig, config: AppConfig) -> String {
+        let root = biosRoot(config: config)
+        let sub = (root as NSString).appendingPathComponent(system.id)
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: sub, isDirectory: &isDir), isDir.boolValue { return sub }
+        return root
+    }
+
+    static func variables(for system: SystemConfig, config: AppConfig) -> [String: String] {
+        var vars = baseVariables(config: config)
+        vars["bios"] = biosDir(for: system, config: config)
+        return vars
+    }
+
+    static func baseVariables(config: AppConfig) -> [String: String] {
+        let factor = max(1, config.upscaling.factor)
+        return [
+            "factor": String(factor),
+            "w4x3": String(640 * factor),
+            "h4x3": String(480 * factor),
+            "shader": config.upscaling.retroarchShader.expandingTilde,
+            "bios": biosRoot(config: config),
+            "resume": config.resume ? "true" : "false",
+        ]
+    }
+
+    static func plan(game: Game, system: SystemConfig, config: AppConfig, extra: [String: String] = [:]) throws -> LaunchPlan {
+        guard let emu = config.emulators[system.emulator] else {
+            throw SimpleError("Emulator „\(system.emulator)“ ist in config.json nicht definiert.")
+        }
+        guard let exe = executable(inApp: emu.path) else {
+            throw SimpleError("\(emu.name) ist nicht installiert.\n\nTipp: Einstellungen → Emulatoren → „Installieren“ – oder auf der Systemseite „\(emu.name) installieren“ klicken.")
+        }
+        guard FileManager.default.fileExists(atPath: game.url.path) else {
+            throw SimpleError("Die Spieldatei existiert nicht mehr:\n\(game.url.path)")
+        }
+
+        var vars = variables(for: system, config: config).merging(extra) { _, new in new }
+        let window = config.gameWindow
+        let fullscreen = window.mode == "fullscreen"
+        vars["fullscreen"] = fullscreen ? "true" : "false"
+        vars["Fullscreen"] = fullscreen ? "True" : "False"
+        vars["port"] = String(window.retroarchPort)
+        vars["fps"] = window.showFPS ? "true" : "false"
+        vars["factor"] = String(config.factor(for: system))
+        vars["w4x3"] = String(640 * config.factor(for: system))
+        vars["h4x3"] = String(480 * config.factor(for: system))
+        for (key, fallback) in [("winX", "120"), ("winY", "80"), ("winW", "1280"), ("winH", "960")] where vars[key] == nil {
+            vars[key] = fallback
+        }
+        vars["romDir"] = game.url.deletingLastPathComponent().path
+        vars["romName"] = game.stem
+        var warnings = biosWarnings(for: system, vars: vars)
+
+        if let core = system.core {
+            let coresDir = (emu.coresDir ?? "").expandingTilde
+            let corePath = core.hasSuffix(".dylib") ? core.expandingTilde : "\(coresDir)/\(core)_libretro.dylib"
+            guard FileManager.default.fileExists(atPath: corePath) else {
+                throw SimpleError("Der RetroArch-Core „\(core)“ fehlt.\n\nEinstellungen → Emulatoren → RetroArch → „Cores laden“ installiert ihn automatisch.")
+            }
+            vars["core"] = corePath
+            vars["coresDir"] = coresDir
+        }
+
+        var upscaleArgs: [String] = []
+        var patches: [IniPatch] = emu.basePatches ?? []
+        if config.upscaling.enabled && system.upscale != false {
+            upscaleArgs = emu.upscaleArgs ?? []
+            patches += (emu.iniPatches ?? []) + (system.iniPatches ?? [])
+        }
+
+        // Shader (nur Emulatoren mit shaderArgs, z. B. RetroArch)
+        var shaderArgs: [String] = []
+        if let args = emu.shaderArgs, let preset = ShaderPreset.find(config.shaderID(for: system)), let path = preset.fullPath() {
+            if FileManager.default.fileExists(atPath: path) {
+                vars["shader"] = path
+                shaderArgs = args
+            } else {
+                warnings.append("Shader „\(preset.name)“ ist noch nicht installiert – Start ohne Shader. (Einstellungen → Emulatoren → RetroArch → „Zusatzdateien laden“)")
+            }
+        }
+        let fullscreenArgs = fullscreen ? (emu.fullscreenArgs ?? []) : []
+        if config.controller.profile != "none" {
+            patches += emu.controllerPatches?[config.controller.profile] ?? []
+        }
+        patches = patches.map {
+            IniPatch(file: expand($0.file, vars).expandingTilde, section: $0.section, key: $0.key,
+                     value: expand($0.value, vars), create: $0.create)
+        }
+
+        var generated: (url: URL, content: String)?
+        if let append = emu.appendConfig {
+            let url = AppPaths.support.appendingPathComponent("generated/\(system.emulator).cfg")
+            let lines = append.keys.sorted().map { key -> String in
+                var value = expand(append[key] ?? "", vars)
+                if value.hasPrefix("~") { value = value.expandingTilde }
+                return "\(key) = \"\(value)\""
+            }
+            generated = (url, lines.joined(separator: "\n") + "\n")
+            vars["appendconfig"] = url.path
+        }
+
+        // {rom} zuletzt ersetzen, damit Sonderzeichen im Dateinamen nichts verändern
+        func expandAll(_ s: String) -> String { expand(s, vars).replacingOccurrences(of: "{rom}", with: game.url.path) }
+
+        var args: [String] = []
+        for arg in emu.args {
+            switch arg {
+            case "{upscale}": args += upscaleArgs.map(expandAll)
+            case "{shaderArgs}": args += shaderArgs.map(expandAll)
+            case "{fullscreenArgs}": args += fullscreenArgs.map(expandAll)
+            case "{extra}": args += (system.extraArgs ?? []).map(expandAll)
+            default:
+                let value = expandAll(arg)
+                if !value.isEmpty && !(value.hasPrefix("{") && value.hasSuffix("}")) { args.append(value) }
+            }
+        }
+        if !emu.args.contains(where: { $0.contains("{rom}") }) { args.append(game.url.path) }
+
+        var env: [String: String] = [:]
+        for (k, v) in emu.env ?? [:] { env[k] = expandAll(v) }
+
+        return LaunchPlan(emulatorName: emu.name, executable: exe, arguments: args, environment: env,
+                          iniPatches: patches, generatedFile: generated, warnings: warnings)
+    }
+
+    static func expand(_ s: String, _ vars: [String: String]) -> String {
+        var result = s
+        for (key, value) in vars { result = result.replacingOccurrences(of: "{\(key)}", with: value) }
+        return result
+    }
+
+    static func biosWarnings(for system: SystemConfig, vars: [String: String]) -> [String] {
+        let fm = FileManager.default
+        var warnings: [String] = []
+        for entry in system.bios ?? [] {
+            let options = expand(entry, vars).split(separator: "|").map { String($0).trimmingCharacters(in: .whitespaces) }
+            let ok = options.contains { option in
+                let path = option.expandingTilde
+                if option.hasSuffix("/") {
+                    let items = (try? fm.contentsOfDirectory(atPath: path))?.filter { !$0.hasPrefix(".") } ?? []
+                    return !items.isEmpty
+                }
+                return fm.fileExists(atPath: path)
+            }
+            if !ok {
+                let names = options.map { ($0 as NSString).lastPathComponent }.filter { !$0.isEmpty }
+                let hint = names.isEmpty ? "BIOS-Dateien" : names.joined(separator: " oder ")
+                warnings.append("BIOS für \(system.name) fehlt: \(hint). Eigene BIOS-Datei in den BIOS-Ordner legen (Einstellungen → Allgemein).")
+            }
+        }
+        return warnings
+    }
+}
+
+/// Setzt Schlüssel in INI-Dateien (ändert nur die betroffenen Zeilen).
+enum IniPatcher {
+    @discardableResult
+    static func apply(_ patches: [IniPatch]) -> [String] {
+        var warnings: [String] = []
+        var order: [String] = []
+        var byFile: [String: [IniPatch]] = [:]
+        for p in patches {
+            if byFile[p.file] == nil { order.append(p.file) }
+            byFile[p.file, default: []].append(p)
+        }
+        let fm = FileManager.default
+        for file in order {
+            let filePatches = byFile[file] ?? []
+            let exists = fm.fileExists(atPath: file)
+            if !exists && !filePatches.contains(where: { $0.create == true }) {
+                warnings.append("Upscaling: \((file as NSString).lastPathComponent) existiert noch nicht. Den Emulator einmal starten, danach greift die Einstellung.")
+                continue
+            }
+            do {
+                var lines: [String] = []
+                if exists {
+                    lines = try String(contentsOfFile: file, encoding: .utf8).components(separatedBy: "\n")
+                } else {
+                    try fm.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                }
+                var changed = !exists
+                for p in filePatches where exists || p.create == true {
+                    if set(&lines, section: p.section, key: p.key, value: p.value) { changed = true }
+                }
+                guard changed else { continue }
+                var text = lines.joined(separator: "\n")
+                if !text.hasSuffix("\n") { text += "\n" }
+                try text.write(toFile: file, atomically: true, encoding: .utf8)
+            } catch {
+                warnings.append("\((file as NSString).lastPathComponent) konnte nicht geändert werden (\(error.localizedDescription)).")
+            }
+        }
+        return warnings
+    }
+
+    /// Gibt true zurück, wenn sich etwas geändert hat.
+    static func set(_ lines: inout [String], section: String, key: String, value: String) -> Bool {
+        var inSection = section.isEmpty
+        var sectionFound = section.isEmpty
+        var insertAt: Int?
+        for i in lines.indices {
+            let t = lines[i].trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("[") && t.hasSuffix("]") {
+                if inSection { insertAt = i; break }
+                inSection = String(t.dropFirst().dropLast()) == section
+                if inSection { sectionFound = true }
+                continue
+            }
+            guard inSection, let eq = t.firstIndex(of: "=") else { continue }
+            if t[..<eq].trimmingCharacters(in: .whitespaces) == key {
+                let current = t[t.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+                if current == value { return false }
+                lines[i] = "\(key) = \(value)"
+                return true
+            }
+        }
+        let newLine = "\(key) = \(value)"
+        if sectionFound {
+            var idx = insertAt ?? lines.count
+            while idx > 0, lines[idx - 1].trimmingCharacters(in: .whitespaces).isEmpty { idx -= 1 }
+            lines.insert(newLine, at: idx)
+        } else {
+            while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
+            if !lines.isEmpty { lines.append("") }
+            lines.append("[\(section)]")
+            lines.append(newLine)
+        }
+        return true
+    }
+}

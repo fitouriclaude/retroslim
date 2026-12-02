@@ -1,0 +1,389 @@
+import AppKit
+import SwiftUI
+
+enum Route: Hashable {
+    case home, top100, favorites, recent, all
+    case system(String)
+}
+
+struct RootView: View {
+    @Environment(ConfigStore.self) private var store
+    @Environment(LibraryStore.self) private var library
+    @Environment(EmulatorLauncher.self) private var launcher
+    @Environment(ControllerManager.self) private var controller
+    @Environment(UserDataStore.self) private var userData
+    @Environment(EnrichmentService.self) private var enrichment
+    @Environment(EmulatorInstaller.self) private var installer
+    @Environment(SkinManager.self) private var skins
+
+    @AppStorage("onboardingDone") private var onboardingDone = false
+    @AppStorage("cacheGeneration") private var cacheGeneration = 0
+    @State private var route: Route? = .home
+    @State private var detailGame: Game?
+    @State private var selection: String?
+    @State private var search = ""
+    @State private var columns = 5
+    @State private var sort: SortMode = .title
+    @State private var allFilter = "all"
+    @State private var wired = false
+
+    var body: some View {
+        Group {
+            if !onboardingDone || store.config.libraryFolders.isEmpty {
+                OnboardingView { onboardingDone = true }
+            } else {
+                main
+            }
+        }
+        .environment(\.gameActions, GameActions(play: play, details: { detailGame = $0 }, openSystem: { route = .system($0) },
+                                                openTop: { route = .top100 }))
+        .onAppear(perform: wireUp)
+        .onChange(of: store.config.controller) { applyControllerSettings() }
+        .onChange(of: store.config.libraryFolders) { library.scan(config: store.config) }
+        .onChange(of: scanSignature) { library.scan(config: store.config) }
+        .onChange(of: store.config.libraryFolders) { skins.reload(libraryFolders: store.config.libraryFolders) }
+        .foregroundStyle(Theme.text)
+        .tint(Theme.accent)
+        // Skin-Wechsel: Oberfläche komplett neu aufbauen
+        .id(skins.revision)
+    }
+
+    // MARK: Hauptfenster
+
+    private var main: some View {
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            detail
+        }
+        .searchable(text: $search, placement: .toolbar, prompt: "Spiele suchen")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { library.scan(config: store.config) } label: { Label("Neu scannen", systemImage: "arrow.clockwise") }
+                    .help("Bibliothek neu scannen (⌘R)")
+                    .disabled(library.isScanning)
+            }
+        }
+        .sheet(item: $detailGame) { game in
+            GameDetailView(game: game)
+                .environment(\.gameActions, GameActions(play: play, details: { _ in }, openSystem: { route = .system($0) },
+                                                        openTop: { detailGame = nil; route = .top100 }))
+        }
+        .alert(launcher.error?.title ?? "", isPresented: errorBinding, presenting: launcher.error) { error in
+            if let key = error.missingEmulator {
+                Button("Jetzt einrichten") {
+                    let systems = store.config.systems.filter { $0.emulator == key && $0.enabled }
+                    installer.startSetUp(systems: systems, store: store)
+                }
+            }
+            Button("OK", role: .cancel) {}
+        } message: { error in
+            Text(error.message)
+        }
+        .overlay(alignment: .bottom) { statusOverlay }
+        .onChange(of: route) { selection = nil }
+    }
+
+    /// Nur Änderungen, die die Erkennung betreffen, lösen einen neuen Scan aus (nicht Shader o. Ä.).
+    private var scanSignature: [String] {
+        store.config.systems.map { "\($0.id)|\($0.enabled)|\($0.folder)|\($0.extensions)|\($0.aliases ?? [])|\($0.directoryMarker ?? "")" }
+            + store.config.ignoreFolders
+    }
+
+    private var errorBinding: Binding<Bool> {
+        Binding(get: { launcher.error != nil }, set: { if !$0 { launcher.error = nil } })
+    }
+
+    // MARK: Seitenleiste
+
+    private var systemsWithGames: [SystemConfig] {
+        let list = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
+        return list.isEmpty && library.hasScanned ? [] : list
+    }
+
+    private var sidebar: some View {
+        List(selection: $route) {
+            Section {
+                Label("Startseite", systemImage: "house").tag(Route.home)
+                Label("Top 100", systemImage: "trophy").tag(Route.top100)
+                Label("Favoriten", systemImage: "heart")
+                    .badge(userData.favorites(from: library.allGames).count)
+                    .tag(Route.favorites)
+                Label("Zuletzt gespielt", systemImage: "clock").tag(Route.recent)
+            }
+            Section("Systeme") {
+                ForEach(systemsWithGames) { system in
+                    Label { Text(system.name) } icon: { SystemBadge(system: system) }
+                        .badge(library.games[system.id]?.count ?? 0)
+                        .tag(Route.system(system.id))
+                }
+            }
+            Section {
+                Label("Alle Spiele", systemImage: "square.grid.3x3.fill")
+                    .badge(library.totalCount)
+                    .tag(Route.all)
+            }
+        }
+        .scrollContentBackground(Theme.sidebar == nil ? .automatic : .hidden)
+        .background(Theme.sidebar ?? Color.clear)
+        .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
+        .safeAreaInset(edge: .bottom) { sidebarFooter }
+    }
+
+    private var sidebarFooter: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if enrichment.isRunning {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(enrichment.phase.isEmpty ? "Daten" : enrichment.phase) werden geladen …").font(.caption.weight(.medium))
+                    ProgressView(value: enrichment.progress).controlSize(.small)
+                    Text("\(enrichment.done) von \(enrichment.total)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                }
+            } else if library.isScanning {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Bibliothek wird gescannt …").font(.caption) }
+            }
+            if installer.isBusy {
+                InstallerProgress(compact: true)
+            }
+            HStack(spacing: 6) {
+                Image(systemName: controller.connectedName == nil ? "gamecontroller" : "gamecontroller.fill")
+                Text(controller.connectedName ?? "Kein Controller").lineLimit(1)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Inhalt
+
+    private var searchResults: [Game] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        return library.allGames.filter { $0.title.localizedCaseInsensitiveContains(query) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// Spiele der aktuellen Seite (für Tastatur/Controller-Navigation).
+    private var visibleGames: [Game] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        switch route ?? .home {
+        case .home:
+            return query.isEmpty ? [] : searchResults
+        case .top100:
+            let owned = TopGames.owned(in: library.games)
+            return TopGames.all.compactMap { owned[$0.rank] }
+        case .all:
+            let all = library.allGames.filter { allFilter == "all" || $0.systemId == allFilter }
+            return sorted(filtered(all, query).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
+        case .favorites:
+            return filtered(userData.favorites(from: library.allGames), query)
+        case .recent:
+            return filtered(userData.recent(from: library.allGames, limit: 60), query)
+        case .system(let id):
+            return sorted(filtered(library.games[id] ?? [], query))
+        }
+    }
+
+    private func filtered(_ games: [Game], _ query: String) -> [Game] {
+        query.isEmpty ? games : games.filter { $0.title.localizedCaseInsensitiveContains(query) }
+    }
+
+    private func sorted(_ games: [Game]) -> [Game] {
+        switch sort {
+        case .title:
+            return games
+        case .recent:
+            return games.sorted { (userData.stats[$0.id]?.lastPlayed ?? .distantPast) > (userData.stats[$1.id]?.lastPlayed ?? .distantPast) }
+        case .year:
+            return games.sorted { (MetadataService.stored(for: $0)?.year ?? "9999") < (MetadataService.stored(for: $1)?.year ?? "9999") }
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        Group {
+            switch route ?? .home {
+            case .home:
+                if query.isEmpty {
+                    HomeView()
+                } else {
+                    CollectionPage(title: "Suche", subtitle: "Ergebnisse für „\(query)“", games: visibleGames,
+                                   emptyText: "Nichts gefunden.", emptySymbol: "magnifyingglass",
+                                   selection: $selection, columns: $columns)
+                }
+            case .top100:
+                TopGamesPage()
+            case .all:
+                AllGamesPage(games: visibleGames, filter: $allFilter, selection: $selection, columns: $columns, sort: $sort)
+            case .favorites:
+                CollectionPage(title: "Favoriten", subtitle: "Deine Lieblingsspiele auf einen Blick.", games: visibleGames,
+                               emptyText: "Noch keine Favoriten.\nHerz in den Details antippen oder Quadrat auf dem Controller drücken.",
+                               emptySymbol: "heart", selection: $selection, columns: $columns)
+            case .recent:
+                CollectionPage(title: "Zuletzt gespielt", subtitle: "Weiterspielen, wo du aufgehört hast.", games: visibleGames,
+                               emptyText: "Noch nichts gespielt.", emptySymbol: "clock", selection: $selection, columns: $columns)
+            case .system(let id):
+                if let system = store.system(id) {
+                    SystemPage(system: system, games: visibleGames, searching: !query.isEmpty,
+                               selection: $selection, columns: $columns, sort: $sort)
+                } else {
+                    HomeView()
+                }
+            }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { handle(.up); return .handled }
+        .onKeyPress(.downArrow) { handle(.down); return .handled }
+        .onKeyPress(.leftArrow) { handle(.left); return .handled }
+        .onKeyPress(.rightArrow) { handle(.right); return .handled }
+        .onKeyPress(.return) { handle(.confirm); return .handled }
+        .onKeyPress(.space) { handle(.details); return .handled }
+    }
+
+    // MARK: Status unten
+
+    @ViewBuilder
+    private var statusOverlay: some View {
+        VStack(spacing: 10) {
+            if let notice = launcher.notice {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "info.circle.fill").foregroundStyle(Theme.blue)
+                    Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Button { launcher.notice = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+                .padding(16)
+                .frame(maxWidth: 600)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 16, y: 6)
+                .task(id: notice) {
+                    try? await Task.sleep(for: .seconds(10))
+                    if launcher.notice == notice { launcher.notice = nil }
+                }
+            }
+            if let running = launcher.running {
+                HStack(spacing: 14) {
+                    ProgressView().controlSize(.small)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(running.game.title).font(.headline)
+                        Text("läuft in \(running.emulatorName) · PS-Taste beendet").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button("Beenden") { launcher.stop() }
+                        .buttonStyle(PillButtonStyle(prominent: false))
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.15), radius: 16, y: 6)
+            }
+        }
+        .padding(.bottom, 24)
+        .animation(.spring(duration: 0.35), value: launcher.running?.game.id)
+        .animation(.spring(duration: 0.35), value: launcher.notice)
+    }
+
+    // MARK: Aktionen
+
+    private func play(_ game: Game) {
+        guard let system = store.system(game.systemId) else { return }
+        detailGame = nil
+        selection = game.id
+        launcher.launch(game, system: system, config: store.config)
+    }
+
+    private func wireUp() {
+        guard !wired else { return }
+        wired = true
+        launcher.onSessionEnd = { id, seconds in userData.recordPlay(id, seconds: seconds) }
+        launcher.onRunningChanged = { running in controller.gameRunning = running }
+        controller.onQuitRequest = { launcher.stop() }
+        controller.onEvent = { event in handle(event) }
+        launcher.store = store
+        // PS-Taste im Spiel öffnet die Spielleiste; dort steuert das Gamepad die Knöpfe
+        controller.onHomeInGame = { launcher.toggleGameBar() }
+        controller.barActive = { launcher.gameBar.isVisible && launcher.session?.focus != nil }
+        controller.onBarEvent = { event in
+            guard let session = launcher.session else { return }
+            switch event {
+            case .left, .previousSystem: session.moveFocus(-1)
+            case .right, .nextSystem: session.moveFocus(1)
+            case .confirm: session.activateFocus()
+            case .back: launcher.toggleGameBar()
+            default: break
+            }
+        }
+        skins.reload(libraryFolders: store.config.libraryFolders)
+        applyControllerSettings()
+        // Einmalig: alte „nicht gefunden“-Markierungen aus der Zeit des Cover-Server-Ausfalls entfernen
+        if cacheGeneration < 3 {
+            CoverService.clearMisses()
+            MetadataService.clearMisses()
+            cacheGeneration = 3
+        }
+        library.onScanFinished = {
+            // Arcade: echte Titel statt Kurznamen – Datenbank einmalig laden, dann neu einlesen
+            if !(library.games["arcade"]?.isEmpty ?? true) && !ArcadeNames.isAvailable {
+                Task {
+                    if await ArcadeNames.download() { library.scan(config: store.config) }
+                }
+            }
+            enrichment.start(games: library.allGames, config: store.config)
+        }
+        installer.detectAll(store: store)
+        if !store.config.libraryFolders.isEmpty { library.scan(config: store.config) }
+    }
+
+    private func applyControllerSettings() {
+        controller.quitWithHome = store.config.controller.quitWithHomeButton
+        controller.quitWithShareOptions = store.config.controller.quitWithShareOptions
+    }
+
+    private func handle(_ event: NavEvent) {
+        guard launcher.running == nil else { return }
+        if launcher.error != nil {
+            if event == .confirm || event == .back { launcher.error = nil }
+            return
+        }
+        if let game = detailGame {
+            switch event {
+            case .confirm: play(game)
+            case .back, .details: detailGame = nil
+            case .favorite: userData.toggleFavorite(game.id)
+            default: break
+            }
+            return
+        }
+        let games = visibleGames
+        let index = games.firstIndex { $0.id == selection }
+
+        func move(_ delta: Int) {
+            guard !games.isEmpty else { return }
+            guard let index else { selection = games[0].id; return }
+            selection = games[min(max(index + delta, 0), games.count - 1)].id
+        }
+        func switchRoute(_ delta: Int) {
+            var routes: [Route] = [.home, .top100, .favorites, .recent]
+            routes += systemsWithGames.map { Route.system($0.id) }
+            routes.append(.all)
+            let current = routes.firstIndex(of: route ?? .home) ?? 0
+            route = routes[(current + delta + routes.count) % routes.count]
+        }
+
+        switch event {
+        case .left: move(-1)
+        case .right: move(1)
+        case .up: move(-columns)
+        case .down: move(columns)
+        case .confirm:
+            if let index { play(games[index]) } else if games.isEmpty, case .home = route ?? .home, let first = userData.recent(from: library.allGames, limit: 1).first { play(first) }
+        case .details: if let index { detailGame = games[index] }
+        case .favorite: if let index { userData.toggleFavorite(games[index].id) }
+        case .back: if !search.isEmpty { search = "" } else { route = .home }
+        case .nextSystem: switchRoute(1)
+        case .previousSystem: switchRoute(-1)
+        }
+    }
+}

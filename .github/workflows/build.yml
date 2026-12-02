@@ -1,0 +1,26 @@
+name: Bauen und testen
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift-Version
+        run: xcrun swiftc --version
+      - name: App bauen
+        run: ./scripts/build-app.sh
+      - name: Selbsttest
+        run: ./build/RetroLauncher.app/Contents/MacOS/RetroLauncher --selftest
+      - name: DMG erstellen
+        run: ./scripts/make-dmg.sh
+      - name: DMG bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: RetroLauncher-dmg
+          path: build/*.dmg
+          retention-days: 14

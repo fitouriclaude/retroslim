@@ -1,0 +1,18 @@
+{
+  "id": "classic",
+  "order": 1,
+  "name": "Klassisch",
+  "description": "Hell und ruhig wie apple.com – folgt dem hellen oder dunklen Modus.",
+  "appearance": "system",
+  "font": "default",
+  "cornerRadius": 18,
+  "shadowOpacity": 0.08,
+  "colors": {
+    "page": { "light": "#F5F5F7", "dark": "#000000" },
+    "card": { "light": "#FFFFFF", "dark": "#1C1C1E" },
+    "sidebar": { "light": "#ECECEF", "dark": "#141416" },
+    "text": { "light": "#1D1D1F", "dark": "#F5F5F7" },
+    "secondaryText": { "light": "#6E6E73", "dark": "#98989D" },
+    "accent": { "light": "#0071E3", "dark": "#2997FF" }
+  }
+}
