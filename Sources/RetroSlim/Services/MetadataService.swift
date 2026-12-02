@@ -20,14 +20,25 @@ actor MetadataService {
     private static let absent = NSCache<NSString, NSNumber>()
 
     /// Nur aus dem lokalen Speicher (sofort, ohne Netz), mit Zwischenspeicher im Arbeitsspeicher.
+    /// Die App ist nur deutsch: Texte aus der englischen Wikipedia (ältere Einträge) werden nicht gezeigt.
+    static func germanOnly(_ info: GameInfo) -> GameInfo {
+        guard let url = info.wikipediaURL, !url.contains("://de.") else { return info }
+        var clean = info
+        clean.summary = nil
+        clean.facts = []
+        clean.wikipediaURL = nil
+        return clean
+    }
+
     static func stored(for game: Game) -> GameInfo? {
         if let hit = memo.object(forKey: game.id as NSString) { return hit.info }
         if absent.object(forKey: game.id as NSString) != nil { return nil }
         guard let data = try? Data(contentsOf: file(for: game)),
-              let info = try? JSONDecoder().decode(GameInfo.self, from: data) else {
+              var info = try? JSONDecoder().decode(GameInfo.self, from: data) else {
             absent.setObject(1, forKey: game.id as NSString)
             return nil
         }
+        info = germanOnly(info)
         memo.setObject(Box(info), forKey: game.id as NSString)
         return info
     }
@@ -160,9 +171,9 @@ actor MetadataService {
         info.schema = 2
         info.credits = creditIds.compactMap { entry in names(entry.1).map { GameCredit(label: entry.0, value: $0) } }
 
-        // 4. Kurzbeschreibung aus Wikipedia (Wunschsprache, sonst Englisch)
+        // 4. Kurzbeschreibung aus Wikipedia – nur Deutsch (App ist nur deutsch, kein englischer Ersatz)
         if let sitelinks = chosen.entity["sitelinks"] as? [String: Any] {
-            for lang in Array(NSOrderedSet(array: [language, "en"])).compactMap({ $0 as? String }) {
+            for lang in ["de"] {
                 guard let link = sitelinks["\(lang)wiki"] as? [String: Any], let title = link["title"] as? String else { continue }
                 if let summary = try? await wikipediaSummary(title: title, language: lang), !summary.extract.isEmpty {
                     info.summary = summary.extract
@@ -170,8 +181,8 @@ actor MetadataService {
                     break
                 }
             }
-            // 5. Wissenswertes: Abschnitte zu Entwicklung, Rezeption, Nachwirkung (Wunschsprache, sonst Englisch)
-            for lang in Array(NSOrderedSet(array: [language, "en"])).compactMap({ $0 as? String }) {
+            // 5. Wissenswertes: Abschnitte zu Entwicklung, Rezeption, Nachwirkung – nur Deutsch
+            for lang in ["de"] {
                 guard let link = sitelinks["\(lang)wiki"] as? [String: Any], let title = link["title"] as? String else { continue }
                 if let facts = try? await wikipediaFacts(title: title, language: lang), !facts.isEmpty {
                     info.facts = facts

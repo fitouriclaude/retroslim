@@ -11,7 +11,13 @@ actor GalleryService {
 
     private var inFlight: [String: Task<[URL], Never>] = [:]
 
-    static var root: URL { AppPaths.caches.appendingPathComponent("gallery", isDirectory: true) }
+    static var root: URL { AppPaths.caches.appendingPathComponent("gallery-v3", isDirectory: true) }
+
+    /// Alte Sammlungen einmal löschen (gallery-v2 enthielt Wikipedia-Bilder, die nicht gewünscht sind).
+    private static let removeOld: Void = {
+        try? FileManager.default.removeItem(at: AppPaths.caches.appendingPathComponent("gallery", isDirectory: true))
+        try? FileManager.default.removeItem(at: AppPaths.caches.appendingPathComponent("gallery-v2", isDirectory: true))
+    }()
 
     private static func folder(for game: Game) -> URL {
         let safe = game.stem.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
@@ -27,6 +33,7 @@ actor GalleryService {
     }
 
     func images(for game: Game, system: SystemConfig, wikidataId: String?, sgdbKey: String) async -> [URL] {
+        _ = Self.removeOld
         if let stored = Self.stored(for: game) { return stored }
         if let running = inFlight[game.id] { return await running.value }
         let task = Task<[URL], Never> {

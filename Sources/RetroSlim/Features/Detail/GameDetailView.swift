@@ -188,7 +188,7 @@ struct GameDetailView: View {
             } else if loadingInfo {
                 loadingRow("Infos werden geladen …")
             } else {
-                Text("Zu diesem Spiel wurde keine Beschreibung gefunden.").foregroundStyle(Theme.secondaryText)
+                Text("Zu diesem Spiel gibt es keinen deutschen Wikipedia-Artikel.").foregroundStyle(Theme.secondaryText)
             }
         case "facts": facts
         case "cheats": CheatSection(game: library.effective(game))
@@ -256,23 +256,8 @@ struct GameDetailView: View {
                 if items.isEmpty {
                     emptyNote(symbol: "lightbulb", text: "Für dieses Spiel gibt es in Wikipedia noch keine passenden Abschnitte.")
                 } else {
-                    ForEach(items.indices, id: \.self) { i in
-                        HStack(alignment: .top, spacing: 14) {
-                            Image(systemName: "lightbulb.fill")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Theme.accent)
-                                .frame(width: 30, height: 30)
-                                .background(Theme.accent.opacity(0.12), in: Circle())
-                            Text(items[i])
-                                .font(Theme.font(15))
-                                .lineSpacing(4)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .card(radius: 16)
-                    }
+                    FactsList(items: items)
+                        .id(game.id)
                 }
                 if let credits = info?.credits, !credits.isEmpty {
                     Text("Hinter dem Spiel").font(Theme.font(20, .bold)).padding(.top, 6)
@@ -488,5 +473,49 @@ struct LanguagePicker: View {
             }
             .animation(.easeOut(duration: 0.15), value: chosen)
         }
+    }
+}
+
+/// Wissenswertes kompakt: eine Karte, Punkte mit feinen Trennlinien; bei vielen nur die ersten drei, Rest aufklappbar.
+private struct FactsList: View {
+    let items: [String]
+    @State private var expanded = false
+    private let preview = 3
+
+    var body: some View {
+        let shown: [String] = expanded ? items : Array(items.prefix(preview))
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(shown.indices, id: \.self) { i in
+                if i > 0 { Divider().opacity(0.5) }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Circle().fill(Theme.accent).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                    Text(shown[i])
+                        .font(Theme.font(14))
+                        .lineSpacing(3)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 11)
+            }
+            if items.count > preview {
+                Divider().opacity(0.5)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+                } label: {
+                    Label(expanded ? "Weniger anzeigen" : "Alle \(items.count) anzeigen",
+                          systemImage: expanded ? "chevron.up" : "chevron.down")
+                        .font(Theme.font(13, .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 10)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 16)
     }
 }
