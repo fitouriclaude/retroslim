@@ -331,6 +331,21 @@ struct RootView: View {
         guard let system = store.system(game.systemId) else { return }
         detailGame = nil
         selection = game.id
+        // Fehlt der RetroArch-Core, wird er erst geladen und das Spiel danach gestartet
+        if system.emulator == "retroarch", let core = system.core,
+           FileManager.default.fileExists(atPath: (store.config.emulators["retroarch"]?.path ?? "").expandingTilde),
+           !EmulatorInstaller.coreInstalled(core, config: store.config) {
+            launcher.notice = "Lade den Emulator-Core für \(system.name) …"
+            Task {
+                if await installer.ensureCore(core, store: store) {
+                    launcher.notice = nil
+                    launcher.launch(game, system: system, config: store.config)
+                } else {
+                    launcher.launch(game, system: system, config: store.config)   // zeigt den Fehler mit Hinweis
+                }
+            }
+            return
+        }
         launcher.launch(game, system: system, config: store.config)
     }
 

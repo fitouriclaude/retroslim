@@ -146,6 +146,19 @@ final class EmulatorInstaller {
         }
     }
 
+    /// Ist der RetroArch-Core vorhanden?
+    nonisolated static func coreInstalled(_ core: String, config: AppConfig) -> Bool {
+        let dir = (config.emulators["retroarch"]?.coresDir ?? "~/Library/Application Support/RetroArch/cores").expandingTilde
+        return FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent("\(core)_libretro.dylib"))
+    }
+
+    /// Fehlenden Core beim Spielstart automatisch laden.
+    func ensureCore(_ core: String, store: ConfigStore) async -> Bool {
+        if Self.coreInstalled(core, config: store.config) { return true }
+        await installCores([core], store: store)
+        return Self.coreInstalled(core, config: store.config)
+    }
+
     private func installCores(_ cores: [String], store: ConfigStore, force: Bool = false) async {
         guard let ra = store.config.emulators["retroarch"], let template = ra.coreUrlTemplate else { return }
         let coresDir = URL(fileURLWithPath: (ra.coresDir ?? "~/Library/Application Support/RetroArch/cores").expandingTilde, isDirectory: true)
