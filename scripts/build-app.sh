@@ -27,6 +27,8 @@ if [ -d Support/AppIcon.iconset ]; then
 fi
 
 # Ad-hoc-Signatur (keine Apple-ID nötig). Apple Silicon führt nur signierte arm64-Binaries aus.
+# Lokales Signierzertifikat einmalig anlegen (vom Nutzer freigegeben)
+bash "$(dirname "$0")/setup-signing.sh" || echo "Hinweis: lokales Zertifikat konnte nicht angelegt werden – signiere ad hoc."
 # Feste lokale Signatur (scripts/setup-signing.sh), sonst ad hoc.
 # Mit fester Signatur fragt macOS nach einem Neubau nicht erneut nach Ordnerzugriff.
 if security find-certificate -c "RetroLauncher Local" >/dev/null 2>&1 \
