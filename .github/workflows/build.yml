@@ -4,10 +4,26 @@ on:
   push:
   workflow_dispatch:
 
+# Bei einem neuen Stand alte, noch wartende Läufe abbrechen
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 30
+    # Apple-Silicon-Macs sind bei GitHub oft knapp – Intel-Mac läuft parallel als schneller Gegencheck
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-13
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
       - name: Swift-Version
@@ -17,8 +33,10 @@ jobs:
       - name: Selbsttest
         run: ./build/RetroLauncher.app/Contents/MacOS/RetroLauncher --selftest
       - name: DMG erstellen
+        if: matrix.arch == 'arm64'
         run: ./scripts/make-dmg.sh
       - name: DMG bereitstellen
+        if: matrix.arch == 'arm64'
         uses: actions/upload-artifact@v4
         with:
           name: RetroLauncher-dmg

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Baut build/RetroLauncher.app (arm64, ad-hoc signiert).
+# Baut build/RetroLauncher.app (Standard arm64, ad-hoc signiert). ARCH=x86_64 baut für Intel-Macs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
@@ -11,7 +11,7 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 mkdir -p build/obj
 find Sources -name '*.swift' -print0 | xargs -0 xcrun --sdk macosx swiftc \
   -O -parse-as-library -swift-version 5 \
-  -target arm64-apple-macosx14.0 -sdk "$SDK" \
+  -target "${ARCH:-arm64}"-apple-macosx14.0 -sdk "$SDK" \
   -module-name RetroLauncher -module-cache-path build/obj/ModuleCache \
   -o build/obj/RetroLauncher
 
