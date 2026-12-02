@@ -20,6 +20,9 @@ struct TexturePackRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(pack.title).font(.system(size: 14, weight: .semibold))
                 if let note = pack.note { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if let reason = textures.textureTarget(for: pack)?.unavailable {
+                    Text(reason).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: 6) {
                     if let author = pack.author { Text("von \(author)") }
                     Text("·")
@@ -61,6 +64,11 @@ struct TexturePackRow: View {
                         Button("Entfernen", role: .destructive) { textures.remove(pack, config: store.config) }
                     }
                     .controlSize(.small)
+                } else if let reason = textures.textureTarget(for: pack)?.unavailable {
+                    Text("Derzeit nicht nutzbar")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                        .help(reason)
                 } else {
                     Button { textures.install(pack, for: game, config: store.config) } label: {
                         Label("Installieren", systemImage: "arrow.down.circle.fill")

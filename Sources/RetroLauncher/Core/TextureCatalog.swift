@@ -47,6 +47,8 @@ struct TextureTarget: Codable, Equatable {
     var core: String?
     /// Einstellungen, die das Laden eigener Texturen einschalten
     var enable: [IniPatch]
+    /// Grund, warum Pakete für diesen Emulator derzeit nicht nutzbar sind (Installieren gesperrt)
+    var unavailable: String?
 }
 
 struct HDTexturePack: Codable, Equatable, Identifiable, Hashable {

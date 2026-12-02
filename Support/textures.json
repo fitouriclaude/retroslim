@@ -102,7 +102,8 @@
           "value": "\"True\"",
           "create": true
         }
-      ]
+      ],
+      "unavailable": "Auf dem Mac zeigt der N64-Emulator mit HD-Texturen (GLideN64/OpenGL) nur ein schwarzes Bild. Das Spiel läuft deshalb mit ParaLLEl-RDP, das keine HD-Texturen lädt."
     }
   },
   "packs": [
