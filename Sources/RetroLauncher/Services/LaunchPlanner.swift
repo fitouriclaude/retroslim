@@ -71,22 +71,47 @@ enum LaunchPlanner {
 
     // MARK: Startaufruf
 
-    /// BIOS-Hauptordner: der eingestellte Ordner, sonst ein Ordner „BIOS“ in oder neben einem ROM-Ordner.
+    /// BIOS-Hauptordner: der eingestellte Ordner, sonst ein Ordner „BIOS“ in oder neben einem ROM-Ordner
+    /// bzw. im Projektordner „Retro-Emulator“. Zählt nur echte BIOS-Dateien – Texturen, Hinweise o. Ä. nicht.
     static func biosRoot(config: AppConfig) -> String {
-        let fm = FileManager.default
         let configured = config.biosDir.expandingTilde
-        func hasContent(_ path: String) -> Bool {
-            let items = (try? fm.contentsOfDirectory(atPath: path))?.filter { !$0.hasPrefix(".") } ?? []
-            return !items.isEmpty
-        }
-        if hasContent(configured) { return configured }
+        var candidates = [configured]
         for folder in config.libraryFolders {
             let library = URL(fileURLWithPath: folder.expandingTilde, isDirectory: true)
-            for candidate in [library.appendingPathComponent("BIOS"), library.deletingLastPathComponent().appendingPathComponent("BIOS")] {
-                if hasContent(candidate.path) { return candidate.path }
-            }
+            candidates.append(library.appendingPathComponent("BIOS").path)
+            candidates.append(library.deletingLastPathComponent().appendingPathComponent("BIOS").path)
         }
-        return configured
+        if includeProjectFolder {
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            candidates.append(home.appendingPathComponent("Desktop/Retro-Emulator/BIOS").path)
+        }
+        return candidates.first(where: containsBIOS) ?? configured
+    }
+
+    /// Im Selbsttest aus, damit echte Ordner des Nutzers die Prüfung nicht beeinflussen.
+    static var includeProjectFolder = true
+
+    /// Ordner, die beim Prüfen auf BIOS-Dateien nicht zählen (von Emulatoren angelegt oder Hinweise).
+    private static let nonBIOSNames: Set<String> = ["mupen64plus", "hires_texture", "lies mich.txt", "readme.txt", "desktop.ini", "thumbs.db"]
+
+    /// Enthält der Ordner (oder ein direkter Unterordner) mindestens eine BIOS-Datei?
+    static func containsBIOS(_ path: String) -> Bool {
+        let fm = FileManager.default
+        func entries(_ dir: String) -> [String] {
+            ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") && !nonBIOSNames.contains($0.lowercased()) }
+        }
+        for item in entries(path) {
+            let full = (path as NSString).appendingPathComponent(item)
+            var isDir: ObjCBool = false
+            fm.fileExists(atPath: full, isDirectory: &isDir)
+            if !isDir.boolValue { return true }
+            if entries(full).contains(where: { name in
+                var sub: ObjCBool = false
+                fm.fileExists(atPath: (full as NSString).appendingPathComponent(name), isDirectory: &sub)
+                return !sub.boolValue || !entries((full as NSString).appendingPathComponent(name)).isEmpty
+            }) { return true }
+        }
+        return false
     }
 
     /// BIOS-Ordner eines Systems: Unterordner mit der System-ID (z. B. BIOS/ps2), falls vorhanden, sonst der Hauptordner.

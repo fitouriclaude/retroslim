@@ -15,6 +15,7 @@ enum SelfTest {
 
     static func run() -> Int32 {
         print("RetroLauncher Selbsttest")
+        LaunchPlanner.includeProjectFolder = false
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent("retrolauncher-selftest-\(UUID().uuidString)").resolvingSymlinksInPath()
         try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -356,6 +357,14 @@ enum SelfTest {
                 check(false, "tar.gz-Paket installieren", error.localizedDescription)
             }
         }
+        let texOnly = base.appendingPathComponent("nurTexturen")
+        try? fm.createDirectory(at: texOnly.appendingPathComponent("Mupen64plus/hires_texture/SUPER MARIO 64"), withIntermediateDirectories: true)
+        fm.createFile(atPath: texOnly.appendingPathComponent("Mupen64plus/hires_texture/SUPER MARIO 64/a.png").path, contents: Data([1]))
+        fm.createFile(atPath: texOnly.appendingPathComponent("Lies mich.txt").path, contents: Data([1]))
+        try? fm.createDirectory(at: texOnly.appendingPathComponent("nds"), withIntermediateDirectories: true)
+        check(!LaunchPlanner.containsBIOS(texOnly.path), "Texturen und leere Systemordner gelten nicht als BIOS")
+        fm.createFile(atPath: texOnly.appendingPathComponent("nds/bios7.bin").path, contents: Data([1]))
+        check(LaunchPlanner.containsBIOS(texOnly.path), "BIOS-Datei im Systemordner wird erkannt")
         check(TextureService.iniValue("[Graphics]\nReplaceTextures = True\n[Other]\nReplaceTextures = False\n", section: "Graphics", key: "ReplaceTextures") == "True",
               "INI-Werte werden gelesen")
 

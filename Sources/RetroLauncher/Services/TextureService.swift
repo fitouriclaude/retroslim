@@ -146,8 +146,14 @@ final class TextureService {
 
     // MARK: Pfade
 
+    /// Texturordner des Emulators. {bios} = Systemordner, den RetroArch für dieses System nutzt
+    /// (BIOS-Ordner bzw. dessen Unterordner für das System) – genau dort sucht der Core die Texturen.
     nonisolated static func rootURL(_ target: TextureTarget, config: AppConfig) -> URL {
-        let path = target.root.replacingOccurrences(of: "{bios}", with: LaunchPlanner.biosRoot(config: config)).expandingTilde
+        var bios = LaunchPlanner.biosRoot(config: config)
+        if let systemId = target.systems.first, let system = config.systems.first(where: { $0.id == systemId }) {
+            bios = LaunchPlanner.biosDir(for: system, config: config)
+        }
+        let path = target.root.replacingOccurrences(of: "{bios}", with: bios).expandingTilde
         return URL(fileURLWithPath: path, isDirectory: true)
     }
 

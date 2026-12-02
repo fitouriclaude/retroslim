@@ -89,6 +89,14 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) { statusOverlay }
         .onChange(of: route) { selection = nil }
+        // Suchen auf Seiten ohne eigene Trefferliste (News, Top 100) zeigt die Ergebnisse auf der Startseite
+        .onChange(of: search) {
+            guard !search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            switch route ?? .home {
+            case .news, .top100: route = .home
+            default: break
+            }
+        }
     }
 
     /// Nur Änderungen, die die Erkennung betreffen, lösen einen neuen Scan aus (nicht Shader o. Ä.).
