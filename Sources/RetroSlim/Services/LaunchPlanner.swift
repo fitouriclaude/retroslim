@@ -233,6 +233,10 @@ enum LaunchPlanner {
                 if Rewind.systems.contains(system.id) && !AchievementService.hardcoreActive {
                     lines += ["rewind_enable = \"true\"", "rewind_granularity = \"2\"", "rewind_buffer_size = \"40\""]
                 }
+                if Rewind.systems.contains(system.id) {
+                    let autoconfig = expand(append["joypad_autoconfig_dir"] ?? "", vars).expandingTilde
+                    lines += RetroArchHold.lines(autoconfigDir: autoconfig, device: ControllerManager.sdlName)
+                }
             }
             generated = (url, lines.joined(separator: "\n") + "\n")
             vars["appendconfig"] = url.path

@@ -13,8 +13,6 @@ final class GameSession {
     var paused = false
     var fastForward = false
     var canRewind = false
-    var rewinding = false
-    @ObservationIgnored private var rewindTask: Task<Void, Never>?
     var fpsVisible: Bool
     var muted = false
     var volume: Double = 0          // dB, 0 = normal
@@ -77,21 +75,6 @@ final class GameSession {
         link?.send(delta > 0 ? "STATE_SLOT_PLUS" : "STATE_SLOT_MINUS", times: abs(target - slot))
         slot = target
         show("Slot \(slot)")
-    }
-
-    /// Rewinds a few seconds: RetroArch steps back one granularity per frame while REWIND arrives.
-    func rewind() {
-        guard canRewind, !rewinding else { return }
-        rewinding = true
-        show("Rewinding …")
-        rewindTask = Task { @MainActor [weak self] in
-            for _ in 0..<120 {
-                guard let self, !Task.isCancelled else { return }
-                self.link?.send("REWIND")
-                try? await Task.sleep(nanoseconds: 16_000_000)
-            }
-            self?.rewinding = false
-        }
     }
 
     func toggleFastForward() {
@@ -214,7 +197,6 @@ final class GameSession {
         var list: [(String, () -> Void)] = []
         if canControl {
             list.append(("Pause", { [weak self] in self?.togglePause() }))
-            if canRewind { list.append(("Rewind", { [weak self] in self?.rewind() })) }
             list.append(("Fast forward", { [weak self] in self?.toggleFastForward() }))
             list.append(("Save", { [weak self] in self?.saveState() }))
             list.append(("Load", { [weak self] in self?.loadState() }))

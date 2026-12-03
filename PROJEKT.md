@@ -1,6 +1,6 @@
 # RetroSlim – Übergabe für neue Chats
 
-Stand: 3. Dezember 2026, 21:25 Uhr, Version 6.1.1 (gebaut, Selbsttests grün, auf GitHub), Konfiguration v15.
+Stand: 3. Dezember 2026, 21:25 Uhr, Version 6.1.3 (gebaut, Selbsttests grün; GitHub-Stand 6.1.1), Konfiguration v15.
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
 ## Arbeitsweise des Nutzers
@@ -126,7 +126,7 @@ Offen / nächste Schritte:
 3. ✅ Tastatur-Fokus nach Seitenwechsel (6.1.1): `RootView` holt den Fokus per `@FocusState contentFocused` nach jedem Routenwechsel in den Inhalt zurück (nicht während einer Suche). Gebaut, 132 Selbsttests grün; Nach Desktop/Retro-Emulator kopiert, gepusht.
 4. ✅ RetroArch-Login vom Nutzer erledigt.
 5. Steam: eigene Kopfleiste mit Reitern (Home/Library/News) wäre der nächste Schritt; Nostalgi: weitere Ansichten (Coverflow, Shelf, Timeline).
-7. Rewind im Spiel testen.
+7. Rewind neu (6.1.3, `Services/RetroArchHold.swift`): Der Netzwerk-Befehl REWIND spult nur einen Frame zurück, deshalb jetzt wie bei OpenEmu: L2 halten = zurückspulen, R2 halten = vorspulen (Tastatur R/L). Die L2/R2-Belegung liest RetroSlim beim Start aus RetroArchs autoconfig/mfi (passendes Gerät, sonst mFi-Profil, sonst Tasten 12/13) und schreibt `input_rewind_*`/`input_hold_fast_forward_*` per appendconfig (nur Rewind-Systeme). Spielleiste zeigt „Hold L2/LT/ZL“ (UserDefaults `padFamily`). Gebaut, 134 Selbsttests grün, Hinweis in der Leiste geprüft; mit dem Controller (L2) noch vom Nutzer zu testen. Noch nicht gepusht.
 
 ## Hinweise für die Zusammenarbeit (gelernt)
 - **GitHub-Push**: Repo zuerst per `add_repo` (fitouriclaude/retroslim, access "push") zur Sitzung hinzufügen, dann im Container `/home/claude/retroslim` committen und `git -c push.negotiate=true push origin main`. Nutzer vorher fragen (öffentliche Ablage). Projektstand vom Mac als tar (ohne local-secrets.json/LocalSecrets.swift) per device_stage_files holen.

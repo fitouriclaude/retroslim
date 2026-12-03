@@ -62,8 +62,8 @@ struct GameBarView: View {
                     BarButton(symbol: session.paused ? "play.fill" : "pause.fill", label: session.paused ? "Resume" : "Pause",
                               focused: isFocused("Pause"), action: { session.togglePause() })
                     if session.canRewind {
-                        BarButton(symbol: "backward.fill", label: "Rewind", active: session.rewinding,
-                                  focused: isFocused("Rewind"), action: { session.rewind() })
+                        BarLabel(symbol: "backward.fill", label: "Hold \(RetroArchHold.rewindLabel)", tint: Color.white.opacity(0.7))
+                            .help("Rewind: hold \(RetroArchHold.rewindLabel) on the controller or R on the keyboard. Hold \(RetroArchHold.fastForwardLabel) / L to fast-forward.")
                     }
                     BarButton(symbol: "forward.fill", label: "Fast forward", active: session.fastForward,
                               focused: isFocused("Fast forward"), action: { session.toggleFastForward() })

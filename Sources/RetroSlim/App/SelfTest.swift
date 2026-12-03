@@ -129,6 +129,12 @@ enum SelfTest {
             full.game = GameWindowConfig(mode: "fullscreen", showGameBar: true, defaultShader: "none", showFPS: false, retroarchPort: 55355)
             check((try? LaunchPlanner.plan(game: game, system: snes, config: full))?.generatedFile?.content.contains("video_fullscreen = \"true\"") == true,
                   "Fullscreen mode umschaltbar")
+            let holdProfile = RetroArchHold.parse("input_device = \"mFi Controller\"\ninput_l2_axis = \"+4\"\ninput_r2_btn = \"7\"\n")
+            let holdL2 = RetroArchHold.binding("l2", in: holdProfile), holdR2 = RetroArchHold.binding("r2", in: holdProfile)
+            check(holdL2?.kind == "axis" && holdL2?.value == "+4" && holdR2?.kind == "btn" && holdR2?.value == "7",
+                  "Rewind/fast forward binding read from RetroArch autoconfig")
+            check((try? LaunchPlanner.plan(game: game, system: snes, config: test))?.generatedFile?.content.contains("input_rewind = \"r\"") == true,
+                  "Rewind hold key in RetroArch config")
             var broken = test
             broken.emulators["retroarch"]?.coresDir = base.appendingPathComponent("nichts").path
             check((try? LaunchPlanner.plan(game: game, system: snes, config: broken)) == nil, "Missing core is detected")

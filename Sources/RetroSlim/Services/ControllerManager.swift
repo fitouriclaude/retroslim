@@ -310,10 +310,12 @@ final class ControllerManager {
             family = entry.0
             glyphs = entry.1
             UserDefaults.standard.set(entry.2, forKey: "padSDLName")
+            UserDefaults.standard.set(entry.0.rawValue, forKey: "padFamily")
         } else if let pad = hid?.pads.first(where: { $0.id == id }) {
             family = pad.family
             glyphs = .fallback(pad.family)
             UserDefaults.standard.set(pad.name, forKey: "padSDLName")
+            UserDefaults.standard.set(pad.family.rawValue, forKey: "padFamily")
         }
     }
 
