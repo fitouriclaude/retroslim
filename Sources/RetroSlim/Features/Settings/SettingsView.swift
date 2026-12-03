@@ -13,6 +13,7 @@ struct SettingsView: View {
             SystemSettings().tabItem { Label("Systems", systemImage: "square.grid.3x3") }
             EmulatorSettings().tabItem { Label("Emulators", systemImage: "cpu") }
             ControllerSettings().tabItem { Label("Controller", systemImage: "gamecontroller") }
+            AchievementSettings().tabItem { Label("Achievements", systemImage: "trophy") }
             CoverSettings().tabItem { Label("Covers & info", systemImage: "photo.on.rectangle") }
             TextureSettings().tabItem { Label("Textures", systemImage: "square.stack.3d.up") }
         }
@@ -337,28 +338,20 @@ struct ControllerSettings: View {
     var body: some View {
         @Bindable var store = store
         Form {
-            Section("Connected") {
-                HStack {
-                    Image(systemName: controller.connectedName == nil ? "gamecontroller" : "gamecontroller.fill")
-                        .foregroundStyle(controller.connectedName == nil ? Color.secondary : Color.green)
-                    Text(controller.connectedName ?? "No controller connected")
-                }
-                if controller.connectedName == nil {
-                    Text("Pair a PS4 controller: hold PS + Share until the light bar flashes, then connect in System Settings → Bluetooth.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+            Section("Controllers") {
+                ControllerManagementView()
             }
             Section {
                 Picker("Profile for all systems", selection: $store.config.controller.profile) {
-                    Text("PlayStation 4 (DualShock 4)").tag("ps4")
+                    Text("Automatic – the controller in use").tag("ps4")
                     Text("Don’t adjust").tag("none")
                 }
-                Toggle("PS button quits immediately (otherwise it opens the game bar)", isOn: $store.config.controller.quitWithHomeButton)
-                Toggle("Share + Options quits the game", isOn: $store.config.controller.quitWithShareOptions)
+                Toggle("PS/Xbox/Home button quits immediately (otherwise it opens the game bar)", isOn: $store.config.controller.quitWithHomeButton)
+                Toggle("Both small menu buttons together quit the game", isOn: $store.config.controller.quitWithShareOptions)
             } header: {
                 Text("Preset")
             } footer: {
-                Text("RetroArch: automatic controller profiles, L3 + R3 opens the menu. PCSX2 and Dolphin: mapping is applied at launch. The mappings live in config.json under “controllerPatches” and can be edited freely.")
+                Text("RetroArch: automatic controller profiles, L3 + R3 opens the menu. PCSX2, Dolphin and PPSSPP: the controller in use is bound at launch (SDL), whatever its make. The mappings live in config.json under “controllerPatches” and can be edited freely.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Controls in RetroSlim") {
@@ -369,6 +362,9 @@ struct ControllerSettings: View {
                 mapping("L1 / R1", "Previous / next system")
                 mapping("D-pad / left stick", "Move selection")
             }
+        }
+        .overlay {
+            if controller.testing { ControllerTester() }
         }
         .formStyle(.grouped)
     }
@@ -588,10 +584,17 @@ struct SkinSettings: View {
     var body: some View {
         Form {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 18) {
-                    ForEach(skins.skins) { skin in
-                        SkinPreview(skin: skin, selected: skin.id == skins.current.id)
-                            .onTapGesture { withAnimation(.easeInOut(duration: 0.3)) { skins.select(skin) } }
+                let rows: [[Skin]] = stride(from: 0, to: skins.skins.count, by: 2).map { Array(skins.skins[$0..<min($0 + 2, skins.skins.count)]) }
+                VStack(spacing: 18) {
+                    ForEach(rows, id: \.first?.id) { row in
+                        HStack(alignment: .top, spacing: 16) {
+                            ForEach(row) { skin in
+                                SkinPreview(skin: skin, selected: skin.id == skins.current.id)
+                                    .frame(maxWidth: .infinity)
+                                    .onTapGesture { withAnimation(.easeInOut(duration: 0.3)) { skins.select(skin) } }
+                            }
+                            if row.count == 1 { Color.clear.frame(maxWidth: .infinity) }
+                        }
                     }
                 }
                 .padding(.vertical, 6)
@@ -680,6 +683,13 @@ struct SkinPreview: View {
             ZStack {
                 RadialGradient(colors: [Color.white.opacity(0.9), Color.clear], center: .topLeading, startRadius: 0, endRadius: 150)
                 RadialGradient(colors: [skin.colors.accent.color.opacity(0.18), Color.clear], center: .bottomTrailing, startRadius: 0, endRadius: 140)
+            }
+        case .steam:
+            LinearGradient(colors: [ThemeStyles.steamGlow, ThemeStyles.steamBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .nostalgi:
+            ZStack {
+                RadialGradient(colors: [skin.colors.accent.color.opacity(0.55), Color.clear], center: .topLeading, startRadius: 0, endRadius: 150)
+                RadialGradient(colors: [(skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.45), Color.clear], center: .bottomTrailing, startRadius: 0, endRadius: 140)
             }
         case .none:
             EmptyView()

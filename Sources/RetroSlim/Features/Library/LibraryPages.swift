@@ -286,6 +286,6 @@ struct AllGamesPage: View {
             .background(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.card), in: Capsule())
             .overlay(Capsule().strokeBorder(Color.black.opacity(selected ? 0 : 0.08), lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
     }
 }

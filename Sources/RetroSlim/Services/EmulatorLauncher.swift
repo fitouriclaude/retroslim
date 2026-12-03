@@ -89,7 +89,7 @@ final class EmulatorLauncher {
                     : "HD textures are prepared on first launch – this takes a moment once"
             }
             let warnings = plan.warnings + IniPatcher.apply(patches)
-            var cheats: CheatFile?
+            var cheats: (CheatFile, CheatLayout)?
             if let emu = config.emulators[system.emulator], emu.control == "retroarch" {
                 if CheatService.isSupported(system, config: config) {
                     cheats = CheatService.prepareLaunch(game: game, system: system, emulator: emu)
@@ -176,7 +176,7 @@ final class EmulatorLauncher {
     }
 
     /// Set up the game bar with remote control (for RetroArch).
-    private func startSession(game: Game, system: SystemConfig, config: AppConfig, emulatorName: String, cheats: CheatFile?) {
+    private func startSession(game: Game, system: SystemConfig, config: AppConfig, emulatorName: String, cheats: (CheatFile, CheatLayout)?) {
         let window = config.gameWindow
         let canControl = config.emulators[system.emulator]?.control == "retroarch"
         let link = canControl ? RetroArchLink(port: window.retroarchPort) : nil
@@ -184,10 +184,11 @@ final class EmulatorLauncher {
                                   shaderID: config.shaderID(for: system), factor: config.factor(for: system),
                                   fpsVisible: window.showFPS)
         if let cheats, link != nil {
-            session.cheats = cheats.cheats
+            session.cheats = cheats.0.cheats
+            session.cheatLayout = cheats.1
             // Switch on chosen cheats only once the game runs – applied while loading,
             // some games stay black.
-            let wanted = CheatService.enabled(for: game).filter { $0 < cheats.entries.count }
+            let wanted = CheatService.enabled(for: game).filter { $0 < cheats.0.entries.count }
             if !wanted.isEmpty {
                 Task { @MainActor [weak session] in
                     try? await Task.sleep(for: .seconds(6))

@@ -1,6 +1,6 @@
 # RetroSlim – Übergabe für neue Chats
 
-Stand: 3. Dezember 2026, 01:35 Uhr, Version 6.0.0 (gebaut, 124 Selbsttests grün, NICHT auf GitHub), Konfiguration v15.
+Stand: 3. Dezember 2026, 21:25 Uhr, Version 6.1.1 (gebaut, Selbsttests grün, auf GitHub), Konfiguration v15.
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
 ## Arbeitsweise des Nutzers
@@ -99,25 +99,34 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - GTA San Andreas: HD-Texturen im eigentlichen Spiel mit dem PS4-Controller prüfen (der Nutzer).
 - Wenn PR #664 im offiziellen Core landet, kann der mitgelieferte N64-Core entfallen.
 
-## Aktueller Arbeitsstand (3.12.2026, 01:35 Uhr)
-6.0.0 fertig gebaut (Selbsttests grün), App + DMG in `build/`. **Nicht auf GitHub**: add_repo und git-Zugriff wurden in dieser Sitzung blockiert → nächster Chat: pushen (Commit „6.0.0: English, BIOS check, controller home navigation, rewind, per-game settings, import, iCloud sync“).
+## Aktueller Arbeitsstand (3.12.2026, 16:35 Uhr)
+6.1.0 fertig gebaut (Selbsttests grün), App + DMG in `build/`, UI getestet (Spielseite, Reiter, Cheats, Achievements, Esc zurück, Steam/Nostalgi, Hover). Noch nicht gepusht.
 
-Neu in 6.0.0:
-- **Komplett Englisch**: UI-Texte (per Ersetzungskarte, Werkzeuge in `~/RetroLauncherDev/tools/map*.py`), en.wikipedia (Infos/Trivia, `MetadataService.englishOnly`, `schema = 3` → alte deutsche Infos werden im Hintergrund neu geladen), englische Retronews-Feeds (Time Extension, Retro Dodo, RetroRGB, Hackaday Retro, Nicole Express, Indie Retro News, Libretro), Skins/Texturen/Config-Hinweise englisch, `AppleLocale en_US` beim Start (Zahlen/Datum), `CFBundleDevelopmentRegion en`, „Read Me First.txt“ im DMG mit Gatekeeper-Anleitung. Code-Kommentare und manche Selbsttest-Namen sind noch deutsch.
-- **BIOS-Prüfung per MD5** (`Services/BiosCheck.swift`, `Features/Settings/BiosStatusView.swift`): Einstellungen → General und neuer Schritt „BIOS“ im Einrichtungs-Assistenten (Menü „Setup Assistant …“). PS2 nur Ordnerprüfung.
-- **Controller auf der Startseite** (`ControllerManager.focusedID/focusRows/moveFocus`, `FocusScroll`, `PagedRow.followFocus`): Steuerkreuz bewegt durch die Reihen, Kreuz spielt, Dreieck Details, Quadrat Favorit, Kreis hebt Fokus auf; Richtung gedrückt halten wiederholt. Mit echtem Controller noch NICHT getestet.
-- **Spielleiste**: Zurückspulen (8/16-Bit, `Rewind.systems`, rewind_enable in appendconfig), Shader/Auflösung pro Spiel (`GameOverrides`, UserDefaults `gameOverrides`), Savestate-Vorschaubilder in den Details (savestate_thumbnail_enable).
-- **Import** aus ES-DE (gamelist.xml) und OpenEmu (Library.storedata, SQLite) – getestet: OpenEmu 12/12 übernommen.
-- **iCloud-Sync** der Spielstände (`Services/SaveSync.swift`, Schalter unter General → Play, aus by default).
-- README englisch mit KI-Hinweis, `packaging/homebrew/retroslim.rb` (Cask-Vorlage, braucht GitHub-Release).
-- Getestet (UI): Startseite englisch, BIOS-Liste, Import, Details/Trivia englisch.
+Hauptkonkurrent: **NostalgiApp** (nostalgi.app, SwiftUI, €29,99). Deren Ideen übernehmen und besser machen.
+
+Neu in 6.1.0:
+- **Spielseite statt Popup** (`GameDetailView` als Überlagerung im Detailbereich von `RootView`, Seite darunter bleibt erhalten → Scrollposition). Zurück: „‹ Back“ (sitzt in der angehefteten Reiterleiste), Esc, ⌘[, Maus-Zurück-Taste (NSEvent-Monitor), Kreis. Steam-artige Leiste (Play, zuletzt gespielt, Spielzeit, Erfolge, Favorit, Finder). Reiter (`DetailTab`): Overview (links Abschnitte, rechts Details-Tabelle), Achievements, Cheats (volle Fläche: Rubriken links, Liste rechts, `CheatSection(fullPage:)`), Save States, Images, Trivia, Speedruns. Play schließt die Seite nicht mehr.
+- **Controller/Tastatur auf der Spielseite** (`DetailNav` in der Environment): L1/R1 bzw. ←/→ Reiter (in Cheats: Rubrik), ↑/↓ Zeilen (`row-<i>`-IDs, ScrollViewReader), ✕ spielt bzw. schaltet fokussierten Cheat, ◻ Favorit, ◯ zurück. Top 100: ↑/↓ um 1.
+- **Hover**: GameTile 1.1 (Anker unten, zIndex, Schatten), TV-Poster 1.13, breite Karten 1.09, Systemkacheln stärker. `PagedRow` Innenabstand 28/14.
+- **Themes**: `steam` (classic, effect steam: grüner Play-Verlauf `ThemeStyles.steamPlay`, Steam-Hintergrund), `steam-bigpicture` (TV-Layout), sechs `nostalgi-*` (purple, synthwave, ocean, forest, ember, midnight; effect nostalgi: „lebender Hintergrund“ aus dem Cover des zuletzt überfahrenen Spiels, `AmbientArt`, Verlaufsknöpfe accent→accent2, Karten halbtransparent). `Theme.tileRadius`.
+- **RetroAchievements** (`Services/AchievementService.swift`, `Features/Achievements/AchievementViews.swift`): Web-API mit `retroAchievementsUser/Key` aus local-secrets (Konto „retroslim“, eingetragen). Zuordnung per ROM-Hash wie rcheevos (NES ohne Header, SNES ohne Copier-Header, N64 Big Endian, Arcade = MD5 des Dateinamens, zip über unzip) sonst per Titel; Spiellisten je Konsole 7 Tage gecacht, Zuordnungen in `Caches/RetroSlim/retroachievements/matches.json`. Reiter mit Filter/Sortierung (Seltenheit, Punkte), Abzeichen x/y auf Kacheln, Startseiten-Rubrik „Achievements“, Meldung neuer Erfolge nach dem Spielen, Einstellungen → Achievements (Profilkarte, RetroArch-Login: Passwort nur einmal an RA, gespeichert wird nur das Token in UserDefaults `raToken`/`raUser`, Hardcore-Schalter `raHardcore` → kein Rewind). RetroArch bekommt `cheevos_*` über appendconfig.
+
+- **Controller-Eingabe neu** (nach Test des Nutzers: Stick schwammig, „hoch ging nach links“): Steuerkreuz und linker Stick werden zu EINER gehaltenen Richtung zusammengeführt (`ControllerManager.direction`: Totzone 0,5/0,55, Hysterese 0,3, dominante Achse ×1,3 beim Stick → Diagonalen springen nicht seitwärts), eigene Wiederholung (0,38 s, dann 0,13 s, später 0,075 s). Fokus in der Seitenleiste (`sidebarFocus`, Ring): ← am linken Rand → Seitenleiste, ↑/↓ wechselt Seiten sofort, →/✕ zurück in den Inhalt. ↑ in der obersten Reihe scrollt nach oben. Seiten ohne Kacheln (News, Homebrew) scrollen mit ↑/↓ (`PageScroller`, NSScrollView). Zeilenwechsel behält die Spalte.
+- **Räumlicher Controller-Fokus** (ersetzt die Reihen-/Seitenleisten-Logik, nach erneutem Test des Nutzers „nicht intuitiv“): `DesignSystem/FocusEngine.swift`. Jedes bedienbare Element meldet seinen Rahmen (`.controllerFocusable()`, GeometryReader, nur im Hauptfenster `controllerFocusEnabled`), die Richtung wählt das nächste Element in dieser Richtung (wie tvOS/Steam Big Picture). Ebenen (`focusLayer`): Seite 0, Spielseite 1, Popups 2 – nur die oberste ist erreichbar. Automatisch fokussierbar: alle Pill-Knöpfe (`PillButtonStyle`, `WhitePillStyle`, `TVPressStyle`, feste ID per `focusIDOverride`), alle `.buttonStyle(.plain)`-Knöpfe in Seiten (News, Top 100, Home, Cheats, Reiter …), Kacheln (GameTile/TVPoster/TVWideCard: ✕ Spielseite, △ spielen, ◻ Favorit), Seitenleisten-Einträge (✕ öffnet). ✕ ohne eigene Aktion = Klick in die Mitte (`PageScroller.click`, NSEvent an das Fenster). ◯: Popup/Spielseite schließen, sonst Fokus auf die Seitenleiste. L1/R1: Seiten bzw. Reiter. Sichtbar wird der Fokus erst bei Controller-/Pfeiltasten-Nutzung (Maus/Scrollrad blendet ihn aus), Tastenhilfe unten rechts (`ControllerHintBar`). Scrollen: `PageScroller.reveal` (alle NSScrollViews um das Element), `nudge` wenn in der Richtung nichts sichtbar ist (lädt Lazy-Inhalte, dann neuer Versuch). Spielseite startet auf „Play“, Zurück stellt den vorherigen Fokus wieder her.
+- **Controller-Modus** (nur sichtbar mit verbundenem Controller, `Features/Controller/ControllerMode.swift`): Seitenleiste bekommt „Search“ (oben) und „Settings“ (unten, `Route.settings`). **Bildschirmtastatur** (`ControllerKeyboard`, Ebene 3): QWERTY, Live-Treffer über den Tasten (✕ öffnet, △ spielt), ✕ tippt (Wortanfang groß), ◻ löscht, △ Leerzeichen, ◯/Options/Esc schließt; Options-Taste öffnet sie überall (`NavEvent.search`, vorher Options = ✕). **Einstellungsseite** `ControllerSettingsPage`: Themes als Kacheln, Spielen (Vollbild, Spielleiste, FPS, Hardcore), Controller (PS-Taste/Share+Options beendet), Startseiten-Rubriken an/aus, Bibliothek neu scannen, „Open all settings“. Das Einstellungsfenster (⌘,) bleibt für Maus/Tastatur.
+- **Controller-Verwaltung** (`Services/ControllerManager.swift` neu, `Services/HIDGamepads.swift`, `Features/Controller/ControllerViews.swift`): alle Controller, die macOS kennt (PS4/PS5, Xbox One/Series, Switch Pro/Joy-Con, MFi, 8BitDo …) über GameController; alle übrigen USB/Bluetooth-Pads (Xbox-360-Klone, No-Name, Retro-Pads, Arcade-Sticks) über IOKit HID mit der SDL GameControllerDB (lädt die App einmal von raw.githubusercontent.com/mdqinc/SDL_GameControllerDB nach `Caches/RetroSlim/gamecontrollerdb.txt`, 30 Tage; ohne Eintrag Standard-DirectInput-Belegung). Familie (PlayStation/Xbox/Nintendo/Gamepad) bestimmt Tastensymbole (`PadGlyphs`, aus `sfSymbolsName` des echten Controllers), Nintendo-Layout (A bestätigt, Schalter `nintendoConfirmA`), Spielernummer, Lightbar in Theme-Farbe. Verwaltung (Einstellungsfenster → Controller und Controller-Einstellungsseite): Karte je Controller mit Typ, Akku, Spieler, „Identify“ (Rumble + Licht), „Test buttons“ (`ControllerTester`, Ende mit Home oder zweimal Zurück), Stick-Tempo (Precise/Normal/Fast), Vibration beim Navigieren. Emulatoren: PCSX2-Belegung ist SDL-generisch, Dolphin bindet `SDL/0/{padName}` (= SDL-Name des aktiven Controllers, UserDefaults `padSDLName`), Konfiguration v16.
+- **Cheats im Spiel repariert**: RetroArch liest pro Frame ein Netzwerk-Kommando und wertet Hotkey-Kommandos flankengesteuert – schnell hintereinander gesendete `CHEAT_INDEX_PLUS` gingen verloren, der Zeiger stand falsch, umgeschaltet wurde der falsche bzw. kein Cheat (Meldung kam trotzdem). `RetroArchLink` sendet jetzt jedes Kommando in eigenem Zeitfenster (50 ms Abstand). Betraf auch Speicherplatz- und Lautstärke-Schritte.
+- **Cheat-Liste flüssig**: Gruppen/Zähler nur bei Änderung neu berechnet (gecacht), Suche mit 160 ms Pause, Auswahl wird im Hintergrund gespeichert, Zeilen `Equatable` (nur die umgeschaltete Zeile wird neu gezeichnet).
+- **Spielseite zentriert** (max. 1100 pt breit, Hero 330 hoch), Back sitzt links neben den Reitern.
+- **Themes-Liste** in den Einstellungen ohne LazyVGrid (war im Form abgeschnitten) → alle Themes erreichbar.
 
 Offen / nächste Schritte:
-1. Push nach GitHub + Release mit DMG (für Homebrew-Cask).
-2. Controller-Bedienung mit echtem Controller testen; Controller-Verwaltung für alle Controller (Nutzer plant das).
-3. RetroAchievements, sobald Schlüssel in local-secrets.json stehen.
-4. Code-Kommentare/Selbsttest-Namen ins Englische (für Open-Source-Auftritt).
-5. Rewind im Spiel testen (REWIND-Befehl 120× im 16-ms-Takt).
+1. ✅ GitHub-Push 6.1.1.
+2. ✅ PS4-Controller vom Nutzer geprüft – hakt nichts.
+3. ✅ Tastatur-Fokus nach Seitenwechsel (6.1.1): `RootView` holt den Fokus per `@FocusState contentFocused` nach jedem Routenwechsel in den Inhalt zurück (nicht während einer Suche). Gebaut, 132 Selbsttests grün; Nach Desktop/Retro-Emulator kopiert, gepusht.
+4. ✅ RetroArch-Login vom Nutzer erledigt.
+5. Steam: eigene Kopfleiste mit Reitern (Home/Library/News) wäre der nächste Schritt; Nostalgi: weitere Ansichten (Coverflow, Shelf, Timeline).
+7. Rewind im Spiel testen.
 
 ## Hinweise für die Zusammenarbeit (gelernt)
 - **GitHub-Push**: Repo zuerst per `add_repo` (fitouriclaude/retroslim, access "push") zur Sitzung hinzufügen, dann im Container `/home/claude/retroslim` committen und `git -c push.negotiate=true push origin main`. Nutzer vorher fragen (öffentliche Ablage). Projektstand vom Mac als tar (ohne local-secrets.json/LocalSecrets.swift) per device_stage_files holen.

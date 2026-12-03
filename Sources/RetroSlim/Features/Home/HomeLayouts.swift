@@ -30,6 +30,7 @@ struct ShowcaseHome: View {
                         case .discover: if data.discover.count > 4 { Shelf(title: Theme.title("Discover"), subtitle: "A new pick every day.", games: data.discover) }
                         case .homebrew: HomebrewTeaser()
                         case .news: NewsTeaser()
+                        case .achievements: RecentAchievementsShelf()
                         }
                     }
                 }
@@ -62,6 +63,7 @@ struct ShowcaseHome: View {
                                 .offset(x: CGFloat(Self.carouselOffset(distance, spread: spread)))
                                 .zIndex(10 - abs(distance))
                                 .opacity(abs(distance) > 3 ? 0 : 1)
+                                .controllerFocusable()
                                 .onTapGesture {
                                     if distance == 0 { actions.details(item) } else { withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { index = offset } }
                                 }
@@ -194,10 +196,10 @@ private struct LogoTile: View {
                     .shadow(color: hovering ? Theme.accent.opacity(0.45) : Theme.shadow, radius: hovering ? 18 : 8, y: 5)
                 Text("\(count) games").font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
             }
-            .scaleEffect(hovering ? 1.04 : 1)
+            .scaleEffect(hovering ? 1.09 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
         .onHover { hovering = $0 }
     }
 }

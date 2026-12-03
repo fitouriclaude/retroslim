@@ -30,6 +30,8 @@ final class GameSession {
     var enabledCheats: Set<Int> = []
     /// Position of the cheat pointer in RetroArch (starts at 0 after loading)
     @ObservationIgnored private var cheatPointer = 0
+    /// Positions of each cheat in the file RetroArch loaded
+    @ObservationIgnored var cheatLayout: CheatLayout?
     @ObservationIgnored var onCheatsChanged: ((Set<Int>) -> Void)?
     /// Button focused with the controller (only when the bar was opened with the PS button)
     var focus: Int?
@@ -158,16 +160,18 @@ final class GameSession {
     /// Toggle a cheat: move RetroArch's pointer to the cheat, then toggle.
     func toggleCheat(_ cheat: CheatEntry) {
         guard let link, cheats.indices.contains(cheat.index) else { return }
-        let count = cheats.count
-        let forward = (cheat.index - cheatPointer + count) % count
-        let backward = (cheatPointer - cheat.index + count) % count
-        if forward <= backward {
-            link.send("CHEAT_INDEX_PLUS", times: forward)
-        } else {
-            link.send("CHEAT_INDEX_MINUS", times: backward)
+        let count: Int = max(cheatLayout?.total ?? cheats.count, 1)
+        for target in cheatLayout?.positions[cheat.index] ?? [cheat.index] {
+            let forward = (target - cheatPointer + count) % count
+            let backward = (cheatPointer - target + count) % count
+            if forward <= backward {
+                link.send("CHEAT_INDEX_PLUS", times: forward)
+            } else {
+                link.send("CHEAT_INDEX_MINUS", times: backward)
+            }
+            cheatPointer = target
+            link.send("CHEAT_TOGGLE")
         }
-        cheatPointer = cheat.index
-        link.send("CHEAT_TOGGLE")
         if enabledCheats.contains(cheat.index) {
             enabledCheats.remove(cheat.index)
             show("Cheat off: \(cheat.title)")

@@ -12,6 +12,8 @@ struct ThemeBackdrop: View {
             case .aurora: AuroraBackdrop()
             case .meta: EmptyView()
             case .frost: FrostBackdrop()
+            case .steam: SteamBackdrop()
+            case .nostalgi: LivingBackdrop()
             }
         }
         .ignoresSafeArea()
@@ -156,6 +158,57 @@ struct SeededRandom {
 }
 
 // MARK: - Darkmeta (plain background, page color only)
+
+// MARK: - Steam
+
+private struct SteamBackdrop: View {
+    var body: some View {
+        GeometryReader { geo in
+            let long: CGFloat = max(geo.size.width, geo.size.height)
+            let base: [Color] = [ThemeStyles.steamTop, ThemeStyles.steamBottom]
+            let glow: [Color] = [ThemeStyles.steamGlow.opacity(0.6), ThemeStyles.steamGlow.opacity(0)]
+            ZStack {
+                LinearGradient(colors: base, startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: glow, center: UnitPoint(x: 0.2, y: 0), startRadius: 0, endRadius: long * 0.75)
+            }
+            .drawingGroup()
+        }
+    }
+}
+
+// MARK: - Nostalgi (living background)
+
+/// Soft wash of the hovered/opened game's artwork plus the theme's accent gradient – no blur filter
+/// (tiny image scaled up softly), cross-faded when the game changes.
+private struct LivingBackdrop: View {
+    var body: some View {
+        let game: Game? = AmbientArt.shared.game
+        GeometryReader { geo in
+            let w: CGFloat = geo.size.width
+            let h: CGFloat = geo.size.height
+            let long: CGFloat = max(w, h)
+            let a1: [Color] = [Theme.accent.opacity(0.28), Theme.accent.opacity(0)]
+            let a2: [Color] = [Theme.accent2.opacity(0.22), Theme.accent2.opacity(0)]
+            let veil: [Color] = [Theme.page.opacity(0.25), Theme.page.opacity(0.8)]
+            ZStack {
+                if let game {
+                    CoverArt(game: game, style: .glow)
+                        .frame(width: w, height: h)
+                        .scaleEffect(1.25)
+                        .opacity(0.55)
+                        .id(game.id)
+                        .transition(.opacity)
+                }
+                RadialGradient(colors: a1, center: UnitPoint(x: 0.0, y: 0.0), startRadius: 0, endRadius: long * 0.7)
+                RadialGradient(colors: a2, center: UnitPoint(x: 1.0, y: 1.0), startRadius: 0, endRadius: long * 0.65)
+                LinearGradient(colors: veil, startPoint: .top, endPoint: .bottom)
+            }
+            .frame(width: w, height: h)
+            .clipped()
+            .animation(.easeInOut(duration: 0.9), value: game?.id)
+        }
+    }
+}
 
 // MARK: - Glas (hell)
 

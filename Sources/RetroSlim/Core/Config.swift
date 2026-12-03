@@ -3,7 +3,7 @@ import Foundation
 /// Complete configuration – read from config.json.
 /// Everything about paths, systems, emulators and controllers lives there, not in code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 15
+    static let currentVersion = 16
 
     var version: Int
     var hinweise: [String]?

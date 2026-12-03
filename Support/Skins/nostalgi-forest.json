@@ -1,0 +1,21 @@
+{
+  "id": "nostalgi-forest",
+  "order": 13,
+  "name": "Nostalgi \u00b7 Forest",
+  "description": "Living background from the game's artwork, soft glass panels and a forest accent gradient.",
+  "appearance": "dark",
+  "font": "default",
+  "cornerRadius": 12,
+  "shadowOpacity": 0.45,
+  "layout": "classic",
+  "effect": "nostalgi",
+  "colors": {
+    "page": "#0C1610",
+    "card": "#15241BCC",
+    "sidebar": "#09110C",
+    "text": "#F2F0F7",
+    "secondaryText": "#A29DB0",
+    "accent": "#4CD97B",
+    "accent2": "#C6E45A"
+  }
+}

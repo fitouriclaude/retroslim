@@ -1,23 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// Detail page of a game with tabs: overview, trivia, speedruns, images.
+/// Game page (replaces the popup): hero with play bar, sticky tabs, “Back” to the previous page.
+/// Controller: L1/R1 or left/right switch tabs, up/down move through rows, Cross plays, Circle goes back.
 struct GameDetailView: View {
-    enum Tab: String, CaseIterable, Identifiable {
-        case overview = "Overview"
-        case facts = "Trivia"
-        case speedruns = "Speedruns"
-        case gallery = "Images"
-        var id: String { rawValue }
-    }
+    typealias Tab = DetailTab
 
     @Environment(ConfigStore.self) private var store
     @Environment(UserDataStore.self) private var userData
     @Environment(LibraryStore.self) private var library
+    @Environment(ControllerManager.self) private var controller
     @Environment(\.gameActions) private var actions
     @Environment(\.closePopup) private var dismiss
+    @Environment(DetailNav.self) private var nav
     let game: Game
-    @State private var tab: Tab = .overview
     @State private var info: GameInfo?
     @State private var loadingInfo = true
     @State private var speedruns: SpeedrunInfo?
@@ -27,44 +23,133 @@ struct GameDetailView: View {
     @State private var loadingGallery = false
     @State private var galleryLoaded = false
     @State private var refreshing = false
+    @State private var achievements: RAGameProgress?
+    @State private var loadingAchievements = false
     @AppStorage(SectionPage.detail.key) private var sectionOrder = ""
 
     private var system: SystemConfig? { store.system(game.systemId) }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            hero
-            Picker("", selection: $tab) {
-                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 460)
-            .padding(.top, 18)
-            .padding(.bottom, 6)
+    private var tabs: [Tab] {
+        var list: [Tab] = [.overview]
+        if AchievementService.enabled && AchievementService.consoles[game.systemId] != nil { list.append(.achievements) }
+        if let system, CheatService.isSupported(system, config: store.config) { list.append(.cheats) }
+        list += [.saves, .gallery, .facts, .speedruns]
+        return list
+    }
 
+    var body: some View {
+        ScrollViewReader { proxy in
             ScrollView {
-                Group {
-                    switch tab {
-                    case .overview: overview
-                    case .facts: factsTab
-                    case .speedruns: speedrunTab
-                    case .gallery: galleryTab
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    hero.id("top")
+                    Section {
+                        tabContent
+                            .padding(.horizontal, 44)
+                            .padding(.top, 26)
+                            .padding(.bottom, 70)
+                            .frame(maxWidth: 1100, alignment: .leading)
+                            .frame(maxWidth: .infinity)
+                    } header: {
+                        tabBar
                     }
                 }
-                .padding(.horizontal, 36)
-                .padding(.vertical, 22)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .animation(.easeInOut(duration: 0.25), value: tab)
+            }
+            .onChange(of: nav.row) { _, row in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if row < 0 { proxy.scrollTo("top", anchor: .top) } else { proxy.scrollTo("row-\(row)", anchor: .center) }
+                }
             }
         }
-        .frame(maxWidth: 900, maxHeight: 740)
+        .overlay(alignment: .topLeading) { backButton }
         .themePage()
-        .task(id: game.id) { await loadInfo(force: false) }
-        .onChange(of: tab) {
-            if tab == .speedruns && !runsLoaded { Task { await loadRuns(force: false) } }
-            if tab == .gallery && !galleryLoaded { Task { await loadGallery(force: false) } }
+        .task(id: game.id) {
+            nav.tabs = tabs
+            if !tabs.contains(nav.tab) { nav.tab = .overview }
+            AmbientArt.shared.show(game)
+            await loadInfo(force: false)
         }
+        .task(id: game.id) { await loadAchievements(force: false) }
+        .onChange(of: AchievementService.shared.revision) { Task { await loadAchievements(force: true) } }
+        .onChange(of: nav.tab) {
+            if nav.tab == .speedruns && !runsLoaded { Task { await loadRuns(force: false) } }
+            if nav.tab == .gallery && !galleryLoaded { Task { await loadGallery(force: false) } }
+            if nav.tab != .cheats && nav.tab != .achievements { nav.rowCount = nav.tab == .overview ? overviewIDs.count : 0 }
+        }
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch nav.tab {
+        case .overview: overview
+        case .achievements: AchievementsTab(progress: achievements, loading: loadingAchievements)
+        case .cheats: CheatSection(game: library.effective(game), fullPage: true)
+        case .saves: SaveStateSection(game: library.effective(game))
+        case .facts: factsTab
+        case .speedruns: speedrunTab
+        case .gallery: galleryTab
+        }
+    }
+
+    private var backButton: some View {
+        Button { dismiss() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold))
+                Text("Back")
+                if controller.connectedName != nil {
+                    Image(systemName: controller.glyphs.back).font(.system(size: 12, weight: .bold)).opacity(0.75)
+                }
+            }
+            .font(Theme.font(14, .semibold))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: Capsule())
+            .environment(\.colorScheme, .dark)
+        }
+        .buttonStyle(.plain).controllerFocusable()
+        .foregroundStyle(.white)
+        .padding(18)
+        .help("Back (Esc · ⌘[ · mouse back button · Circle)")
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 22) {
+            ForEach(tabs) { t in
+                Button { nav.tab = t; nav.row = -1 } label: {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            Text(t.rawValue.uppercased()).font(Theme.font(12.5, .bold)).tracking(0.6)
+                            if t == .achievements, let a = achievements, a.total > 0 {
+                                Text("\(a.unlocked)/\(a.total)").font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Theme.accent.opacity(0.2), in: Capsule())
+                            }
+                        }
+                        .foregroundStyle(nav.tab == t ? Theme.text : Theme.secondaryText)
+                        Rectangle().fill(nav.tab == t ? Theme.accent : Color.clear).frame(height: 3)
+                    }
+                    .fixedSize()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).controllerFocusable()
+            }
+            Spacer()
+            if controller.connectedName != nil {
+                Text("\(controller.glyphs.previousLabel) · \(controller.glyphs.nextLabel) switch tabs").font(Theme.font(11, .medium)).foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .padding(.horizontal, 44)
+        .frame(maxWidth: 1100)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 88)
+        .padding(.top, 30)
+        .background(Theme.page.opacity(0.94))
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.text.opacity(0.08)).frame(height: 1) }
+    }
+
+    private func loadAchievements(force: Bool) async {
+        guard AchievementService.enabled, AchievementService.consoles[game.systemId] != nil else { return }
+        loadingAchievements = true
+        achievements = await AchievementService.shared.progress(for: library.effective(game), force: force)
+        loadingAchievements = false
     }
 
     // MARK: Laden
@@ -108,52 +193,97 @@ struct GameDetailView: View {
 
     private var hero: some View {
         let accent = Color(hex: system?.accent, fallback: .indigo)
-        return ZStack(alignment: .bottomLeading) {
-            ZStack {
-                LinearGradient(colors: [accent, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
-                CoverArt(game: game, style: .glow).opacity(0.7).scaleEffect(1.4)
-                LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-            }
-            .frame(height: 300)
-            .clipped()
-            .allowsHitTesting(false)
-
-            HStack(alignment: .bottom, spacing: 28) {
-                CoverArt(game: game, style: .card, cardRadius: 14)
-                    .frame(width: 224, height: 224)
-                VStack(alignment: .leading, spacing: 9) {
-                    Text((system?.name ?? "").uppercased())
-                        .font(Theme.eyebrow)
-                        .tracking(0.6)
-                        .foregroundStyle(.white.opacity(0.75))
-                    Text(info?.title ?? game.title)
-                        .font(Theme.hero(38))
-                        .tracking(-0.5)
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.6)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !metaLine.isEmpty {
-                        Text(metaLine).font(Theme.font(15, .medium)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                    }
-                    LanguagePicker(game: game)
-                    HStack(spacing: 12) {
-                        Button { dismiss(); actions.play(game) } label: { Label("Play", systemImage: "play.fill") }
-                            .buttonStyle(PillButtonStyle(large: true))
-                            .keyboardShortcut(.defaultAction)
-                        Button { userData.toggleFavorite(game.id) } label: {
-                            Image(systemName: userData.isFavorite(game.id) ? "heart.fill" : "heart")
-                        }
-                        .buttonStyle(WhitePillStyle())
-                        .help("Favorite")
-                    }
-                    .padding(.top, 4)
+        let fade: [Color] = [Color.clear, Theme.page.opacity(0.55), Theme.page]
+        return VStack(spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                ZStack {
+                    LinearGradient(colors: [accent, Color.black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    CoverArt(game: game, style: .glow).opacity(0.75).scaleEffect(1.4)
+                    LinearGradient(colors: fade, startPoint: .top, endPoint: .bottom)
                 }
-                Spacer(minLength: 0)
+                .frame(height: 330)
+                .clipped()
+                .allowsHitTesting(false)
+
+                HStack(alignment: .bottom, spacing: 30) {
+                    CoverArt(game: game, style: .card, cardRadius: max(Theme.cornerRadius - 4, 4))
+                        .frame(width: 240, height: 240)
+                        .shadow(color: Color.black.opacity(0.45), radius: 24, y: 12)
+                    VStack(alignment: .leading, spacing: 9) {
+                        Button { actions.openSystem(game.systemId) } label: {
+                            Text((system?.name ?? "").uppercased()).font(Theme.eyebrow).tracking(0.6)
+                        }
+                        .buttonStyle(.plain).controllerFocusable()
+                        .foregroundStyle(Theme.text.opacity(0.75))
+                        Text(info?.title ?? game.title)
+                            .font(Theme.hero(42))
+                            .tracking(-0.5)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.6)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !metaLine.isEmpty {
+                            Text(metaLine).font(Theme.font(15, .medium)).foregroundStyle(Theme.text.opacity(0.8)).lineLimit(1)
+                        }
+                        LanguagePicker(game: game)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 44)
+                .frame(maxWidth: 1100)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 24)
             }
-            .padding(30)
+            .frame(height: 330)
+            playBar
         }
-        .frame(height: 300)
+    }
+
+    /// Steam-style bar: big Play button, last played, play time, achievements, favorite.
+    private var playBar: some View {
+        let stats = userData.stats(game.id)
+        return HStack(spacing: 30) {
+            Button { actions.play(game) } label: {
+                Label("Play", systemImage: "play.fill").frame(minWidth: 110)
+            }
+            .buttonStyle(PillButtonStyle(large: true))
+            .environment(\.focusIDOverride, "detail-play")
+            barStat("LAST PLAYED", stats.lastPlayed.map { $0.formatted(.relative(presentation: .named)) } ?? "Never")
+            barStat("PLAY TIME", stats.playSeconds > 0 ? UserDataStore.formatPlaytime(stats.playSeconds) : "–")
+            if let a = achievements, a.total > 0 {
+                Button { nav.tab = .achievements } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("ACHIEVEMENTS").font(Theme.font(11, .bold)).tracking(0.6).foregroundStyle(Theme.secondaryText)
+                        HStack(spacing: 8) {
+                            Text("\(a.unlocked)/\(a.total)").font(Theme.font(14, .semibold)).monospacedDigit()
+                            ProgressView(value: Double(a.unlocked), total: Double(max(a.total, 1)))
+                                .frame(width: 90)
+                        }
+                    }
+                }
+                .buttonStyle(.plain).controllerFocusable()
+            }
+            Spacer()
+            Button { userData.toggleFavorite(game.id) } label: {
+                Image(systemName: userData.isFavorite(game.id) ? "heart.fill" : "heart")
+            }
+            .buttonStyle(PillButtonStyle(prominent: false))
+            .help("Favorite (Square)")
+            Button { NSWorkspace.shared.activateFileViewerSelecting([library.effective(game).url]) } label: { Image(systemName: "folder") }
+                .buttonStyle(PillButtonStyle(prominent: false))
+                .help("Show in Finder")
+        }
+        .padding(.horizontal, 44)
+        .frame(maxWidth: 1100)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background(Theme.card.opacity(0.6))
+    }
+
+    private func barStat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(Theme.font(11, .bold)).tracking(0.6).foregroundStyle(Theme.secondaryText)
+            Text(value).font(Theme.font(14, .semibold)).lineLimit(1)
+        }
     }
 
     private var metaLine: String {
@@ -162,17 +292,37 @@ struct GameDetailView: View {
 
     // MARK: Overview
 
+    /// Sections of the left column (cheats and save states have their own tabs, facts sit on the right).
+    private var overviewIDs: [String] {
+        PageSectionOrder.visible(.detail, sectionOrder).filter { !["cheats", "saves", "facts"].contains($0) }
+    }
+
     @ViewBuilder
     private var overview: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            tabHeader("Overview", source: "Wikipedia · Wikidata") {
-                await loadInfo(force: true)
+        HStack(alignment: .top, spacing: 36) {
+            VStack(alignment: .leading, spacing: 28) {
+                tabHeader("Overview", source: "Wikipedia · Wikidata") {
+                    await loadInfo(force: true)
+                }
+                ForEach(Array(overviewIDs.enumerated()), id: \.element) { i, id in
+                    overviewSection(id)
+                        .padding(nav.tab == .overview && nav.row == i ? 10 : 0)
+                        .background(nav.tab == .overview && nav.row == i ? Theme.accent.opacity(0.08) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .id("row-\(i)")
+                }
+                footer
             }
-            ForEach(PageSectionOrder.visible(.detail, sectionOrder), id: \.self) { id in
-                overviewSection(id)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if PageSectionOrder.visible(.detail, sectionOrder).contains("facts") {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Details").font(Theme.font(20, .bold))
+                    facts
+                }
+                .frame(width: 330)
             }
-            footer
         }
+        .onAppear { if nav.tab == .overview { nav.rowCount = overviewIDs.count } }
     }
 
     /// Section of the overview – order and visibility from Settings → Pages.
@@ -469,7 +619,7 @@ struct LanguagePicker: View {
                             .padding(.horizontal, 11).padding(.vertical, 5)
                             .background(selected ? Color.white : Color.white.opacity(0.12), in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).controllerFocusable()
                     .help(variant.game.fileName)
                 }
             }
@@ -511,7 +661,7 @@ private struct FactsList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).controllerFocusable()
                 .padding(.vertical, 10)
             }
         }

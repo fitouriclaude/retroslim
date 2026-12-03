@@ -105,7 +105,7 @@ struct HomeView: View {
                 } else if d.discover.count > 4 {
                     rows.append(d.discover)
                 }
-            case .homebrew, .news: break
+            case .homebrew, .news, .achievements: break
             }
         }
         return rows
@@ -147,6 +147,7 @@ struct HomeView: View {
             if allGames.count > 8 { Shelf(title: Theme.title("Discover"), subtitle: "A pick from your collection – new every day.", games: picks(14, salt: 2)) }
         case .homebrew: HomebrewTeaser()
         case .news: NewsTeaser()
+        case .achievements: RecentAchievementsShelf()
         }
     }
 
@@ -253,10 +254,10 @@ struct SystemCard: View {
             .overlay(alignment: .bottomLeading) {
                 Capsule().fill(Color(hex: system.accent, fallback: .gray)).frame(width: 28, height: 3).padding(.leading, 18).padding(.bottom, 8)
             }
-            .scaleEffect(hovering ? 1.015 : 1)
+            .scaleEffect(hovering ? 1.04 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
         .onHover { hovering = $0 }
     }
 }
@@ -497,7 +498,7 @@ struct InstallerProgress: View {
                 Button { installer.cancel() } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).controllerFocusable()
                 .help("Cancel")
             }
             if let progress = installer.progress {

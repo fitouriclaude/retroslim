@@ -1,0 +1,21 @@
+{
+  "id": "nostalgi-midnight",
+  "order": 15,
+  "name": "Nostalgi \u00b7 Midnight Glass",
+  "description": "Living background from the game's artwork, soft glass panels and a midnight accent gradient.",
+  "appearance": "dark",
+  "font": "default",
+  "cornerRadius": 12,
+  "shadowOpacity": 0.45,
+  "layout": "classic",
+  "effect": "nostalgi",
+  "colors": {
+    "page": "#0B0D14",
+    "card": "#161A25CC",
+    "sidebar": "#08090F",
+    "text": "#F2F0F7",
+    "secondaryText": "#A29DB0",
+    "accent": "#7AA2FF",
+    "accent2": "#C38BFF"
+  }
+}

@@ -283,7 +283,7 @@ struct GameTile: View {
     @Environment(ControllerManager.self) private var controller
     let game: Game
     var selected = false
-    private var isSelected: Bool { selected || controller.focusedID == game.id }
+    private var isSelected: Bool { selected || (FocusEngine.shared.active && FocusEngine.shared.focusedID == game.id) }
     var subtitle: String?
     @State private var hovering = false
 
@@ -302,11 +302,17 @@ struct GameTile: View {
             }
             .padding(.horizontal, 2)
         }
-        .offset(y: hovering ? -4 : 0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSelected)
+        .zIndex(hovering || isSelected ? 1 : 0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.72), value: hovering)
+        .animation(.spring(response: 0.3, dampingFraction: 0.72), value: isSelected)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover { inside in
+            hovering = inside
+            if inside { AmbientArt.shared.show(game) }
+        }
+        .controllerFocusable(id: game.id, ring: false, primary: { actions.details(game) }, secondary: { actions.play(game) },
+                             favorite: { userData.toggleFavorite(game.id) })
+        .onChange(of: isSelected) { if isSelected { AmbientArt.shared.show(game) } }
         .onTapGesture(count: 2) { actions.play(game) }
         .onTapGesture { actions.details(game) }
         .contextMenu { GameContextMenu(game: game) }
@@ -317,9 +323,9 @@ struct GameTile: View {
             Color.clear
                 .aspectRatio(0.75, contentMode: .fit)
                 .overlay { CoverArt(game: game) }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                         .strokeBorder(isSelected ? Theme.blue : Color.black.opacity(0.06), lineWidth: isSelected ? 3 : 0.5)
                 }
                 .overlay(alignment: .topTrailing) {
@@ -340,7 +346,9 @@ struct GameTile: View {
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
-                .shadow(color: .black.opacity(hovering || isSelected ? 0.22 : 0), radius: hovering || isSelected ? 16 : 0, y: hovering ? 9 : 0)
+                .overlay(alignment: .bottomLeading) { AchievementTileBadge(game: game) }
+                .scaleEffect(hovering || isSelected ? 1.1 : 1, anchor: .bottom)
+                .shadow(color: .black.opacity(hovering || isSelected ? 0.4 : 0), radius: hovering || isSelected ? 22 : 0, y: hovering ? 14 : 0)
     }
 }
 
@@ -562,7 +570,7 @@ struct PagedRow<Item: Identifiable, Content: View>: View {
     /// Approximate width of an item – decides how far an arrow pages
     var itemWidth: CGFloat = 170
     var alignment: VerticalAlignment = .top
-    var inset: CGFloat = 4
+    var inset: CGFloat = 14
     @ViewBuilder let content: (Item) -> Content
     @State private var position: Item.ID?
     @State private var width: CGFloat = 800
@@ -589,7 +597,7 @@ struct PagedRow<Item: Identifiable, Content: View>: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.vertical, 14)
+            .padding(.vertical, 28)
             .padding(.horizontal, inset)
         }
         .scrollPosition(id: $position, anchor: .leading)

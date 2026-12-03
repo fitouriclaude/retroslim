@@ -226,8 +226,8 @@ enum SelfTest {
         // 6d. Themes with their own layout
         let layouts = Set(SkinCatalog.builtIn.map(\.themeLayout))
         check(layouts == Set(ThemeLayout.allCases), "Themes cover all layouts", "\(layouts)")
-        check(Set(SkinCatalog.builtIn.map(\.id)) == ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta", "glas"],
-              "Themes: Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta, Glas", "\(SkinCatalog.builtIn.map(\.id))")
+        check(Set(SkinCatalog.builtIn.map(\.id)).isSuperset(of: ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta", "glas", "steam", "steam-bigpicture"]),
+              "Themes: Classic, Showcase, TV, Vaporwave, Midnight, Darkmeta, Glass, Steam, Big Picture, Nostalgi", "\(SkinCatalog.builtIn.map(\.id))")
         check(SkinCatalog.builtIn.first { $0.id == "vaporwave" }?.themeEffect == .vaporwave, "Vaporwave with its own background")
         let darkmeta: Skin? = SkinCatalog.builtIn.first { $0.id == "darkmeta" }
         let darkmetaOK: Bool = darkmeta?.themeEffect == ThemeEffect.meta && darkmeta?.headlineFont == "helvetica"
@@ -235,6 +235,17 @@ enum SelfTest {
         check(NSFont(name: "HelveticaNeue-Bold", size: 20) != nil, "Font Helvetica Neue Bold available")
         let glas: Skin? = SkinCatalog.builtIn.first { $0.id == "glas" }
         check(glas?.themeEffect == ThemeEffect.frost && glas?.colorScheme == ColorScheme.light, "Glas: helles Glas-Theme")
+        check(SkinCatalog.builtIn.first { $0.id == "steam" }?.themeEffect == ThemeEffect.steam, "Steam theme")
+        check(SkinCatalog.builtIn.first { $0.id == "steam-bigpicture" }?.themeLayout == ThemeLayout.tv, "Steam Big Picture uses the TV layout")
+        check(SkinCatalog.builtIn.filter { $0.themeEffect == ThemeEffect.nostalgi }.count >= 6, "Nostalgi theme with color variants")
+        // RetroAchievements: hashing like rcheevos, title matching
+        var nes = Data([0x4E, 0x45, 0x53, 0x1A] + [UInt8](repeating: 0, count: 12) + [1, 2, 3])
+        check(AchievementService.hashROM(&nes, system: "nes") == AchievementService.md5(Data([1, 2, 3])), "RA: NES hash skips the iNES header")
+        let v64 = AchievementService.n64BigEndian(Data([0x37, 0x80, 0x40, 0x12]))
+        check(v64 == Data([0x80, 0x37, 0x12, 0x40]), "RA: N64 .v64 is byte-swapped to big endian")
+        check(AchievementService.normalize("Legend of Zelda, The: A Link to the Past (USA) [!]") == AchievementService.normalize("The Legend of Zelda - A Link to the Past"),
+              "RA: title matching ignores article, region and punctuation")
+        check(AchievementService.retroArchLines().first?.hasPrefix("cheevos_enable") == true, "RA: RetroArch lines")
         let sample: CGImage? = GalleryService.testPattern(width: 180, height: 120)
         let hashA: UInt64? = sample.flatMap { GalleryService.pngData($0) }.flatMap { GalleryService.dHash($0) }
         let hashB: UInt64? = sample.flatMap { GalleryService.pngData($0, jpeg: true) }.flatMap { GalleryService.dHash($0) }
@@ -497,9 +508,21 @@ enum SelfTest {
             let again = CheatFile.parse(rendered)
             check(rendered.contains("cheat0_enable = false") && rendered.contains("cheat1_enable = true") && again?.entries.count == 2,
                   "Cheat selection is written for RetroArch")
+            // Launch file: chosen cheat first, joined codes split (Mesen ignores "A+B")
+            let multi = CheatFile.parse("cheats = 2\n\ncheat0_desc = \"A\"\ncheat0_code = \"AAAA\"\n\ncheat1_desc = \"B\"\ncheat1_code = \"SXIOPO+GZIOPO\"\n")
+            if let multi {
+                let (text, layout) = multi.renderForLaunch(first: [1])
+                let loaded = CheatFile.parse(text)
+                check(layout.positions[1] == [0, 1] && layout.positions[0] == [2] && layout.total == 3 && loaded?.entries.count == 3
+                      && text.contains("cheat0_code = \"SXIOPO\"") && text.contains("cheat1_code = \"GZIOPO\""),
+                      "Cheats: chosen first, joined codes split for RetroArch", text)
+            }
         } else {
             check(false, "Cheat file is parsed")
         }
+        check(CheatService.cheatFileNames(for: URL(fileURLWithPath: "/r/Super Mario Bros. (World).zip")) == ["Super Mario Bros. (World).cht", "Super Mario Bros.cht"]
+              && CheatService.cheatFileNames(for: URL(fileURLWithPath: "/r/Contra (USA).nes")) == ["Contra (USA).cht"],
+              "Cheats: file name as RetroArch builds it (titles with a dot)")
         check(CheatService.match(stem: "Super Test (Europe)", in: ["Super Test (USA)", "Other (USA)"]) == ["Super Test (USA)"],
               "Cheats are found for other regions too")
         if let ra = config.emulators["retroarch"] {

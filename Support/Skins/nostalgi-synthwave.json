@@ -1,0 +1,21 @@
+{
+  "id": "nostalgi-synthwave",
+  "order": 11,
+  "name": "Nostalgi \u00b7 Synthwave",
+  "description": "Living background from the game's artwork, soft glass panels and a synthwave accent gradient.",
+  "appearance": "dark",
+  "font": "default",
+  "cornerRadius": 12,
+  "shadowOpacity": 0.45,
+  "layout": "classic",
+  "effect": "nostalgi",
+  "colors": {
+    "page": "#150A20",
+    "card": "#22122ECC",
+    "sidebar": "#100716",
+    "text": "#F2F0F7",
+    "secondaryText": "#A29DB0",
+    "accent": "#FF4FD8",
+    "accent2": "#FF9E3D"
+  }
+}

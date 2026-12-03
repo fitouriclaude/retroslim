@@ -31,7 +31,7 @@ enum SectionPage: String, CaseIterable, Identifiable {
         case .home: return "Hero and greeting always stay on top."
         case .homebrew, .news, .top100: return "Heading and “Refresh” always stay on top."
         case .system: return "Applies to all consoles. Heading and logo always stay on top."
-        case .detail: return "“Overview” tab in the detail window. Title, cover and buttons stay on top."
+        case .detail: return "“Overview” tab of the game page (cheats and save states have their own tabs). Title, cover and Play bar stay on top."
         }
     }
 

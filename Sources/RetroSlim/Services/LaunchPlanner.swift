@@ -159,6 +159,7 @@ enum LaunchPlanner {
         vars["Fullscreen"] = fullscreen ? "True" : "False"
         vars["port"] = String(window.retroarchPort)
         vars["fps"] = window.showFPS ? "true" : "false"
+        vars["padName"] = ControllerManager.sdlName
         vars["factor"] = String(config.factor(for: system))
         vars["w4x3"] = String(640 * config.factor(for: system))
         vars["h4x3"] = String(480 * config.factor(for: system))
@@ -222,7 +223,14 @@ enum LaunchPlanner {
                           "apply_cheats_after_load = \"false\"",
                           "apply_cheats_after_toggle = \"true\"",
                           "savestate_thumbnail_enable = \"true\""]
-                if Rewind.systems.contains(system.id) {
+                lines += AchievementService.retroArchLines()
+                // Developer machine only: RetroArch log next to the build helper (diagnosis of cheats etc.)
+                let devLogs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("RetroLauncherDev/logs")
+                if FileManager.default.fileExists(atPath: devLogs.path) {
+                    lines += ["log_to_file = \"true\"", "log_to_file_timestamp = \"false\"", "log_verbosity = \"true\"",
+                              "frontend_log_level = \"0\"", "libretro_log_level = \"0\"", "log_dir = \"\(devLogs.path)\""]
+                }
+                if Rewind.systems.contains(system.id) && !AchievementService.hardcoreActive {
                     lines += ["rewind_enable = \"true\"", "rewind_granularity = \"2\"", "rewind_buffer_size = \"40\""]
                 }
             }

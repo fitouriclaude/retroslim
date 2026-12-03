@@ -1,5 +1,5 @@
 {
-    "version": 15,
+    "version": 16,
     "hinweise": [
         "RetroSlim configuration. Lives at ~/Library/Application Support/RetroSlim/config.json.",
         "New systems: add an entry to 'systems' and point it to an emulator from 'emulators'. No code needed.",
@@ -539,7 +539,7 @@
                         "file": "~/Library/Application Support/Dolphin/Config/GCPadNew.ini",
                         "section": "GCPad1",
                         "key": "Device",
-                        "value": "SDL/0/PS4 Controller",
+                        "value": "SDL/0/{padName}",
                         "create": true
                     },
                     {

@@ -296,6 +296,7 @@ struct HomebrewTile: View {
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .controllerFocusable()
         .onTapGesture { open() }
     }
 }

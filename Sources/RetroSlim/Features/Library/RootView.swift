@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum Route: Hashable {
-    case home, top100, favorites, recent, all, news, homebrew
+    case home, top100, favorites, recent, all, news, homebrew, settings
     case system(String)
 }
 
@@ -31,6 +31,11 @@ struct RootView: View {
     @State private var openArticle: NewsItem?
     @State private var newsCategory: NewsCategory = .all
     @State private var popup = PopupCenter()
+    @State private var detailNav = DetailNav()
+    @State private var focusBeforeDetail: String?
+    @State private var showKeyboard = false
+    /// Keyboard focus of the content area – taken back after a page change (otherwise AppKit put it into the search field).
+    @FocusState private var contentFocused: Bool
 
     var body: some View {
         Group {
@@ -40,12 +45,13 @@ struct RootView: View {
                 main
             }
         }
-        .environment(\.gameActions, GameActions(play: play, details: { detailGame = $0 }, openSystem: { route = .system($0) },
+        .environment(\.gameActions, GameActions(play: play, details: { openDetail($0) }, openSystem: { route = .system($0) },
                                                 openTop: { route = .top100 },
                                                 openNews: { item in newsCategory = .all; route = .news; openArticle = item },
                                                 openHomebrew: { route = .homebrew },
                                                 openNewsCategory: { category in newsCategory = category; route = .news }))
         .environment(popup)
+        .environment(detailNav)
         .onAppear(perform: wireUp)
         .onChange(of: store.config.controller) { applyControllerSettings() }
         .onChange(of: store.config.libraryFolders) { library.scan(config: store.config) }
@@ -62,19 +68,12 @@ struct RootView: View {
     /// Game details and other popups above the whole window – a click next to them closes.
     private var popupLayer: some View {
         ZStack {
-            if let game = detailGame {
-                PopupContainer(close: { detailGame = nil }) {
-                    GameDetailView(game: game)
-                        .environment(\.gameActions, GameActions(play: play, details: { _ in }, openSystem: { detailGame = nil; route = .system($0) },
-                                                                openTop: { detailGame = nil; route = .top100 }))
-                }
-                .id(game.id)
-            } else if let content = popup.content {
+            if let content = popup.content {
                 PopupContainer(close: { popup.close() }) { content }
+                    .environment(\.focusLayer, 2)
                     .id(popup.token)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: detailGame?.id)
         .animation(.easeOut(duration: 0.18), value: popup.token)
         .animation(.easeOut(duration: 0.18), value: popup.isOpen)
     }
@@ -113,10 +112,33 @@ struct RootView: View {
             Text(error.message)
         }
         .overlay(alignment: .bottom) { statusOverlay }
-        .onChange(of: route) { selection = nil }
+        .overlay { keyboardLayer }
+        .overlay {
+            if controller.testing {
+                ControllerTester().environment(\.focusLayer, 4).transition(.opacity)
+            }
+        }
+        .onChange(of: skins.revision) { controller.applyLight() }
+        .animation(.spring(response: 0.35, dampingFraction: 0.9), value: showKeyboard)
+        .overlay(alignment: .bottomTrailing) {
+            if FocusEngine.shared.active && controller.connectedName != nil && !showKeyboard {
+                ControllerHintBar(onPage: detailGame != nil || popup.isOpen, glyphs: controller.glyphs)
+                    .padding(18)
+                    .transition(.opacity)
+            }
+        }
+        .environment(\.controllerFocusEnabled, true)
+        .background(MainWindowReader())
+        .onChange(of: route) {
+            selection = nil; detailGame = nil
+            // Do not steal the focus while the user is typing a search
+            guard search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            DispatchQueue.main.async { contentFocused = true }
+        }
         // Searching on pages without their own result list (news, Top 100) shows the results on the home page
         .onChange(of: search) {
             guard !search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            detailGame = nil
             switch route ?? .home {
             case .news, .top100, .homebrew: route = .home
             default: break
@@ -144,15 +166,24 @@ struct RootView: View {
     private var sidebar: some View {
         List(selection: $route) {
             Section {
-                Label("Home", systemImage: "house").tag(Route.home)
-                Label("Top 100", systemImage: "trophy").tag(Route.top100)
+                if controller.connectedName != nil {
+                    Label("Search", systemImage: "magnifyingglass")
+                        .controllerFocusable(id: "route-search", radius: 8, zone: .sidebar, primary: { showKeyboard = true })
+                }
+                Label("Home", systemImage: "house").controllerFocusable(id: routeKey(.home), radius: 8, zone: .sidebar, primary: { route = .home })
+                    .tag(Route.home)
+                Label("Top 100", systemImage: "trophy").controllerFocusable(id: routeKey(.top100), radius: 8, zone: .sidebar, primary: { route = .top100 })
+                    .tag(Route.top100)
                 if store.config.homebrew?.enabled ?? false {
-                    Label("Homebrew", systemImage: "sparkles").tag(Route.homebrew)
+                    Label("Homebrew", systemImage: "sparkles").controllerFocusable(id: routeKey(.homebrew), radius: 8, zone: .sidebar, primary: { route = .homebrew })
+                    .tag(Route.homebrew)
                 }
                 Label("Favorites", systemImage: "heart")
                     .badge(userData.favorites(from: library.allGames).count)
+                    .controllerFocusable(id: routeKey(.favorites), radius: 8, zone: .sidebar, primary: { route = .favorites })
                     .tag(Route.favorites)
-                Label("Recently played", systemImage: "clock").tag(Route.recent)
+                Label("Recently played", systemImage: "clock").controllerFocusable(id: routeKey(.recent), radius: 8, zone: .sidebar, primary: { route = .recent })
+                    .tag(Route.recent)
             }
             Section("Systems") {
                 // Name only – clearly set, without a symbol in front
@@ -161,15 +192,23 @@ struct RootView: View {
                         .font(.system(size: 14, weight: .medium, design: Theme.fontDesign))
                         .padding(.vertical, 1.5)
                         .badge(library.games[system.id]?.count ?? 0)
+                        .controllerFocusable(id: routeKey(.system(system.id)), radius: 8, zone: .sidebar, primary: { route = .system(system.id) })
                         .tag(Route.system(system.id))
                 }
             }
             Section {
                 Label("All games", systemImage: "square.grid.3x3.fill")
                     .badge(library.totalCount)
+                    .controllerFocusable(id: routeKey(.all), radius: 8, zone: .sidebar, primary: { route = .all })
                     .tag(Route.all)
                 if store.config.news?.enabled ?? false {
-                    Label("Retronews", systemImage: "newspaper").tag(Route.news)
+                    Label("Retronews", systemImage: "newspaper").controllerFocusable(id: routeKey(.news), radius: 8, zone: .sidebar, primary: { route = .news })
+                    .tag(Route.news)
+                }
+                if controller.connectedName != nil {
+                    Label("Settings", systemImage: "gearshape")
+                        .controllerFocusable(id: routeKey(.settings), radius: 8, zone: .sidebar, primary: { route = .settings })
+                        .tag(Route.settings)
                 }
             }
         }
@@ -224,7 +263,7 @@ struct RootView: View {
         switch route ?? .home {
         case .home:
             return query.isEmpty ? [] : searchResults
-        case .news, .homebrew:
+        case .news, .homebrew, .settings:
             return []
         case .top100:
             let owned = TopGames.owned(in: library.games)
@@ -275,6 +314,8 @@ struct RootView: View {
                 NewsPage(openArticle: $openArticle, category: $newsCategory)
             case .homebrew:
                 HomebrewPage()
+            case .settings:
+                ControllerSettingsPage()
             case .all:
                 AllGamesPage(games: visibleGames, filter: $allFilter, selection: $selection, columns: $columns, sort: $sort)
             case .favorites:
@@ -293,8 +334,22 @@ struct RootView: View {
                 }
             }
         }
+        .overlay { detailPage }
+        .animation(.spring(response: 0.38, dampingFraction: 0.9), value: detailGame?.id)
         .focusable()
+        .focused($contentFocused)
         .focusEffectDisabled()
+        .onKeyPress(.escape) {
+            if showKeyboard { showKeyboard = false; return .handled }
+            guard detailGame != nil else { return .ignored }
+            closeDetail()
+            return .handled
+        }
+        .onKeyPress(characters: CharacterSet(charactersIn: "[")) { press in
+            guard press.modifiers.contains(.command), detailGame != nil else { return .ignored }
+            closeDetail()
+            return .handled
+        }
         .onKeyPress(.upArrow) { handle(.up); return .handled }
         .onKeyPress(.downArrow) { handle(.down); return .handled }
         .onKeyPress(.leftArrow) { handle(.left); return .handled }
@@ -302,6 +357,53 @@ struct RootView: View {
         .onKeyPress(.return) { handle(.confirm); return .handled }
         .onKeyPress(.space) { handle(.details); return .handled }
     }
+
+    /// Game page above the current page – the page below stays as it was (scroll position) for “Back”.
+    @ViewBuilder
+    private var detailPage: some View {
+        if let game = detailGame {
+            GameDetailView(game: game)
+                .environment(\.closePopup, { closeDetail() })
+                .environment(\.gameActions, GameActions(play: play, details: { openDetail($0) }, openSystem: { route = .system($0) },
+                                                        openTop: { route = .top100 }))
+                .background(Theme.page)
+                .environment(\.focusLayer, 1)
+                .id(game.id)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        }
+    }
+
+    /// On-screen keyboard for the search (controller only).
+    @ViewBuilder
+    private var keyboardLayer: some View {
+        if showKeyboard {
+            ControllerKeyboard(text: $search, results: Array(searchResults.prefix(14)),
+                               open: { game in showKeyboard = false; openDetail(game) },
+                               play: { game in showKeyboard = false; play(game) },
+                               close: { showKeyboard = false })
+                .environment(\.focusLayer, 3)
+        }
+    }
+
+    private func openDetail(_ game: Game) {
+        detailNav.reset()
+        focusBeforeDetail = FocusEngine.shared.focusedID
+        detailGame = game
+        // With the controller: start on “Play”
+        if FocusEngine.shared.active {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                FocusEngine.shared.focus("detail-play")
+            }
+        }
+    }
+
+    private func closeDetail() {
+        detailGame = nil
+        if let id = focusBeforeDetail { FocusEngine.shared.focusedID = id }
+    }
+
+    private func routeKey(_ r: Route) -> String { "route-" + String(describing: r) }
 
     // MARK: Status unten
 
@@ -351,7 +453,6 @@ struct RootView: View {
         // Launch the chosen language version (playtime counts for the merged entry)
         let game = library.effective(chosen)
         guard let system = store.system(game.systemId) else { return }
-        detailGame = nil
         selection = chosen.id
         // If the RetroArch core is missing, it's downloaded first and the game launched afterwards
         if system.emulator == "retroarch", let core = system.core,
@@ -374,13 +475,28 @@ struct RootView: View {
     /// Random game – opens the details so you can look at it first.
     private func surprise() {
         guard let game = library.allGames.randomElement() else { return }
-        detailGame = game
+        openDetail(game)
     }
 
     private func wireUp() {
         guard !wired else { return }
         wired = true
-        launcher.onSessionEnd = { id, seconds in userData.recordPlay(library.primaryId(for: id), seconds: seconds) }
+        launcher.onSessionEnd = { id, seconds in
+            let primary = library.primaryId(for: id)
+            userData.recordPlay(primary, seconds: seconds)
+            if let game = library.allGames.first(where: { $0.id == primary }) {
+                Task {
+                    let unlocked = await AchievementService.shared.sessionEnded(game)
+                    if unlocked > 0 { launcher.notice = "🏆 \(unlocked) new achievement\(unlocked == 1 ? "" : "s") unlocked in \(game.title)!" }
+                }
+            }
+        }
+        // Mouse back button closes the game page
+        NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
+            guard event.buttonNumber == 3, detailGame != nil else { return event }
+            closeDetail()
+            return nil
+        }
         launcher.onRunningChanged = { running in controller.gameRunning = running }
         controller.onQuitRequest = { launcher.stop() }
         controller.onEvent = { event in handle(event) }
@@ -427,6 +543,7 @@ struct RootView: View {
                 }
             }
             enrichment.start(games: library.allGames, config: store.config)
+            AchievementService.shared.matchLibrary(library.allGames)
         }
         installer.detectAll(store: store)
         news.refreshIfStale(config: store.config.news)
@@ -439,74 +556,77 @@ struct RootView: View {
         controller.quitWithShareOptions = store.config.controller.quitWithShareOptions
     }
 
+    /// Controller and arrow keys: spatial focus over everything visible (sidebar, tiles, buttons, tabs, lists).
     private func handle(_ event: NavEvent) {
         guard launcher.running == nil else { return }
         if launcher.error != nil {
             if event == .confirm || event == .back { launcher.error = nil }
             return
         }
-        if popup.isOpen {
-            if event == .back || event == .details { popup.close() }
-            return
-        }
-        if let game = detailGame {
+        let focus = FocusEngine.shared
+        if showKeyboard {
             switch event {
-            case .confirm: play(game)
-            case .back, .details: detailGame = nil
-            case .favorite: userData.toggleFavorite(game.id)
-            default: break
+            case .back, .search: showKeyboard = false
+            case .favorite: if !search.isEmpty { search.removeLast() }
+            case .details: search.append(" ")
+            case .up, .down, .left, .right: focus.move(event)
+            case .confirm: focus.activate()
+            case .nextSystem, .previousSystem: break
             }
             return
         }
-        // Home page: the D-pad moves through the rows of tiles
-        if case .home = route ?? .home, search.isEmpty, !controller.focusRows.isEmpty {
-            switch event {
-            case .left: controller.moveFocus(dx: -1, dy: 0); return
-            case .right: controller.moveFocus(dx: 1, dy: 0); return
-            case .up: controller.moveFocus(dx: 0, dy: -1); return
-            case .down: controller.moveFocus(dx: 0, dy: 1); return
-            case .confirm:
-                if let game = controller.focusedGame { play(game); return }
-            case .details:
-                if let game = controller.focusedGame { detailGame = game; return }
-            case .favorite:
-                if let game = controller.focusedGame { userData.toggleFavorite(game.id); return }
-            case .back:
-                if controller.focusedID != nil { controller.clearFocus(); return }
-            default: break
-            }
-        }
-        let games = visibleGames
-        let index = games.firstIndex { $0.id == selection }
-
-        func move(_ delta: Int) {
-            guard !games.isEmpty else { return }
-            guard let index else { selection = games[0].id; return }
-            selection = games[min(max(index + delta, 0), games.count - 1)].id
-        }
-        func switchRoute(_ delta: Int) {
-            var routes: [Route] = [.home, .top100]
-            if store.config.homebrew?.enabled ?? false { routes.append(.homebrew) }
-            routes += [.favorites, .recent]
-            if store.config.news?.enabled ?? false { routes.append(.news) }
-            routes += systemsWithGames.map { Route.system($0.id) }
-            routes.append(.all)
-            let current = routes.firstIndex(of: route ?? .home) ?? 0
-            route = routes[(current + delta + routes.count) % routes.count]
-        }
-
         switch event {
-        case .left: move(-1)
-        case .right: move(1)
-        case .up: move(-columns)
-        case .down: move(columns)
+        case .search:
+            if popup.isOpen { popup.close() }
+            showKeyboard = true
+        case .up, .down, .left, .right:
+            focus.move(event)
         case .confirm:
-            if let index { play(games[index]) } else if games.isEmpty, case .home = route ?? .home, let first = userData.recent(from: library.allGames, limit: 1).first { play(first) }
-        case .details: if let index { detailGame = games[index] }
-        case .favorite: if let index { userData.toggleFavorite(games[index].id) }
-        case .back: if !search.isEmpty { search = "" } else { route = .home }
-        case .nextSystem: switchRoute(1)
-        case .previousSystem: switchRoute(-1)
+            focus.activate()
+        case .details:
+            if !focus.secondary(), let game = detailGame { play(game) }
+        case .favorite:
+            if !focus.favorite(), let game = detailGame { userData.toggleFavorite(game.id) }
+        case .back:
+            if popup.isOpen {
+                popup.close()
+            } else if detailGame != nil {
+                closeDetail()
+            } else if !search.isEmpty {
+                search = ""
+            } else {
+                focus.focusSidebar(routeKey(route ?? .home))
+            }
+        case .nextSystem, .previousSystem:
+            let step: Int = event == .nextSystem ? 1 : -1
+            if detailGame != nil { detailNav.stepTab(step) } else { stepRoute(step) }
+        }
+    }
+
+    /// Pages in sidebar order (for L1/R1 and the sidebar focus).
+    private var routeOrder: [Route] {
+        var routes: [Route] = [.home, .top100]
+        if store.config.homebrew?.enabled ?? false { routes.append(.homebrew) }
+        routes += [.favorites, .recent]
+        routes += systemsWithGames.map { Route.system($0.id) }
+        routes.append(.all)
+        if store.config.news?.enabled ?? false { routes.append(.news) }
+        if controller.connectedName != nil { routes.append(.settings) }
+        return routes
+    }
+
+    private func stepRoute(_ delta: Int) {
+        let routes = routeOrder
+        let current = routes.firstIndex(of: route ?? .home) ?? 0
+        route = routes[min(max(current + delta, 0), routes.count - 1)]
+    }
+
+    /// Focus the first tile of the current page after leaving the sidebar.
+    private func enterContent() {
+        if case .home = route ?? .home, search.isEmpty, !controller.focusRows.isEmpty {
+            controller.moveFocus(dx: 0, dy: 0)
+        } else if let first = visibleGames.first {
+            selection = first.id
         }
     }
 }

@@ -52,6 +52,10 @@ enum Theme {
 
     static var cornerRadius: CGFloat { CGFloat(skin.cornerRadius ?? 18) }
     static var shadow: Color { Color.black.opacity(skin.shadowOpacity ?? 0.08) }
+    /// Corner radius of game tiles (at most 14)
+    static var tileRadius: CGFloat { min(cornerRadius, 14) }
+    static var steam: Bool { skin.themeEffect == .steam }
+    static var nostalgi: Bool { skin.themeEffect == .nostalgi }
 }
 
 extension Color {
@@ -79,6 +83,7 @@ struct PillButtonStyle: ButtonStyle {
         let prominent: Bool
         let large: Bool
         @State private var hovering = false
+        @Environment(\.focusIDOverride) private var focusID
 
         var body: some View {
             configuration.label
@@ -93,11 +98,12 @@ struct PillButtonStyle: ButtonStyle {
                 .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
                 .onHover { hovering = $0 }
+                .controllerFocusable(id: focusID, radius: 999)
         }
 
         private var textColor: Color {
-            if prominent { return Theme.onAccent }
-            return Theme.glass ? Theme.text : Theme.accent
+            if prominent { return Theme.steam || Theme.nostalgi ? Color.white : Theme.onAccent }
+            return Theme.glass || Theme.steam || Theme.nostalgi ? Theme.text : Theme.accent
         }
 
         @ViewBuilder
@@ -106,12 +112,34 @@ struct PillButtonStyle: ButtonStyle {
                 FrostPill(prominent: prominent, hovering: hovering)
             } else if Theme.glass {
                 DropPill(prominent: prominent, hovering: hovering)
+            } else if Theme.steam {
+                let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+                if prominent { shape.fill(ThemeStyles.steamPlay) } else { shape.fill(Color.white.opacity(hovering ? 0.17 : 0.09)) }
+            } else if Theme.nostalgi {
+                if prominent {
+                    Capsule().fill(LinearGradient(colors: [Theme.accent, Theme.accent2], startPoint: .leading, endPoint: .trailing))
+                        .shadow(color: Theme.accent.opacity(hovering ? 0.55 : 0.3), radius: hovering ? 14 : 8, y: 4)
+                } else {
+                    Capsule().fill(Color.white.opacity(hovering ? 0.14 : 0.08))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                }
             } else {
                 let fill: Color = prominent ? Theme.accent : Theme.accent.opacity(hovering ? 0.16 : 0.1)
                 Capsule().fill(fill)
             }
         }
     }
+}
+
+/// Typed gradients of the Steam/Nostalgi themes (keeps the compiler fast).
+enum ThemeStyles {
+    /// Steam's green Play button
+    static let steamPlay: LinearGradient = LinearGradient(
+        colors: [Color(red: 0.459, green: 0.690, blue: 0.133), Color(red: 0.345, green: 0.541, blue: 0.106)],
+        startPoint: .leading, endPoint: .trailing)
+    static let steamTop: Color = Color(red: 0.106, green: 0.157, blue: 0.220)
+    static let steamBottom: Color = Color(red: 0.090, green: 0.102, blue: 0.129)
+    static let steamGlow: Color = Color(red: 0.165, green: 0.278, blue: 0.369)
 }
 
 /// Prepared gradients for the glass surfaces – created once, explicitly typed (keeps the compiler fast).
@@ -210,6 +238,7 @@ struct WhitePillStyle: ButtonStyle {
     private struct WhitePillBody: View {
         let configuration: ButtonStyleConfiguration
         @State private var hovering = false
+        @Environment(\.focusIDOverride) private var focusID
 
         var body: some View {
             configuration.label
@@ -223,6 +252,7 @@ struct WhitePillStyle: ButtonStyle {
                 .scaleEffect(configuration.isPressed ? 0.96 : (hovering ? 1.03 : 1))
                 .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
                 .onHover { hovering = $0 }
+                .controllerFocusable(id: focusID, radius: 999)
         }
     }
 }

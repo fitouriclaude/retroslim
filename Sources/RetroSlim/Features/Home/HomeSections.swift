@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Home page sections below the hero – order and visibility are set in Settings.
 enum HomeSection: String, CaseIterable, Identifiable {
-    case recent, top100, favorites, systems, discover, homebrew, news
+    case recent, top100, favorites, achievements, systems, discover, homebrew, news
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .discover: return "Discover"
         case .homebrew: return "Homebrew"
         case .news: return "Retronews"
+        case .achievements: return "Achievements"
         }
     }
 
@@ -27,6 +28,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .discover: return "A new pick every day"
         case .homebrew: return "New games for old consoles"
         case .news: return "From the retro scene"
+        case .achievements: return "Recently unlocked on RetroAchievements"
         }
     }
 
@@ -39,6 +41,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .discover: return "sparkles"
         case .homebrew: return "hammer.fill"
         case .news: return "newspaper.fill"
+        case .achievements: return "trophy.fill"
         }
     }
 
@@ -51,6 +54,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .discover: return .teal
         case .homebrew: return .purple
         case .news: return .red
+        case .achievements: return .yellow
         }
     }
 }

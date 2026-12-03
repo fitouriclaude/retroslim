@@ -73,6 +73,12 @@ enum CheatCategory: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
+/// Where each cheat sits in the file RetroArch loads (a cheat with joined codes occupies several entries).
+struct CheatLayout: Sendable {
+    let positions: [Int: [Int]]
+    let total: Int
+}
+
 /// Content of a .cht file (RetroArch format): header “cheats = N” and keys “cheatN_…”.
 struct CheatFile: Sendable {
     struct Field: Sendable {
@@ -109,6 +115,34 @@ struct CheatFile: Sendable {
         guard count > 0 else { return nil }
         let entries = (0..<count).map { fields[$0] ?? [] }
         return CheatFile(entries: entries)
+    }
+
+    /// File for a launch: the chosen cheats come first (the game bar reaches them in a few steps) and
+    /// codes joined with “+” become one entry each – several cores (e.g. Mesen for NES) ignore joined codes.
+    /// All entries start off; the game bar switches them on once the game runs.
+    func renderForLaunch(first: Set<Int>) -> (String, CheatLayout) {
+        let order: [Int] = entries.indices.filter { first.contains($0) } + entries.indices.filter { !first.contains($0) }
+        var blocks: [String] = []
+        var positions: [Int: [Int]] = [:]
+        var n = 0
+        for i in order {
+            let fields = entries[i]
+            let code: String = CheatFile.unquote(fields.first { $0.key == "code" }?.value ?? "")
+            let parts: [String] = code.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let codes: [String] = parts.count > 1 ? parts : [code]
+            for part in codes {
+                var lines: [String] = []
+                for field in fields where field.key != "enable" && field.key != "code" {
+                    lines.append("cheat\(n)_\(field.key) = \(field.value)")
+                }
+                if fields.contains(where: { $0.key == "code" }) { lines.append("cheat\(n)_code = \"\(part)\"") }
+                lines.append("cheat\(n)_enable = false")
+                blocks.append(lines.joined(separator: "\n"))
+                positions[i, default: []].append(n)
+                n += 1
+            }
+        }
+        return ("cheats = \(n)\n\n" + blocks.joined(separator: "\n\n") + "\n", CheatLayout(positions: positions, total: n))
     }
 
     /// Write the file for RetroArch – the wanted cheats are switched on.
@@ -280,17 +314,29 @@ actor CheatService {
 
     // MARK: Selection (which cheats are active at launch)
 
+    /// Selection file is read and written on one serial queue – toggling never waits for the disk.
+    private static let selectionQueue = DispatchQueue(label: "retroslim.cheats.selection")
+
     static func enabled(for game: Game) -> Set<Int> {
+        selectionQueue.sync { readEnabled(game.id) }
+    }
+
+    private static func readEnabled(_ id: String) -> Set<Int> {
         guard let data = try? Data(contentsOf: selectionFile),
               let all = try? JSONDecoder().decode([String: [Int]].self, from: data) else { return [] }
-        return Set(all[game.id] ?? [])
+        return Set(all[id] ?? [])
     }
 
     static func setEnabled(_ indices: Set<Int>, for game: Game) {
+        let id = game.id
+        selectionQueue.async { writeEnabled(indices, id: id) }
+    }
+
+    private static func writeEnabled(_ indices: Set<Int>, id: String) {
         var all: [String: [Int]] = [:]
         if let data = try? Data(contentsOf: selectionFile),
            let stored = try? JSONDecoder().decode([String: [Int]].self, from: data) { all = stored }
-        all[game.id] = indices.isEmpty ? nil : indices.sorted()
+        all[id] = indices.isEmpty ? nil : indices.sorted()
         try? FileManager.default.createDirectory(at: selectionFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(all).write(to: selectionFile, options: .atomic)
     }
@@ -299,19 +345,39 @@ actor CheatService {
 
     /// Before launch: put the cheat file where RetroArch looks for it
     /// (`<cheat_database_path>/<core name>/<ROM name>.cht`). Returns the loaded cheats.
-    static func prepareLaunch(game: Game, system: SystemConfig, emulator: EmulatorConfig) -> CheatFile? {
+    static func prepareLaunch(game: Game, system: SystemConfig, emulator: EmulatorConfig) -> (CheatFile, CheatLayout)? {
         let fm = FileManager.default
         clearActive()
         guard let core = system.core, let file = cached(for: game) else { return nil }
         // All off: the game bar switches on the chosen ones once the game runs
-        let text = file.render(enabled: [])
+        let (text, layout) = file.renderForLaunch(first: enabled(for: game))
         let romName = game.url.deletingPathExtension().lastPathComponent
+        let fileNames = cheatFileNames(for: game.url)
         for name in coreNames(core: core, emulator: emulator) {
             let dir = activeFolder.appendingPathComponent(name, isDirectory: true)
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            try? text.write(to: dir.appendingPathComponent(romName + ".cht"), atomically: true, encoding: .utf8)
+            for fileName in fileNames {
+                try? text.write(to: dir.appendingPathComponent(fileName), atomically: true, encoding: .utf8)
+            }
         }
-        return file
+        let devLogs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("RetroLauncherDev/logs")
+        if FileManager.default.fileExists(atPath: devLogs.path) {
+            let names = coreNames(core: core, emulator: emulator).joined(separator: ", ")
+            try? ("folders: " + names + "\nfiles: " + fileNames.joined(separator: " | ") + "\nrom: " + romName + "\n\n" + text).write(to: devLogs.appendingPathComponent("last-cheats.cht"), atomically: true, encoding: .utf8)
+        }
+        return (file, layout)
+    }
+
+    /// Name RetroArch looks for. RetroArch strips the extension twice: “Super Mario Bros. (World).zip”
+    /// → “Super Mario Bros. (World)” → “Super Mario Bros” (everything after the last dot) → “Super Mario Bros.cht”.
+    /// Titles with a dot (“Bros.”, “Dr.”, “Vol.”) never found their cheats before. Both spellings are written.
+    static func cheatFileNames(for url: URL) -> [String] {
+        let stem = url.deletingPathExtension().lastPathComponent
+        var names = [stem + ".cht"]
+        if let dot = stem.lastIndex(of: ".") {
+            names.append(String(stem[..<dot]) + ".cht")
+        }
+        return names
     }
 
     /// Empty the folder so no cheats of another game are loaded.

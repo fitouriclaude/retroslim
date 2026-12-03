@@ -214,13 +214,13 @@ struct NewsPage: View {
         HStack(alignment: .top, spacing: 24) {
             if let lead = items.first {
                 Button { openArticle = lead } label: { LeadStory(item: lead) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).controllerFocusable()
                     .frame(maxWidth: .infinity)
             }
             if items.count > 1 {
                 VStack(spacing: 24) {
                     ForEach(items.dropFirst()) { item in
-                        Button { openArticle = item } label: { SideStory(item: item) }.buttonStyle(.plain)
+                        Button { openArticle = item } label: { SideStory(item: item) }.buttonStyle(.plain).controllerFocusable()
                     }
                 }
                 .frame(width: 380)
@@ -277,7 +277,7 @@ private struct CategoryPill: View {
             .background(selected ? Theme.accent : (hovering ? Theme.text.opacity(0.08) : Theme.card), in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.secondaryText.opacity(selected ? 0 : 0.2), lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
     }
@@ -384,7 +384,7 @@ struct NewsCard: View {
             .shadow(color: .black.opacity(hovering ? 0.18 : 0), radius: 18, y: 10)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
         .onHover { hovering = $0 }
     }
 }

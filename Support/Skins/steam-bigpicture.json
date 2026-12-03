@@ -1,0 +1,21 @@
+{
+  "id": "steam-bigpicture",
+  "order": 9,
+  "name": "Steam Big Picture",
+  "description": "Steam's couch mode: big stage, large focus tiles \u2013 made for the controller and the TV.",
+  "appearance": "dark",
+  "font": "default",
+  "cornerRadius": 6,
+  "shadowOpacity": 0.6,
+  "layout": "tv",
+  "effect": "steam",
+  "colors": {
+    "page": "#171D25",
+    "card": "#23303D",
+    "sidebar": "#12161C",
+    "text": "#FFFFFF",
+    "secondaryText": "#9AA4AE",
+    "accent": "#1A9FFF",
+    "accent2": "#66C0F4"
+  }
+}

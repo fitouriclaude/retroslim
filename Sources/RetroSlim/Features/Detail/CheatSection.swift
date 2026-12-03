@@ -6,15 +6,25 @@ import SwiftUI
 struct CheatSection: View {
     @Environment(ConfigStore.self) private var store
     let game: Game
+    /// Own tab on the game page: categories left, full list right, controller focus
+    var fullPage = false
+    @Environment(DetailNav.self) private var nav
     @State private var cheats: [CheatEntry] = []
     @State private var enabled: Set<Int> = []
     @State private var loading = true
     @State private var filter = ""
+    /// Search text after a short pause in typing (filtering 1,700+ cheats per keystroke made typing stutter)
+    @State private var query = ""
+    /// Groups/counts are computed once per change and reused within the same frame (never a stale frame)
+    @State private var memo = CheatMemo()
+    /// Cheats shown under “Active”: taken when the filter is chosen, so switching one off
+    /// doesn't make it vanish (it stays, unchecked, until you leave the filter)
+    @State private var activeSnapshot: Set<Int> = []
     @State private var scope: Scope = .all
     /// Show list and filters only on click or when searching
     @State private var expanded = false
 
-    private var showsList: Bool { expanded || !filter.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var showsList: Bool { fullPage || expanded || !filter.trimmingCharacters(in: .whitespaces).isEmpty }
 
     enum Scope: Hashable {
         case all, active
@@ -40,7 +50,7 @@ struct CheatSection: View {
                         } label: {
                             Text("\(enabled.count) active · all off").font(Theme.font(12, .medium))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.plain).controllerFocusable()
                         .foregroundStyle(Theme.accent)
                     }
                 }
@@ -56,6 +66,7 @@ struct CheatSection: View {
                 } else {
                     HStack(spacing: 10) {
                         searchField
+                        if !fullPage {
                         Button {
                             withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() }
                         } label: {
@@ -63,8 +74,14 @@ struct CheatSection: View {
                                   systemImage: expanded ? "chevron.up" : "chevron.down")
                         }
                         .buttonStyle(PillButtonStyle(prominent: false))
+                        }
                     }
-                    if showsList {
+                    if fullPage {
+                        HStack(alignment: .top, spacing: 22) {
+                            categoryColumn
+                            pageList
+                        }
+                    } else if showsList {
                         Group {
                             controls
                             list
@@ -76,27 +93,152 @@ struct CheatSection: View {
                 }
             }
             .task(id: game.id) { await load() }
+            .task(id: filter) {
+                if !filter.isEmpty { try? await Task.sleep(nanoseconds: 160_000_000) }
+                if !Task.isCancelled { query = filter }
+            }
+            .onChange(of: rowKey) { if fullPage { nav.rowCount = flat.count; nav.row = min(nav.row, flat.count - 1) } }
+            .onChange(of: nav.activateToken) {
+                guard fullPage, nav.tab == .cheats, nav.row >= 0, nav.row < flat.count else { return }
+                toggle(flat[nav.row])
+            }
+            .onChange(of: nav.categoryStep) { old, new in
+                guard fullPage else { return }
+                let list = scopes
+                let i = list.firstIndex(of: scope) ?? 0
+                select(list[(i + (new > old ? 1 : -1) + list.count) % list.count])
+                nav.row = -1
+            }
+        }
+    }
+
+    // MARK: Full page
+
+    private var scopes: [Scope] {
+        let counts = counts
+        var list: [Scope] = [.all]
+        if !enabled.isEmpty || scope == .active { list.append(.active) }
+        list += CheatCategory.allCases.filter { counts[$0] != nil }.map { Scope.category($0) }
+        return list
+    }
+
+    private var flat: [CheatEntry] { groups.flatMap { $0.1 } }
+    private var rowKey: String { "\(cheats.count)|\(query)|\(scope)|\(enabled.count)" }
+
+    private var categoryColumn: some View {
+        let counts = counts
+        return VStack(alignment: .leading, spacing: 4) {
+            categoryButton("All", icon: "square.grid.2x2", count: cheats.count, scope: .all)
+            if !enabled.isEmpty || scope == .active {
+                categoryButton("Active", icon: "checkmark.circle.fill", count: enabled.count, scope: .active)
+            }
+            Divider().padding(.vertical, 4)
+            ForEach(CheatCategory.allCases.filter { counts[$0] != nil }) { category in
+                categoryButton(category.label, icon: category.icon, count: counts[category] ?? 0, scope: .category(category))
+            }
+        }
+        .frame(width: 230)
+    }
+
+    private func categoryButton(_ title: String, icon: String, count: Int, scope target: Scope) -> some View {
+        let selected: Bool = scope == target
+        return Button { select(target); nav.row = -1 } label: {
+            HStack(spacing: 9) {
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold)).frame(width: 18)
+                Text(title).font(Theme.font(13.5, .semibold)).lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(count)").font(.system(size: 11.5, weight: .semibold).monospacedDigit()).opacity(0.65)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .foregroundStyle(selected ? Theme.onAccent : Theme.text)
+            .background(selected ? Theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).controllerFocusable()
+    }
+
+    /// One flat list with stable IDs (header per category, row per cheat). Before, rows carried
+    /// position IDs (“row-3”) – after filtering or toggling, a row could show another cheat's
+    /// title or checkmark.
+    private enum PageItem: Identifiable {
+        case header(CheatCategory, Int)
+        case cheat(CheatEntry)
+        var id: String {
+            switch self {
+            case .header(let category, _): return "h-" + category.rawValue
+            case .cheat(let cheat): return "c-" + String(cheat.index)
+            }
+        }
+    }
+
+    private var pageList: some View {
+        let groups = groups
+        var items: [PageItem] = []
+        let showHeaders: Bool = groups.count > 1
+        for (category, list) in groups {
+            if showHeaders { items.append(.header(category, list.count)) }
+            items += list.map { PageItem.cheat($0) }
+        }
+        let count: Int = items.count
+        return Group {
+            if count == 0 {
+                Text(emptyText)
+                    .font(Theme.font(13)).foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .card()
+            } else {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(items) { item in
+                        switch item {
+                        case .header(let category, let n):
+                            HStack(spacing: 6) {
+                                Image(systemName: category.icon).font(.system(size: 11, weight: .semibold))
+                                Text(category.label.uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.6)
+                                Text("\(n)").font(.system(size: 11).monospacedDigit()).opacity(0.6)
+                                Spacer()
+                            }
+                            .foregroundStyle(Theme.secondaryText)
+                            .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 6)
+                        case .cheat(let cheat):
+                            CheatRow(title: cheat.title, on: enabled.contains(cheat.index)) { toggle(cheat) }
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+            }
         }
     }
 
     // MARK: Filter
 
     private var counts: [CheatCategory: Int] {
-        Dictionary(grouping: cheats, by: \.category).mapValues(\.count)
+        memo.counts(key: cheats.count) { Dictionary(grouping: cheats, by: \.category).mapValues(\.count) }
     }
+
+    private var regroupKey: String { "\(cheats.count)|\(query)|\(scope)|\(scope == .active ? activeSnapshot.sorted().description : "")" }
+
+    private func select(_ target: Scope) {
+        if target == .active { activeSnapshot = enabled }
+        scope = target
+    }
+
+
 
     private var controls: some View {
         let counts = counts
         return VStack(alignment: .leading, spacing: 10) {
-            if counts.count > 1 || !enabled.isEmpty {
+            if counts.count > 1 || !enabled.isEmpty || scope == .active {
                 FlowLayout(spacing: 6) {
-                    chip("All", icon: "square.grid.2x2", count: cheats.count, selected: scope == .all) { scope = .all }
-                    if !enabled.isEmpty {
-                        chip("Active", icon: "checkmark.circle.fill", count: enabled.count, selected: scope == .active) { scope = .active }
+                    chip("All", icon: "square.grid.2x2", count: cheats.count, selected: scope == .all) { select(.all) }
+                    if !enabled.isEmpty || scope == .active {
+                        chip("Active", icon: "checkmark.circle.fill", count: enabled.count, selected: scope == .active) { select(.active) }
                     }
                     ForEach(CheatCategory.allCases.filter { counts[$0] != nil }) { category in
                         chip(category.label, icon: category.icon, count: counts[category] ?? 0, selected: scope == .category(category)) {
-                            scope = .category(category)
+                            select(.category(category))
                         }
                     }
                 }
@@ -111,7 +253,7 @@ struct CheatSection: View {
                 .textFieldStyle(.plain)
             if !filter.isEmpty {
                 Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).controllerFocusable()
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -130,7 +272,7 @@ struct CheatSection: View {
             .foregroundStyle(selected ? Theme.onAccent : Theme.text)
             .background(chipFill(selected), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
     }
 
     private func chipFill(_ selected: Bool) -> Color {
@@ -141,7 +283,11 @@ struct CheatSection: View {
 
     /// Filtered by search and category, grouped in a fixed category order.
     private var groups: [(CheatCategory, [CheatEntry])] {
-        let text = filter.trimmingCharacters(in: .whitespaces)
+        memo.groups(key: regroupKey) { computeGroups() }
+    }
+
+    private func computeGroups() -> [(CheatCategory, [CheatEntry])] {
+        let text = query.trimmingCharacters(in: .whitespaces)
         let filtered = cheats.filter { cheat in matches(cheat, text: text) }
         let grouped = Dictionary(grouping: filtered, by: \.category)
         return CheatCategory.allCases.compactMap { category in grouped[category].map { (category, $0) } }
@@ -151,7 +297,7 @@ struct CheatSection: View {
         if !text.isEmpty && !cheat.title.localizedCaseInsensitiveContains(text) { return false }
         switch scope {
         case .all: return true
-        case .active: return enabled.contains(cheat.index)
+        case .active: return activeSnapshot.contains(cheat.index)
         case .category(let category): return cheat.category == category
         }
     }
@@ -223,6 +369,12 @@ struct CheatSection: View {
         } else if let system {
             cheats = await CheatService.shared.cheats(for: game, system: system)?.cheats ?? []
         }
+        // Selections from older cheat lists that no longer exist don't count
+        let valid: Set<Int> = enabled.filter { $0 < cheats.count }
+        if valid != enabled {
+            enabled = valid
+            CheatService.setEnabled(valid, for: game)
+        }
         loading = false
     }
 }
@@ -231,6 +383,7 @@ struct CheatSection: View {
 private struct CheatRow: View {
     let title: String
     let on: Bool
+    var focused = false
     let action: () -> Void
     @State private var hovering = false
 
@@ -249,11 +402,30 @@ private struct CheatRow: View {
             }
             .padding(.horizontal, 18)
             .frame(height: 37)
-            .background(hovering ? Theme.text.opacity(0.05) : Color.clear)
+            .background(focused ? Theme.accent.opacity(0.18) : (hovering ? Theme.text.opacity(0.05) : Color.clear))
+            .overlay { if focused { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, lineWidth: 2) } }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
         .onHover { hovering = $0 }
         .help(title)
+    }
+}
+
+/// Small cache for the cheat list: filtering 1,700+ cheats only when something changed.
+final class CheatMemo {
+    private var groupKey = ""
+    private var groupValue: [(CheatCategory, [CheatEntry])] = []
+    private var countKey = -1
+    private var countValue: [CheatCategory: Int] = [:]
+
+    func groups(key: String, _ make: () -> [(CheatCategory, [CheatEntry])]) -> [(CheatCategory, [CheatEntry])] {
+        if key != groupKey { groupValue = make(); groupKey = key }
+        return groupValue
+    }
+
+    func counts(key: Int, _ make: () -> [CheatCategory: Int]) -> [CheatCategory: Int] {
+        if key != countKey { countValue = make(); countKey = key }
+        return countValue
     }
 }

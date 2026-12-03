@@ -67,6 +67,8 @@ struct TVHome: View {
             HomebrewTeaser().padding(.horizontal, Self.inset)
         case .news:
             NewsTeaser().padding(.horizontal, Self.inset)
+        case .achievements:
+            RecentAchievementsShelf().padding(.horizontal, Self.inset)
         }
     }
 }
@@ -229,7 +231,7 @@ private struct TVStage: View {
                         .frame(width: i == index ? 22 : 7, height: 7)
                         .contentShape(Rectangle().inset(by: -6))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).controllerFocusable()
             }
         }
         .opacity(games.count > 1 ? 1 : 0)
@@ -299,7 +301,7 @@ private struct TVRow<Item: Identifiable, Content: View>: View {
                         }
                         .font(Theme.font(15, .semibold))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).controllerFocusable()
                     .foregroundStyle(Theme.secondaryText)
                 }
             }
@@ -318,7 +320,7 @@ private struct TVPoster: View {
     let game: Game
     @State private var hovering = false
     @Environment(ControllerManager.self) private var controller
-    private var active: Bool { hovering || controller.focusedID == game.id }
+    private var active: Bool { hovering || (FocusEngine.shared.active && FocusEngine.shared.focusedID == game.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -337,8 +339,9 @@ private struct TVPoster: View {
                 .overlay(alignment: .bottomTrailing) {
                     if active { PlayCircleButton { actions.play(game) }.padding(10).transition(.scale.combined(with: .opacity)) }
                 }
-                .scaleEffect(active ? 1.08 : 1)
-                .shadow(color: .black.opacity(active ? 0.5 : 0.22), radius: active ? 26 : 8, y: active ? 18 : 4)
+                .overlay(alignment: .bottomLeading) { AchievementTileBadge(game: game) }
+                .scaleEffect(active ? 1.13 : 1)
+                .shadow(color: .black.opacity(active ? 0.55 : 0.22), radius: active ? 30 : 8, y: active ? 20 : 4)
             Text(game.title)
                 .font(Theme.font(13, .semibold))
                 .foregroundStyle(active ? Theme.text : Theme.secondaryText)
@@ -349,7 +352,12 @@ private struct TVPoster: View {
         .zIndex(active ? 1 : 0)
         .animation(.spring(response: 0.32, dampingFraction: 0.72), value: active)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover { inside in
+            hovering = inside
+            if inside { AmbientArt.shared.show(game) }
+        }
+        .controllerFocusable(id: game.id, ring: false, primary: { actions.details(game) }, secondary: { actions.play(game) },
+                             favorite: { userData.toggleFavorite(game.id) })
         .onTapGesture(count: 2) { actions.play(game) }
         .onTapGesture { actions.details(game) }
         .contextMenu { GameContextMenu(game: game) }
@@ -365,7 +373,7 @@ private struct TVWideCard: View {
     let game: Game
     @State private var hovering = false
     @Environment(ControllerManager.self) private var controller
-    private var active: Bool { hovering || controller.focusedID == game.id }
+    private var active: Bool { hovering || (FocusEngine.shared.active && FocusEngine.shared.focusedID == game.id) }
 
     var body: some View {
         let last = userData.stats[game.id]?.lastPlayed
@@ -387,8 +395,8 @@ private struct TVWideCard: View {
             .frame(width: 352, height: 198)
             .overlay { TVSheen(active: active) }
             .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-            .scaleEffect(active ? 1.05 : 1)
-            .shadow(color: .black.opacity(active ? 0.5 : 0.22), radius: active ? 26 : 8, y: active ? 16 : 4)
+            .scaleEffect(active ? 1.09 : 1)
+            .shadow(color: .black.opacity(active ? 0.55 : 0.22), radius: active ? 30 : 8, y: active ? 18 : 4)
             HStack(spacing: 6) {
                 Text(store.system(game.systemId)?.name ?? "")
                 if let last { Text("·"); Text(last.formatted(.relative(presentation: .named))) }
@@ -402,6 +410,8 @@ private struct TVWideCard: View {
         .animation(.spring(response: 0.32, dampingFraction: 0.72), value: active)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .controllerFocusable(id: game.id, ring: false, primary: { actions.details(game) }, secondary: { actions.play(game) },
+                             favorite: { userData.toggleFavorite(game.id) })
         .onTapGesture(count: 2) { actions.play(game) }
         .onTapGesture { actions.details(game) }
         .contextMenu { GameContextMenu(game: game) }
@@ -429,7 +439,7 @@ private struct TVSystemTile: View {
                 .overlay { TVSheen(active: hovering) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 1))
-                .scaleEffect(hovering ? 1.06 : 1)
+                .scaleEffect(hovering ? 1.1 : 1)
                 .shadow(color: hovering ? accent.opacity(0.45) : .black.opacity(0.2), radius: hovering ? 24 : 8, y: hovering ? 14 : 4)
                 Text(count == 1 ? "1 game" : "\(count.formatted()) games")
                     .font(Theme.font(13, .medium))
@@ -438,7 +448,7 @@ private struct TVSystemTile: View {
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.72), value: hovering)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
         .zIndex(hovering ? 1 : 0)
         .onHover { hovering = $0 }
         .help(system.name)
@@ -475,6 +485,7 @@ private struct TVPressStyle: ButtonStyle {
                 .shadow(color: .black.opacity(hovering ? 0.35 : 0), radius: 12, y: 6)
                 .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
                 .onHover { hovering = $0 }
+                .controllerFocusable(radius: 999)
         }
     }
 }

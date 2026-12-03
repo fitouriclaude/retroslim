@@ -14,7 +14,7 @@ struct TopTeaser: View {
                 Button { actions.openTop() } label: {
                     HStack(spacing: 4) { Text("See all"); Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).controllerFocusable()
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Theme.blue)
             }
@@ -71,6 +71,7 @@ struct RankTile: View {
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .controllerFocusable()
         .onTapGesture {
             if let owned { actions.details(owned) } else { actions.openTop() }
         }
@@ -178,7 +179,7 @@ struct TopGamesPage: View {
             .background(selected ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.card), in: Capsule())
             .overlay(Capsule().strokeBorder(Color.black.opacity(selected ? 0 : 0.08), lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).controllerFocusable()
     }
 }
 
@@ -226,9 +227,10 @@ struct TopRow: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 16)
         .card(radius: 18)
-        .scaleEffect(hovering && owned != nil ? 1.01 : 1)
+        .scaleEffect(hovering && owned != nil ? 1.025 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
         .onHover { hovering = $0 }
+        .controllerFocusable(primary: owned.map { g -> () -> Void in { actions.details(g) } })
         .onTapGesture { if let owned { actions.details(owned) } }
     }
 }

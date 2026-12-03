@@ -21,7 +21,7 @@ struct Skin: Codable, Identifiable, Equatable {
     var order: Int?
     /// Layout of the interface: "classic" | "showcase" | "tv"
     var layout: String?
-    /// Background effect: "none" | "vaporwave" | "aurora" | "meta" (glass drops) | "frost" (light glass)
+    /// Background effect: "none" | "vaporwave" | "aurora" | "meta" (glass drops) | "frost" (light glass) | "steam" | "nostalgi" (living artwork background)
     var effect: String?
     /// Upper-case headings, marquee header etc. – see ThemeLayout
     var headline: String?
@@ -72,7 +72,7 @@ enum ThemeLayout: String, CaseIterable {
 }
 
 enum ThemeEffect: String {
-    case none, vaporwave, aurora, meta, frost
+    case none, vaporwave, aurora, meta, frost, steam, nostalgi
 }
 
 struct SkinColors: Codable, Equatable {
