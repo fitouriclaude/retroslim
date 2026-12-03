@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// MARK: - TV-Modus: große Kinobühne, ruhige Reihen wie auf dem Apple TV
+// MARK: - TV mode: big cinema stage, calm rows like on Apple TV
 
 struct TVHome: View {
     @Environment(LibraryStore.self) private var library
@@ -12,7 +12,7 @@ struct TVHome: View {
     static let inset: CGFloat = 56
 
     var body: some View {
-        ScrollView {
+        FocusScroll {
             LazyVStack(alignment: .leading, spacing: 46) {
                 if !data.featured.isEmpty {
                     TVStage(games: data.featured)
@@ -34,34 +34,34 @@ struct TVHome: View {
         switch section {
         case .recent:
             if !data.recent.isEmpty {
-                TVRow(title: Theme.title("Weiterspielen"), items: data.recent, itemWidth: 352) { TVWideCard(game: $0) }
+                TVRow(title: Theme.title("Continue playing"), items: data.recent, itemWidth: 352) { TVWideCard(game: $0) }
             }
         case .top100:
             if !data.topOwned.isEmpty {
-                TVRow(title: Theme.title("Klassiker aus den Top 100"), items: data.topOwned, action: ("Top 100", actions.openTop)) { TVPoster(game: $0) }
+                TVRow(title: Theme.title("Classics from the Top 100"), items: data.topOwned, action: ("Top 100", actions.openTop)) { TVPoster(game: $0) }
             } else {
                 TopTeaser().padding(.horizontal, Self.inset)
             }
         case .favorites:
             if !data.favorites.isEmpty {
-                TVRow(title: Theme.title("Favoriten"), items: data.favorites) { TVPoster(game: $0) }
+                TVRow(title: Theme.title("Favorites"), items: data.favorites) { TVPoster(game: $0) }
             }
         case .systems:
             if !data.systems.isEmpty {
-                TVRow(title: Theme.title("Systeme"), items: data.systems, itemWidth: 236) { system in
+                TVRow(title: Theme.title("Systems"), items: data.systems, itemWidth: 236) { system in
                     TVSystemTile(system: system, count: data.counts[system.id] ?? 0)
                 }
                 ForEach(data.systems) { system in
                     let games = Array((library.games[system.id] ?? []).prefix(24))
                     if !games.isEmpty {
                         TVRow(title: Theme.title(system.name), items: games,
-                              action: ("Alle \(data.counts[system.id] ?? 0)", { actions.openSystem(system.id) })) { TVPoster(game: $0) }
+                              action: ("All \(data.counts[system.id] ?? 0)", { actions.openSystem(system.id) })) { TVPoster(game: $0) }
                     }
                 }
             }
         case .discover:
             if data.discover.count > 4 {
-                TVRow(title: Theme.title("Entdecken"), items: data.discover) { TVPoster(game: $0) }
+                TVRow(title: Theme.title("Discover"), items: data.discover) { TVPoster(game: $0) }
             }
         case .homebrew:
             HomebrewTeaser().padding(.horizontal, Self.inset)
@@ -71,9 +71,9 @@ struct TVHome: View {
     }
 }
 
-// MARK: - Bühne
+// MARK: - Stage
 
-/// Vollflächige Bühne mit Screenshot, sanftem Kamerazoom, Logo der Konsole und Seitenpunkten.
+/// Full-width stage with screenshot, gentle camera zoom, console logo and page dots.
 private struct TVStage: View {
     @Environment(ConfigStore.self) private var store
     @Environment(UserDataStore.self) private var userData
@@ -117,17 +117,17 @@ private struct TVStage: View {
     }
 
     private func background(_ game: Game) -> some View {
-        // Feste Fläche aus der Bühne: das Bild darf sie nicht vergrößern (sonst rutscht der Übergang unten weg)
+        // Fixed area from the stage: the image must not enlarge it (otherwise the transition slips at the bottom)
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack {
                 Theme.page
-                // Farbschein des Covers als Grundlicht
+                // The cover's glow as base light
                 CoverArt(game: game, style: .glow)
                     .opacity(0.55)
                     .scaleEffect(1.25)
                     .frame(width: w, height: h)
-                // Screenshot rechts, pixelgenau, mit langsamem Kamerazoom
+                // Screenshot on the right, pixel-perfect, with a slow camera zoom
                 StageArt(game: game)
                     .frame(width: w * 0.68, height: h)
                     .scaleEffect(zoom ? 1.07 : 1, anchor: .center)
@@ -135,7 +135,7 @@ private struct TVStage: View {
                     .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.38)],
                                          startPoint: .leading, endPoint: .trailing))
                     .frame(width: w, height: h, alignment: .trailing)
-                // Lesbarkeit links und weicher Übergang in die Seite
+                // Readability on the left and a soft transition into the page
                 LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0), .init(color: .black.opacity(0.35), location: 0.45),
                                        .init(color: .clear, location: 0.75)], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: Theme.page.opacity(0.7), location: 0.82),
@@ -192,7 +192,7 @@ private struct TVStage: View {
             }
             HStack(spacing: 12) {
                 Button { actions.play(game) } label: {
-                    Label("Spielen", systemImage: "play.fill")
+                    Label("Play", systemImage: "play.fill")
                         .font(Theme.font(17, .semibold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 28).padding(.vertical, 13)
@@ -210,7 +210,7 @@ private struct TVStage: View {
                         .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
                 }
                 .buttonStyle(TVPressStyle())
-                .help(userData.isFavorite(game.id) ? "Aus Favoriten entfernen" : "Zu Favoriten")
+                .help(userData.isFavorite(game.id) ? "Remove from favorites" : "Add to favorites")
             }
             .padding(.top, 4)
         }
@@ -242,7 +242,7 @@ private struct TVStage: View {
     }
 }
 
-/// Screenshot (sonst Titelbild, sonst Cover) – füllend und pixelgenau.
+/// Screenshot (otherwise title screen, otherwise cover) – filling and pixel-perfect.
 private struct StageArt: View {
     @Environment(ConfigStore.self) private var store
     let game: Game
@@ -278,7 +278,7 @@ private struct StageArt: View {
 
 // MARK: - Reihen
 
-/// Reihe mit großer Überschrift, ausgerichtet an der Bühne.
+/// Row with a large heading, aligned with the stage.
 private struct TVRow<Item: Identifiable, Content: View>: View {
     let title: String
     let items: [Item]
@@ -311,18 +311,20 @@ private struct TVRow<Item: Identifiable, Content: View>: View {
     }
 }
 
-/// Hochformat-Kachel mit tvOS-Fokus: hebt sich, wächst, bekommt einen Lichtreflex.
+/// Portrait tile with tvOS focus: lifts, grows, gets a light sheen.
 private struct TVPoster: View {
     @Environment(UserDataStore.self) private var userData
     @Environment(\.gameActions) private var actions
     let game: Game
     @State private var hovering = false
+    @Environment(ControllerManager.self) private var controller
+    private var active: Bool { hovering || controller.focusedID == game.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             CoverArt(game: game)
                 .frame(width: 176, height: 234)
-                .overlay { TVSheen(active: hovering) }
+                .overlay { TVSheen(active: active) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if userData.isFavorite(game.id) {
@@ -333,19 +335,19 @@ private struct TVPoster: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if hovering { PlayCircleButton { actions.play(game) }.padding(10).transition(.scale.combined(with: .opacity)) }
+                    if active { PlayCircleButton { actions.play(game) }.padding(10).transition(.scale.combined(with: .opacity)) }
                 }
-                .scaleEffect(hovering ? 1.08 : 1)
-                .shadow(color: .black.opacity(hovering ? 0.5 : 0.22), radius: hovering ? 26 : 8, y: hovering ? 18 : 4)
+                .scaleEffect(active ? 1.08 : 1)
+                .shadow(color: .black.opacity(active ? 0.5 : 0.22), radius: active ? 26 : 8, y: active ? 18 : 4)
             Text(game.title)
                 .font(Theme.font(13, .semibold))
-                .foregroundStyle(hovering ? Theme.text : Theme.secondaryText)
+                .foregroundStyle(active ? Theme.text : Theme.secondaryText)
                 .lineLimit(1)
                 .frame(width: 176, alignment: .leading)
-                .offset(y: hovering ? 8 : 0)
+                .offset(y: active ? 8 : 0)
         }
-        .zIndex(hovering ? 1 : 0)
-        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: hovering)
+        .zIndex(active ? 1 : 0)
+        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: active)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { actions.play(game) }
@@ -355,13 +357,15 @@ private struct TVPoster: View {
     }
 }
 
-/// Breite Karte zum Weiterspielen: Screenshot, Konsole und wann zuletzt gespielt.
+/// Wide card for continue playing: screenshot, console and when last played.
 private struct TVWideCard: View {
     @Environment(ConfigStore.self) private var store
     @Environment(UserDataStore.self) private var userData
     @Environment(\.gameActions) private var actions
     let game: Game
     @State private var hovering = false
+    @Environment(ControllerManager.self) private var controller
+    private var active: Bool { hovering || controller.focusedID == game.id }
 
     var body: some View {
         let last = userData.stats[game.id]?.lastPlayed
@@ -376,15 +380,15 @@ private struct TVWideCard: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    if hovering { PlayCircleButton(size: 34) { actions.play(game) }.transition(.scale.combined(with: .opacity)) }
+                    if active { PlayCircleButton(size: 34) { actions.play(game) }.transition(.scale.combined(with: .opacity)) }
                 }
                 .padding(14)
             }
             .frame(width: 352, height: 198)
-            .overlay { TVSheen(active: hovering) }
+            .overlay { TVSheen(active: active) }
             .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-            .scaleEffect(hovering ? 1.05 : 1)
-            .shadow(color: .black.opacity(hovering ? 0.5 : 0.22), radius: hovering ? 26 : 8, y: hovering ? 16 : 4)
+            .scaleEffect(active ? 1.05 : 1)
+            .shadow(color: .black.opacity(active ? 0.5 : 0.22), radius: active ? 26 : 8, y: active ? 16 : 4)
             HStack(spacing: 6) {
                 Text(store.system(game.systemId)?.name ?? "")
                 if let last { Text("·"); Text(last.formatted(.relative(presentation: .named))) }
@@ -392,10 +396,10 @@ private struct TVWideCard: View {
             .font(Theme.font(13, .medium))
             .foregroundStyle(Theme.secondaryText)
             .lineLimit(1)
-            .offset(y: hovering ? 6 : 0)
+            .offset(y: active ? 6 : 0)
         }
-        .zIndex(hovering ? 1 : 0)
-        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: hovering)
+        .zIndex(active ? 1 : 0)
+        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: active)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { actions.play(game) }
@@ -404,7 +408,7 @@ private struct TVWideCard: View {
     }
 }
 
-/// Konsolen-Kachel: Logo auf leicht eingefärbtem Glas.
+/// Console tile: logo on slightly tinted glass.
 private struct TVSystemTile: View {
     @Environment(\.gameActions) private var actions
     let system: SystemConfig
@@ -427,7 +431,7 @@ private struct TVSystemTile: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 1))
                 .scaleEffect(hovering ? 1.06 : 1)
                 .shadow(color: hovering ? accent.opacity(0.45) : .black.opacity(0.2), radius: hovering ? 24 : 8, y: hovering ? 14 : 4)
-                Text(count == 1 ? "1 Spiel" : "\(count.formatted()) Spiele")
+                Text(count == 1 ? "1 game" : "\(count.formatted()) games")
                     .font(Theme.font(13, .medium))
                     .foregroundStyle(Theme.secondaryText)
                     .offset(y: hovering ? 6 : 0)
@@ -441,7 +445,7 @@ private struct TVSystemTile: View {
     }
 }
 
-/// Lichtreflex über einer fokussierten Kachel (wie tvOS).
+/// Light sheen over a focused tile (like tvOS).
 private struct TVSheen: View {
     let active: Bool
 

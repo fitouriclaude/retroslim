@@ -28,14 +28,14 @@ final class ConfigStore {
             if decoded != config { config = decoded }
             loadError = nil
         } catch let error as DecodingError {
-            loadError = "config.json ist fehlerhaft – Standardwerte aktiv.\n\(Self.describe(error))"
+            loadError = "config.json is invalid – using defaults.\n\(Self.describe(error))"
         } catch {
-            loadError = "config.json konnte nicht gelesen werden: \(error.localizedDescription)"
+            loadError = "Could not read config.json: \(error.localizedDescription)"
         }
         lastModified = modificationDate()
     }
 
-    /// Ältere Konfigurationen durch die neue ersetzen (Bibliotheksordner und API-Key bleiben erhalten).
+    /// Replace older configurations with the new one (library folders and API key are kept).
     private func migrateIfNeeded() throws {
         let data = try Data(contentsOf: configURL)
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
@@ -43,7 +43,7 @@ final class ConfigStore {
         guard version < AppConfig.currentVersion else { return }
 
         var fresh = DefaultConfig.make()
-        // Eigene Einstellungen übernehmen
+        // Take over own settings
         if let folders = object["libraryFolders"] as? [String] { fresh.libraryFolders = folders }
         if let bios = object["biosDir"] as? String { fresh.biosDir = bios }
         if let appearance = object["appearance"] as? String { fresh.appearance = appearance }
@@ -58,7 +58,7 @@ final class ConfigStore {
         if let systems = object["systems"] as? [[String: Any]] {
             for old in systems {
                 guard let id = old["id"] as? String, let index = fresh.systems.firstIndex(where: { $0.id == id }) else { continue }
-                // Ab Version 6 ist der Nintendo DS standardmäßig aus (in den Einstellungen wieder einschaltbar)
+                // From version 6 the Nintendo DS is off by default (can be switched on again in Settings)
                 if let enabled = old["enabled"] as? Bool, !(id == "nds" && version < 6) { fresh.systems[index].enabled = enabled }
                 if let emulator = old["emulator"] as? String, fresh.emulators[emulator] != nil {
                     fresh.systems[index].emulator = emulator
@@ -72,7 +72,7 @@ final class ConfigStore {
             if let enabled = upscaling["enabled"] as? Bool { fresh.upscaling.enabled = enabled }
             if let factor = upscaling["factor"] as? Int { fresh.upscaling.factor = factor }
         }
-        fresh.metadata.language = "de" // App ist nur deutsch
+        fresh.metadata.language = "en" // App is English only
         if let root = object["libraryRoot"] as? String {
             var isDir: ObjCBool = false
             if FileManager.default.fileExists(atPath: root.expandingTilde, isDirectory: &isDir), isDir.boolValue {
@@ -82,7 +82,7 @@ final class ConfigStore {
         if let covers = object["covers"] as? [String: Any], let key = covers["steamGridDBKey"] as? String {
             fresh.covers.steamGridDBKey = key
         }
-        // Spielfenster-Einstellungen (Modus, Spielleiste, Shader, FPS) übernehmen
+        // Take over game window settings (mode, game bar, shader, FPS)
         if let game = object["game"], let data = try? JSONSerialization.data(withJSONObject: game),
            let old = try? JSONDecoder().decode(GameWindowConfig.self, from: data) {
             fresh.game = old
@@ -94,18 +94,18 @@ final class ConfigStore {
         try encode(fresh).write(to: configURL, options: .atomic)
     }
 
-    /// Lädt neu, wenn die Datei extern geändert wurde (z. B. im Texteditor).
+    /// Reloads when the file was changed externally (e.g. in a text editor).
     func reloadIfChangedOnDisk() {
         if modificationDate() != lastModified { load() }
     }
 
     func save() {
-        guard loadError == nil else { return } // fehlerhafte Datei des Nutzers nicht überschreiben
+        guard loadError == nil else { return } // don't overwrite the user's broken file
         do {
             try encode(config).write(to: configURL, options: .atomic)
             lastModified = modificationDate()
         } catch {
-            loadError = "Speichern fehlgeschlagen: \(error.localizedDescription)"
+            loadError = "Saving failed: \(error.localizedDescription)"
         }
     }
 
@@ -137,9 +137,9 @@ final class ConfigStore {
             ctx.codingPath.map { key in key.intValue.map { "\($0)" } ?? key.stringValue }.joined(separator: ".")
         }
         switch error {
-        case .keyNotFound(let key, let ctx): return "Feld „\(key.stringValue)“ fehlt bei \(path(ctx))"
-        case .typeMismatch(_, let ctx), .valueNotFound(_, let ctx): return "Falscher Typ bei \(path(ctx))"
-        case .dataCorrupted(let ctx): return "Ungültiges JSON: \(ctx.debugDescription)"
+        case .keyNotFound(let key, let ctx): return "Field “\(key.stringValue)” missing at \(path(ctx))"
+        case .typeMismatch(_, let ctx), .valueNotFound(_, let ctx): return "Wrong type at \(path(ctx))"
+        case .dataCorrupted(let ctx): return "Invalid JSON: \(ctx.debugDescription)"
         @unknown default: return error.localizedDescription
         }
     }

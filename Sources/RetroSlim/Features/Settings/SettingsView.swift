@@ -6,15 +6,15 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            GeneralSettings().tabItem { Label("Allgemein", systemImage: "gearshape") }
+            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
             SkinSettings().tabItem { Label("Themes", systemImage: "paintpalette") }
-            PageSectionsSettings().tabItem { Label("Seiten", systemImage: "rectangle.3.group") }
-            GameSettings().tabItem { Label("Spielen", systemImage: "play.rectangle") }
-            SystemSettings().tabItem { Label("Systeme", systemImage: "square.grid.3x3") }
-            EmulatorSettings().tabItem { Label("Emulatoren", systemImage: "cpu") }
+            PageSectionsSettings().tabItem { Label("Pages", systemImage: "rectangle.3.group") }
+            GameSettings().tabItem { Label("Play", systemImage: "play.rectangle") }
+            SystemSettings().tabItem { Label("Systems", systemImage: "square.grid.3x3") }
+            EmulatorSettings().tabItem { Label("Emulators", systemImage: "cpu") }
             ControllerSettings().tabItem { Label("Controller", systemImage: "gamecontroller") }
-            CoverSettings().tabItem { Label("Cover & Infos", systemImage: "photo.on.rectangle") }
-            TextureSettings().tabItem { Label("Texturen", systemImage: "square.stack.3d.up") }
+            CoverSettings().tabItem { Label("Covers & info", systemImage: "photo.on.rectangle") }
+            TextureSettings().tabItem { Label("Textures", systemImage: "square.stack.3d.up") }
         }
         .frame(width: 820, height: 640)
         .onChange(of: store.config) { store.save() }
@@ -36,6 +36,10 @@ private func choosePath(directory: Bool, startAt: String? = nil, multiple: Bool 
 struct GeneralSettings: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
+    @Environment(UserDataStore.self) private var userData
+    @State private var importMessage: String?
+    @AppStorage(SaveSync.enabledKey) private var iCloudSync = false
+    @State private var importing = false
 
     var body: some View {
         @Bindable var store = store
@@ -46,45 +50,49 @@ struct GeneralSettings: View {
                         Image(systemName: "folder")
                         Text(folder).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Button("Entfernen") { store.config.libraryFolders.removeAll { $0 == folder } }
+                        Button("Remove") { store.config.libraryFolders.removeAll { $0 == folder } }
                     }
                 }
                 HStack {
-                    Button("Ordner hinzufügen …") {
+                    Button("Add folder …") {
                         for path in choosePath(directory: true, multiple: true) where !store.config.libraryFolders.contains(path) {
                             store.config.libraryFolders.append(path)
                         }
                     }
                     Spacer()
-                    Text("\(library.totalCount) Spiele erkannt").foregroundStyle(.secondary)
+                    Text("\(library.totalCount) games detected").foregroundStyle(.secondary)
                 }
             } header: {
-                Text("ROM-Ordner")
+                Text("ROM folders")
             } footer: {
-                Text("Struktur egal: Systeme werden an Ordnernamen (z. B. „PS2“, „Nintendo - Super Nintendo Entertainment System“) und eindeutigen Dateiendungen erkannt.\(library.unassigned > 0 ? " \(library.unassigned) Dateien ohne Zuordnung." : "")")
+                Text("Any structure works: systems are detected by folder names (e.g. “PS2”, “Nintendo - Super Nintendo Entertainment System”) and unique file extensions.\(library.unassigned > 0 ? " \(library.unassigned) unassigned files." : "")")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("BIOS") {
-                LabeledContent("BIOS-Ordner") {
+                LabeledContent("BIOS folder") {
                     HStack {
                         Text(LaunchPlanner.biosRoot(config: store.config).abbreviatingTilde).lineLimit(1).truncationMode(.middle)
-                        Button("Wählen …") { if let p = choosePath(directory: true, startAt: store.config.biosDir).first { store.config.biosDir = p } }
-                        Button("Öffnen") {
+                        Button("Choose …") { if let p = choosePath(directory: true, startAt: store.config.biosDir).first { store.config.biosDir = p } }
+                        Button("Open") {
                             let url = URL(fileURLWithPath: LaunchPlanner.biosRoot(config: store.config), isDirectory: true)
                             try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                             NSWorkspace.shared.open(url)
                         }
                     }
                 }
-                Text("Eigene BIOS-Dateien, gern nach System sortiert (z. B. BIOS/ps2, BIOS/psx). Ein Ordner „BIOS“ in oder neben dem ROM-Ordner wird automatisch erkannt. RetroArch und PCSX2 werden darauf eingestellt.")
+                Text("Your own BIOS files, ideally sorted by system (e.g. BIOS/ps2, BIOS/psx). A “BIOS” folder inside or next to the ROM folder is detected automatically. RetroArch and PCSX2 are pointed to it.")
                     .font(.caption).foregroundStyle(.secondary)
+                BiosStatusList(config: store.config)
             }
 
-            Section("Spielen") {
-                Toggle("Weiterspielen: Spielstand beim Beenden sichern und beim Start laden", isOn: $store.config.resume)
+            Section("Play") {
+                Toggle("Resume: save state on quit and load it on launch", isOn: $store.config.resume)
+                Toggle("Sync saves via iCloud Drive (RetroArch systems)", isOn: $iCloudSync)
+                    .disabled(!SaveSync.available)
+                    .help(SaveSync.available ? "Saves and save states are kept in iCloud Drive → RetroSlim → Saves" : "iCloud Drive is not set up on this Mac")
                 Toggle("HD-Upscaling", isOn: $store.config.upscaling.enabled)
-                Picker("Interne Auflösung", selection: $store.config.upscaling.factor) {
+                Picker("Internal resolution", selection: $store.config.upscaling.factor) {
                     ForEach(1...6, id: \.self) { factor in
                         Text(factor == 1 ? "Original" : "\(factor)× (≈ \(480 * factor)p)").tag(factor)
                     }
@@ -92,23 +100,37 @@ struct GeneralSettings: View {
                 .disabled(!store.config.upscaling.enabled)
             }
 
-            Section("Darstellung") {
-                Picker("Erscheinungsbild", selection: $store.config.appearance) {
-                    Text("Hell").tag("light")
-                    Text("Dunkel").tag("dark")
+            Section("Display") {
+                Picker("Appearance", selection: $store.config.appearance) {
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
                     Text("System").tag("system")
                 }
                 .pickerStyle(.segmented)
             }
 
-            Section("Konfigurationsdatei") {
+            Section("Import from other apps") {
+                Text("Takes over favorites, play counts and last-played dates for games that are also in your RetroSlim library.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button("Import from ES-DE") { runImport(openEmu: false) }
+                        .disabled(importing || !ImportService.esdeAvailable)
+                    Button("Import from OpenEmu") { runImport(openEmu: true) }
+                        .disabled(importing || !ImportService.openEmuAvailable)
+                    Spacer()
+                    if importing { ProgressView().controlSize(.small) }
+                }
+                if let importMessage { Text(importMessage).font(.callout).foregroundStyle(.secondary) }
+            }
+
+            Section("Configuration file") {
                 Text(store.configURL.path.abbreviatingTilde).font(.callout.monospaced()).textSelection(.enabled)
                 HStack {
-                    Button("Im Finder zeigen") { store.revealInFinder() }
-                    Button("Im Editor öffnen") { store.openInEditor() }
-                    Button("Neu laden") { store.load() }
+                    Button("Show in Finder") { store.revealInFinder() }
+                    Button("Open in editor") { store.openInEditor() }
+                    Button("Reload") { store.load() }
                     Spacer()
-                    Button("Standardwerte", role: .destructive) { store.resetToDefaults() }
+                    Button("Defaults", role: .destructive) { store.resetToDefaults() }
                 }
                 if let error = store.loadError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout)
@@ -116,6 +138,33 @@ struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+extension GeneralSettings {
+    /// File name (lower case) → library entry, including all language versions of a game.
+    private var fileIndex: [String: String] {
+        var files: [String: String] = [:]
+        for game in library.allGames { files[game.fileName.lowercased()] = game.id }
+        for (fileId, primary) in library.primaryOf { files[(fileId as NSString).lastPathComponent.lowercased()] = primary }
+        return files
+    }
+
+    fileprivate func runImport(openEmu: Bool) {
+        importing = true
+        importMessage = nil
+        let files = fileIndex
+        Task {
+            let entries: [ImportService.Entry] = await Task.detached(priority: .userInitiated) {
+                openEmu ? ImportService.openEmuEntries() : ImportService.esdeEntries()
+            }.value
+            let matched = userData.importEntries(entries, files: files)
+            let source = openEmu ? "OpenEmu" : "ES-DE"
+            importMessage = entries.isEmpty
+                ? "Nothing to import from \(source)."
+                : "\(source): \(matched) of \(entries.count) entries matched games in your library."
+            importing = false
+        }
     }
 }
 
@@ -140,7 +189,7 @@ struct SystemSettings: View {
                                     Text("\(count)").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
-                            Text("Ordner z. B. „\(system.folder)“ · \(system.extensions.map { "." + $0 }.joined(separator: " "))")
+                            Text("Folder e.g. “\(system.folder)” · \(system.extensions.map { "." + $0 }.joined(separator: " "))")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
@@ -157,7 +206,7 @@ struct SystemSettings: View {
                     }
                 }
             } footer: {
-                Text("Weitere Systeme in config.json unter „systems“ ergänzen – ohne Code-Änderung.")
+                Text("Add more systems in config.json under “systems” – no code change needed.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -190,19 +239,19 @@ struct EmulatorSettings: View {
         Form {
             Section {
                 HStack {
-                    Button("Alles für meine Spiele einrichten") {
+                    Button("Set up everything for my games") {
                         let systems = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
                         installer.startSetUp(systems: systems, store: store)
                     }
                     .disabled(installer.isBusy)
-                    Button("Installierte suchen") { installer.detectAll(store: store) }
+                    Button("Find installed") { installer.detectAll(store: store) }
                     Spacer()
                 }
                 if installer.isBusy { InstallerProgress(compact: true) }
                 stateRow("cores", label: "RetroArch-Cores")
-                stateRow("assets", label: "Zusatzdateien")
+                stateRow("assets", label: "Assets")
             } footer: {
-                Text("Downloads kommen direkt von den offiziellen Seiten (libretro-Buildbot, GitHub-Releases, dolphin-emu.org, ppsspp.org) und landen in ~/Applications.")
+                Text("Downloads come straight from the official sites (libretro buildbot, GitHub releases, dolphin-emu.org, ppsspp.org) and go to ~/Applications.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -230,8 +279,8 @@ struct EmulatorSettings: View {
             HStack {
                 Image(systemName: found ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .foregroundStyle(found ? .green : .orange)
-                TextField("Pfad", text: pathBinding(key)).textFieldStyle(.roundedBorder).labelsHidden()
-                Button("Wählen …") {
+                TextField("Path", text: pathBinding(key)).textFieldStyle(.roundedBorder).labelsHidden()
+                Button("Choose …") {
                     if let path = choosePath(directory: false, startAt: "/Applications").first { store.config.emulators[key]?.path = path }
                 }
             }
@@ -249,18 +298,18 @@ struct EmulatorSettings: View {
                 }
                 Spacer()
                 if emulator.install != nil {
-                    Button(found ? "Aktualisieren" : "Installieren") {
+                    Button(found ? "Refresh" : "Install") {
                         installer.startInstall(key: key, store: store)
                     }
                     .disabled(installer.isBusy)
                 }
                 if key == "retroarch" && found {
-                    Button("Cores laden") {
+                    Button("Download cores") {
                         let cores = Array(Set(store.config.systems.filter { $0.enabled && $0.emulator == "retroarch" }.compactMap(\.core))).sorted()
                         installer.startCores(cores, store: store)
                     }
                     .disabled(installer.isBusy)
-                    Button("Zusatzdateien laden") {
+                    Button("Download assets") {
                         installer.startAssets(store: store)
                     }
                     .disabled(installer.isBusy)
@@ -288,37 +337,37 @@ struct ControllerSettings: View {
     var body: some View {
         @Bindable var store = store
         Form {
-            Section("Verbunden") {
+            Section("Connected") {
                 HStack {
                     Image(systemName: controller.connectedName == nil ? "gamecontroller" : "gamecontroller.fill")
                         .foregroundStyle(controller.connectedName == nil ? Color.secondary : Color.green)
-                    Text(controller.connectedName ?? "Kein Controller verbunden")
+                    Text(controller.connectedName ?? "No controller connected")
                 }
                 if controller.connectedName == nil {
-                    Text("PS4-Controller koppeln: PS + Share gedrückt halten, bis die Lichtleiste blinkt, dann in Systemeinstellungen → Bluetooth verbinden.")
+                    Text("Pair a PS4 controller: hold PS + Share until the light bar flashes, then connect in System Settings → Bluetooth.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             Section {
-                Picker("Profil für alle Systeme", selection: $store.config.controller.profile) {
+                Picker("Profile for all systems", selection: $store.config.controller.profile) {
                     Text("PlayStation 4 (DualShock 4)").tag("ps4")
-                    Text("Nicht anpassen").tag("none")
+                    Text("Don’t adjust").tag("none")
                 }
-                Toggle("PS-Taste beendet sofort (sonst öffnet sie die Spielleiste)", isOn: $store.config.controller.quitWithHomeButton)
-                Toggle("Share + Options beendet das Spiel", isOn: $store.config.controller.quitWithShareOptions)
+                Toggle("PS button quits immediately (otherwise it opens the game bar)", isOn: $store.config.controller.quitWithHomeButton)
+                Toggle("Share + Options quits the game", isOn: $store.config.controller.quitWithShareOptions)
             } header: {
-                Text("Voreinstellung")
+                Text("Preset")
             } footer: {
-                Text("RetroArch: automatische Controller-Profile, L3 + R3 öffnet das Menü. PCSX2 und Dolphin: Belegung wird beim Start gesetzt. Die Zuordnungen stehen in config.json unter „controllerPatches“ und sind dort frei änderbar.")
+                Text("RetroArch: automatic controller profiles, L3 + R3 opens the menu. PCSX2 and Dolphin: mapping is applied at launch. The mappings live in config.json under “controllerPatches” and can be edited freely.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Bedienung in RetroSlim") {
-                mapping("Kreuz / Options", "Spiel starten")
-                mapping("Dreieck", "Details")
-                mapping("Quadrat", "Favorit")
-                mapping("Kreis", "Zurück")
-                mapping("L1 / R1", "Vorheriges / nächstes System")
-                mapping("Steuerkreuz / linker Stick", "Auswahl bewegen")
+            Section("Controls in RetroSlim") {
+                mapping("Cross / Options", "Play game")
+                mapping("Triangle", "Details")
+                mapping("Square", "Favorite")
+                mapping("Circle", "Back")
+                mapping("L1 / R1", "Previous / next system")
+                mapping("D-pad / left stick", "Move selection")
             }
         }
         .formStyle(.grouped)
@@ -338,43 +387,43 @@ struct CoverSettings: View {
     @State private var cacheSize: Int64 = CoverService.cacheSize()
 
     private let sources: [(id: String, name: String)] = [
-        ("local", "Lokal (Bild neben der ROM)"), ("libretro", "libretro-Thumbnails (ohne Anmeldung)"),
-        ("steamgriddb", "SteamGridDB (API-Key)"), ("screenscraper", "ScreenScraper (Dev-Zugang)"),
+        ("local", "Local (image next to the ROM)"), ("libretro", "libretro thumbnails (no sign-in)"),
+        ("steamgriddb", "SteamGridDB (API key)"), ("screenscraper", "ScreenScraper (dev access)"),
     ]
 
     var body: some View {
         @Bindable var store = store
         Form {
-            Section("Spielinfos") {
-                Toggle("Beschreibung, Jahr, Entwickler und Genre automatisch laden (Wikipedia/Wikidata)", isOn: $store.config.metadata.enabled)
+            Section("Game info") {
+                Toggle("Load description, year, developer and genre automatically (Wikipedia/Wikidata)", isOn: $store.config.metadata.enabled)
             }
-            Section("Cover-Quellen (in dieser Reihenfolge)") {
+            Section("Cover sources (in this order)") {
                 ForEach(sources.indices, id: \.self) { i in
                     Toggle(sources[i].name, isOn: sourceBinding(sources[i].id))
                 }
             }
             Section("SteamGridDB") {
                 SecureField("API-Key", text: $store.config.covers.steamGridDBKey)
-                Link("API-Key erstellen", destination: URL(string: "https://www.steamgriddb.com/profile/preferences/api")!).font(.caption)
+                Link("Create API key", destination: URL(string: "https://www.steamgriddb.com/profile/preferences/api")!).font(.caption)
             }
             Section("ScreenScraper") {
                 TextField("Dev-ID", text: $store.config.covers.screenScraper.devId)
-                SecureField("Dev-Passwort", text: $store.config.covers.screenScraper.devPassword)
-                TextField("Benutzer", text: $store.config.covers.screenScraper.user)
-                SecureField("Passwort", text: $store.config.covers.screenScraper.password)
+                SecureField("Dev password", text: $store.config.covers.screenScraper.devPassword)
+                TextField("User", text: $store.config.covers.screenScraper.user)
+                SecureField("Password", text: $store.config.covers.screenScraper.password)
             }
             Section {
-                Text("Cover, Infos und Wissenswertes werden einmal für alle Spiele geladen und dauerhaft gespeichert, Speedruns beim Öffnen der Details. Neu geladen wird nur auf Wunsch: hier für alles oder in den Details eines Spiels mit „Aktualisieren“.")
+                Text("Covers, info and trivia are loaded once for all games and kept permanently; speedruns load when you open the details. Reloading only happens on request: here for everything, or in a game’s details with “Refresh”.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Speicher") {
+            Section("Storage") {
                 LabeledContent("Cache", value: ByteCountFormatter.string(fromByteCount: cacheSize, countStyle: .file))
                 if enrichment.isRunning {
-                    LabeledContent(enrichment.phase.isEmpty ? "Lädt" : enrichment.phase) { Text("\(enrichment.done) / \(enrichment.total)").monospacedDigit() }
+                    LabeledContent(enrichment.phase.isEmpty ? "Loading" : enrichment.phase) { Text("\(enrichment.done) / \(enrichment.total)").monospacedDigit() }
                 }
                 HStack {
-                    Button("Fehlendes ergänzen") { enrichment.start(games: library.allGames, config: store.config, force: true) }
-                    Button("Alles neu laden", role: .destructive) {
+                    Button("Fill in missing") { enrichment.start(games: library.allGames, config: store.config, force: true) }
+                    Button("Reload everything", role: .destructive) {
                         Task {
                             await enrichment.reloadEverything(games: library.allGames, config: store.config)
                             cacheSize = CoverService.cacheSize()
@@ -420,11 +469,11 @@ struct TextureSettings: View {
         @Bindable var store = store
         Form {
             Section {
-                Toggle("HD-Texturen anbieten", isOn: $store.config.textures.enabled)
-                Toggle("Nur Pakete für Spiele aus meiner Sammlung zeigen", isOn: $onlyOwned)
+                Toggle("Offer HD textures", isOn: $store.config.textures.enabled)
+                Toggle("Only show packs for games in my collection", isOn: $onlyOwned)
                     .disabled(!store.config.textures.enabled)
             } footer: {
-                Text("Geprüfte Pakete werden per Klick geladen, automatisch entpackt (zip, 7z, rar, tar) und in den richtigen Ordner des Emulators gelegt. Das Laden eigener Texturen wird dabei im Emulator eingeschaltet. Pro Spiel geht das auch in den Spieldetails.")
+                Text("Verified packs download with one click, are extracted automatically (zip, 7z, rar, tar) and placed in the emulator’s correct folder. Custom texture loading is switched on in the emulator. You can also do this per game in the game details.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if store.config.textures.enabled {
@@ -446,13 +495,13 @@ struct TextureSettings: View {
         Section {
             HStack {
                 if textures.isLoadingEnabled(for: key) {
-                    Label("Eigene Texturen werden geladen", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Custom textures are loaded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 } else {
-                    Label("Laden eigener Texturen ist aus", systemImage: "circle.dashed").foregroundStyle(.secondary)
-                    Button("Einschalten") { _ = textures.enableLoading(for: key) }
+                    Label("Custom texture loading is off", systemImage: "circle.dashed").foregroundStyle(.secondary)
+                    Button("Turn on") { _ = textures.enableLoading(for: key) }
                 }
                 Spacer()
-                Button("Ordner öffnen") {
+                Button("Open folder") {
                     let root = TextureService.rootURL(target, config: store.config)
                     try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                     NSWorkspace.shared.open(root)
@@ -460,7 +509,7 @@ struct TextureSettings: View {
             }
             .font(.callout)
             if packs.isEmpty {
-                Text(onlyOwned ? "Kein passendes Spiel in deiner Sammlung." : "Keine Pakete im Katalog.").foregroundStyle(.secondary)
+                Text(onlyOwned ? "No matching game in your collection." : "No packs in the catalog.").foregroundStyle(.secondary)
             }
             ForEach(packs) { pack in
                 TexturePackRow(pack: pack, game: ownedGame(for: pack), showGame: true)
@@ -492,7 +541,7 @@ struct TextureSettings: View {
                     if textures.status[pack.id]?.isBusy == true {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button("Laden") { textures.download(pack) }
+                        Button("Load") { textures.download(pack) }
                     }
                     Button { store.config.textures.packs.removeAll { $0.id == pack.id } } label: { Image(systemName: "trash") }
                         .buttonStyle(.borderless)
@@ -501,18 +550,18 @@ struct TextureSettings: View {
             TextField("Name", text: $newName)
             TextField("Download-URL", text: $newURL)
             HStack {
-                TextField("Zielordner", text: $newTarget)
-                Button("Wählen …") { if let p = choosePath(directory: true).first { newTarget = p } }
+                TextField("Target folder", text: $newTarget)
+                Button("Choose …") { if let p = choosePath(directory: true).first { newTarget = p } }
             }
             HStack {
-                Button("Hinzufügen") {
-                    store.config.textures.packs.append(TexturePack(id: UUID().uuidString, name: newName.isEmpty ? "Texturpaket" : newName,
+                Button("Add") {
+                    store.config.textures.packs.append(TexturePack(id: UUID().uuidString, name: newName.isEmpty ? "Texture pack" : newName,
                                                                    url: newURL, targetDir: newTarget, unzip: true))
                     newName = ""; newURL = ""
                 }
                 .disabled(newURL.isEmpty || newTarget.isEmpty)
                 Spacer()
-                Button("Katalog-Datei öffnen") {
+                Button("Open catalog file") {
                     let file = TextureCatalog.userFile
                     if !FileManager.default.fileExists(atPath: file.path) {
                         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -520,12 +569,12 @@ struct TextureSettings: View {
                     }
                     NSWorkspace.shared.open(file)
                 }
-                Button("Katalog neu laden") { textures.reloadCatalog() }
+                Button("Reload catalog") { textures.reloadCatalog() }
             }
         } header: {
-            Text("Eigene Quellen")
+            Text("Custom sources")
         } footer: {
-            Text("Eigene Pakete: Download-Adresse und Zielordner eintragen – Archive werden automatisch entpackt. Dauerhafte Katalog-Einträge gehören in textures.json (gleiches Format wie der eingebaute Katalog).")
+            Text("Custom packs: enter the download URL and target folder – archives are extracted automatically. Permanent catalog entries belong in textures.json (same format as the built-in catalog).")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -547,16 +596,16 @@ struct SkinSettings: View {
                 }
                 .padding(.vertical, 6)
             } header: {
-                Text("Theme wählen")
+                Text("Choose theme")
             } footer: {
-                Text("Ein Theme bestimmt Aufbau (Klassisch, Showcase, TV), Farben, Schrift und Hintergrund. Eigene Themes sind JSON-Dateien mit den Feldern layout, effect und colors – sie werden aus dem Theme-Ordner und aus einem Ordner „Skins“ neben deinem ROM-Ordner geladen.")
+                Text("A theme defines layout (Classic, Showcase, TV), colors, font and background. Custom themes are JSON files with the fields layout, effect and colors – they are loaded from the theme folder and from a “Skins” folder next to your ROM folder.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Eigene Themes") {
+            Section("Custom themes") {
                 HStack {
-                    Button("Theme-Datei importieren …") { skins.importSkin() }
-                    Button("Theme-Ordner öffnen") { skins.openFolder() }
-                    Button("Neu laden") { skins.reload(libraryFolders: []) }
+                    Button("Import theme file …") { skins.importSkin() }
+                    Button("Open theme folder") { skins.openFolder() }
+                    Button("Reload") { skins.reload(libraryFolders: []) }
                 }
                 if let error = skins.lastError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
@@ -567,7 +616,7 @@ struct SkinSettings: View {
     }
 }
 
-/// Vorschau eines Themes: zeigt Aufbau, Farben, Schrift und Effekt im Kleinen.
+/// Theme preview: shows layout, colors, font and effect in miniature.
 struct SkinPreview: View {
     let skin: Skin
     let selected: Bool
@@ -671,7 +720,7 @@ struct SkinPreview: View {
     }
 }
 
-// MARK: - Spielen
+// MARK: - Play
 
 struct GameSettings: View {
     @Environment(ConfigStore.self) private var store
@@ -684,33 +733,33 @@ struct GameSettings: View {
         let game = gameBinding
         Form {
             Section {
-                Picker("Spiele starten", selection: game.mode) {
-                    Text("Im Fenster").tag("window")
-                    Text("Im Vollbild").tag("fullscreen")
+                Picker("Launch games", selection: game.mode) {
+                    Text("Windowed").tag("window")
+                    Text("Fullscreen").tag("fullscreen")
                 }
                 .pickerStyle(.segmented)
-                Toggle("Spielleiste anzeigen (Pause, Speichern, Shader, Auflösung, Lautstärke …)", isOn: game.showGameBar)
-                Toggle("Bildfrequenz (FPS) anzeigen", isOn: game.showFPS)
+                Toggle("Show game bar (pause, save, shader, resolution, volume …)", isOn: game.showGameBar)
+                Toggle("Show frame rate (FPS)", isOn: game.showFPS)
             } header: {
-                Text("Spielfenster")
+                Text("Game window")
             } footer: {
-                Text("Die Spielleiste erscheint, sobald du die Maus bewegst, und verschwindet, wenn sie ruht – wie bei VLC. Am Griff links lässt sie sich frei verschieben. Die PS-Taste öffnet sie ebenfalls. „Vollbild“ in der Leiste schaltet um. Volle Steuerung gibt es bei RetroArch-Systemen; PCSX2 und Dolphin bieten dort „Beenden“.")
+                Text("The game bar appears when you move the mouse and hides when it rests – like VLC. Drag the handle on the left to move it. The PS button opens it too. “Fullscreen” in the bar toggles the mode. Full control is available for RetroArch systems; PCSX2 and Dolphin offer “Quit” there.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
-                Picker("Standard-Shader", selection: game.defaultShader) {
+                Picker("Default shader", selection: game.defaultShader) {
                     ForEach(ShaderPreset.all) { preset in
-                        Text(preset.isInstalled ? preset.name : "\(preset.name) (nicht installiert)").tag(preset.id)
+                        Text(preset.isInstalled ? preset.name : "\(preset.name) (not installed)").tag(preset.id)
                     }
                 }
-                Text("Handhelds bekommen automatisch ein passendes Display-Raster, 3D-Systeme nutzen statt Shader die höhere interne Auflösung.")
+                Text("Handhelds automatically get a matching display grid; 3D systems use higher internal resolution instead of shaders.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: {
-                Text("Bildqualität")
+                Text("Image quality")
             }
 
-            Section("Pro System") {
+            Section("Per system") {
                 ForEach(store.config.systems.filter { $0.enabled && store.config.emulators[$0.emulator]?.shaderArgs != nil }) { system in
                     HStack {
                         SystemLogoPanel(system: system, radius: 6, padding: 4)

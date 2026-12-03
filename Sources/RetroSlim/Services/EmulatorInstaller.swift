@@ -9,7 +9,7 @@ struct GitHubRelease: Decodable {
     }
 }
 
-/// Findet installierte Emulatoren und installiert fehlende mit einem Klick (offizielle Quellen, Ziel: ~/Applications).
+/// Finds installed emulators and installs missing ones with one click (official sources, target: ~/Applications).
 @MainActor @Observable
 final class EmulatorInstaller {
     enum State: Equatable {
@@ -20,28 +20,28 @@ final class EmulatorInstaller {
     }
 
     var states: [String: State] = [:]
-    /// 0…1 für den laufenden Download, nil = unbestimmt.
+    /// 0…1 for the running download, nil = indeterminate.
     var progress: Double?
     var isBusy: Bool { _ = busyToken; return current != nil }
 
     @ObservationIgnored private var current: Task<Void, Never>? {
         didSet { busyToken += 1 }
     }
-    /// Nur damit SwiftUI Änderungen an `current` bemerkt.
+    /// Only so SwiftUI notices changes to `current`.
     var busyToken = 0
 
     func state(_ key: String) -> State { states[key] ?? .idle }
 
-    /// Kurzer Text zum aktuellen Arbeitsschritt.
+    /// Short text for the current step.
     var statusLine: String {
         _ = busyToken
         for key in states.keys.sorted() { if case .working(let text) = states[key] { return text } }
-        return isBusy ? "Wird vorbereitet …" : ""
+        return isBusy ? "Preparing …" : ""
     }
 
     // MARK: Steuerung
 
-    /// Startet die komplette Einrichtung im Hintergrund (Emulatoren, Cores, Zusatzdateien).
+    /// Starts the complete setup in the background (emulators, cores, assets).
     func startSetUp(systems: [SystemConfig], store: ConfigStore) {
         perform { await self.setUp(systems: systems, store: store) }
     }
@@ -62,7 +62,7 @@ final class EmulatorInstaller {
         current?.cancel()
         current = nil
         progress = nil
-        for (key, state) in states { if case .working = state { states[key] = .failed("Abgebrochen") } }
+        for (key, state) in states { if case .working = state { states[key] = .failed("Cancelled") } }
     }
 
     private func perform(_ work: @escaping @Sendable @MainActor () async -> Void) {
@@ -76,7 +76,7 @@ final class EmulatorInstaller {
 
     // MARK: Suche
 
-    /// Sucht alle Emulatoren und trägt gefundene Pfade in die Konfiguration ein.
+    /// Searches all emulators and writes found paths into the configuration.
     func detectAll(store: ConfigStore) {
         let emulators = store.config.emulators
         Task {
@@ -101,15 +101,15 @@ final class EmulatorInstaller {
             if Task.isCancelled { return }
             guard let emu = store.config.emulators[key] else { continue }
             if LaunchPlanner.executable(inApp: emu.path) == nil {
-                states[key] = .working("Suche \(emu.name) auf diesem Mac …")
+                states[key] = .working("Looking for \(emu.name) on this Mac …")
                 let path = await Task.detached { LaunchPlanner.locate(emu) }.value
                 if let path {
                     store.config.emulators[key]?.path = path
-                    states[key] = .done("Gefunden: \(path)")
+                    states[key] = .done("Found: \(path)")
                 } else if emu.install != nil {
                     await install(key: key, store: store)
                 } else {
-                    states[key] = .failed("Keine Download-Quelle")
+                    states[key] = .failed("No download source")
                 }
             }
         }
@@ -126,33 +126,33 @@ final class EmulatorInstaller {
 
     private func install(key: String, store: ConfigStore) async {
         guard let emu = store.config.emulators[key], let spec = emu.install else {
-            states[key] = .failed("Keine Download-Quelle konfiguriert.")
+            states[key] = .failed("No download source configured.")
             return
         }
-        states[key] = .working("\(emu.name): suche aktuelle Version …")
+        states[key] = .working("\(emu.name): looking for the latest version …")
         do {
             let url = try await Self.resolveDownloadURL(spec)
             let file = try await download(url, label: emu.name, key: key)
-            states[key] = .working("\(emu.name): wird installiert …")
+            states[key] = .working("\(emu.name): installing …")
             progress = nil
             let appPath = try await Task.detached { try Self.installApp(from: file) }.value
             store.config.emulators[key]?.path = appPath.abbreviatingTilde
             store.save()
-            states[key] = .done("Installiert")
+            states[key] = .done("Installed")
         } catch is CancellationError {
-            states[key] = .failed("Abgebrochen")
+            states[key] = .failed("Cancelled")
         } catch {
             states[key] = .failed(Self.describe(error))
         }
     }
 
-    /// Ist der RetroArch-Core vorhanden?
+    /// Is the RetroArch core present?
     nonisolated static func coreInstalled(_ core: String, config: AppConfig) -> Bool {
         let dir = (config.emulators["retroarch"]?.coresDir ?? "~/Library/Application Support/RetroArch/cores").expandingTilde
         return FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent("\(core)_libretro.dylib"))
     }
 
-    /// Fehlenden Core beim Spielstart automatisch laden.
+    /// Download a missing core automatically at game launch.
     func ensureCore(_ core: String, store: ConfigStore) async -> Bool {
         if Self.coreInstalled(core, config: store.config) { return true }
         await installCores([core], store: store)
@@ -166,7 +166,7 @@ final class EmulatorInstaller {
         guard !missing.isEmpty else { return }
         var failed: [String] = []
         for (index, core) in missing.enumerated() {
-            if Task.isCancelled { states["cores"] = .failed("Abgebrochen"); return }
+            if Task.isCancelled { states["cores"] = .failed("Cancelled"); return }
             do {
                 guard let url = URL(string: template.replacingOccurrences(of: "{core}", with: core)) else { continue }
                 let file = try await download(url, label: "Core \(index + 1)/\(missing.count) \(core)", key: "cores")
@@ -176,14 +176,14 @@ final class EmulatorInstaller {
             }
         }
         progress = nil
-        states["cores"] = failed.isEmpty ? .done("\(missing.count) Cores installiert") : .failed("Nicht geladen: \(failed.joined(separator: ", "))")
+        states["cores"] = failed.isEmpty ? .done("\(missing.count) cores installed") : .failed("Not loaded: \(failed.joined(separator: ", "))")
     }
 
     private func installAssets(key: String, store: ConfigStore, force: Bool) async {
         guard let assets = store.config.emulators[key]?.assets, !assets.isEmpty else { return }
         var failed: [String] = []
         for asset in assets {
-            if Task.isCancelled { states["assets"] = .failed("Abgebrochen"); return }
+            if Task.isCancelled { states["assets"] = .failed("Cancelled"); return }
             let target = URL(fileURLWithPath: asset.targetDir.expandingTilde, isDirectory: true)
             let contents = (try? FileManager.default.contentsOfDirectory(atPath: target.path))?.filter { !$0.hasPrefix(".") } ?? []
             if !force && !contents.isEmpty { continue }
@@ -196,12 +196,12 @@ final class EmulatorInstaller {
             }
         }
         progress = nil
-        states["assets"] = failed.isEmpty ? .done("Zusatzdateien aktuell") : .failed("Nicht geladen: \(failed.joined(separator: ", "))")
+        states["assets"] = failed.isEmpty ? .done("Assets up to date") : .failed("Not loaded: \(failed.joined(separator: ", "))")
     }
 
-    /// Lädt mit Fortschrittsanzeige („Lade RetroArch … 120 / 480 MB“).
+    /// Downloads with progress display (“Loading RetroArch … 120 / 480 MB”).
     private func download(_ url: URL, label: String, key: String) async throws -> URL {
-        states[key] = .working("Lade \(label) …")
+        states[key] = .working("Loading \(label) …")
         progress = 0
         let last = LastValue()
         return try await Self.download(url) { [weak self] done, total in
@@ -211,10 +211,10 @@ final class EmulatorInstaller {
                 guard let self else { return }
                 if total > 0 {
                     self.progress = Double(done) / Double(total)
-                    self.states[key] = .working("Lade \(label) … \(mb) / \(Int(total / 1_000_000)) MB")
+                    self.states[key] = .working("Loading \(label) … \(mb) / \(Int(total / 1_000_000)) MB")
                 } else {
                     self.progress = nil
-                    self.states[key] = .working("Lade \(label) … \(mb) MB")
+                    self.states[key] = .working("Loading \(label) … \(mb) MB")
                 }
             }
         }
@@ -223,23 +223,23 @@ final class EmulatorInstaller {
     static func describe(_ error: Error) -> String {
         if let urlError = error as? URLError {
             switch urlError.code {
-            case .notConnectedToInternet: return "Keine Internetverbindung"
-            case .timedOut: return "Zeitüberschreitung – Server antwortet nicht"
-            case .cannotFindHost, .cannotConnectToHost: return "Server nicht erreichbar"
-            default: return "Netzwerkfehler (\(urlError.code.rawValue))"
+            case .notConnectedToInternet: return "No internet connection"
+            case .timedOut: return "Timeout – server not responding"
+            case .cannotFindHost, .cannotConnectToHost: return "Server unreachable"
+            default: return "Network error (\(urlError.code.rawValue))"
             }
         }
         return error.localizedDescription
     }
 
-    // MARK: Download-Logik (ohne UI-Zustand)
+    // MARK: Download logic (without UI state)
 
     nonisolated static func fetchText(_ url: URL) async throws -> String {
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.setValue("RetroSlim/2.0 (macOS)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            throw SimpleError("\(url.host ?? "Server") antwortete mit HTTP \(http.statusCode)")
+            throw SimpleError("\(url.host ?? "Server") responded with HTTP \(http.statusCode)")
         }
         return String(decoding: data, as: UTF8.self)
     }
@@ -264,14 +264,14 @@ final class EmulatorInstaller {
                let url = URL(string: asset.browser_download_url) {
                 return url
             }
-            throw SimpleError("Keine macOS-Datei im aktuellen Release von \(repo) gefunden.")
+            throw SimpleError("No macOS file found in the latest release of \(repo).")
         case "page":
             guard let page = spec.url.flatMap({ URL(string: $0) }), let pattern = spec.linkPattern else { break }
             let html = try await fetchText(page)
             if let link = matches(pattern, in: html).first, let url = URL(string: link, relativeTo: page)?.absoluteURL {
                 return url
             }
-            throw SimpleError("Download-Link auf \(page.host ?? "der Seite") nicht gefunden.")
+            throw SimpleError("Download link not found on \(page.host ?? "the page").")
         case "versioned":
             if let listURL = spec.versionsUrl.flatMap({ URL(string: $0) }), let pattern = spec.versionPattern, let template = spec.urlTemplate {
                 let html = (try? await fetchText(listURL)) ?? ""
@@ -286,10 +286,10 @@ final class EmulatorInstaller {
         default:
             break
         }
-        throw SimpleError("Download-Quelle unvollständig konfiguriert.")
+        throw SimpleError("Download source is incompletely configured.")
     }
 
-    /// Download mit Fortschritt; abbrechbar; Datei behält ihre Endung.
+    /// Download with progress; cancellable; the file keeps its extension.
     nonisolated static func download(_ url: URL, progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }) async throws -> URL {
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.setValue("RetroSlim/2.0 (macOS)", forHTTPHeaderField: "User-Agent")
@@ -306,7 +306,7 @@ final class EmulatorInstaller {
         }
     }
 
-    /// Führt ein Hilfsprogramm aus; bricht nach `timeout` Sekunden ab.
+    /// Runs a helper program; aborts after `timeout` seconds.
     @discardableResult
     nonisolated static func run(_ tool: String, _ args: [String], input: String? = nil, timeout: TimeInterval = 300) throws -> String {
         let p = Process()
@@ -330,19 +330,19 @@ final class EmulatorInstaller {
         while p.isRunning {
             if Date() > deadline {
                 p.terminate()
-                throw SimpleError("\((tool as NSString).lastPathComponent) reagiert nicht (Zeitüberschreitung).")
+                throw SimpleError("\((tool as NSString).lastPathComponent) is not responding (timeout).")
             }
             Thread.sleep(forTimeInterval: 0.2)
         }
         try? handle.close()
         let text = (try? String(contentsOf: outFile, encoding: .utf8)) ?? ""
         guard p.terminationStatus == 0 else {
-            throw SimpleError("\((tool as NSString).lastPathComponent) fehlgeschlagen: \(text.suffix(300))")
+            throw SimpleError("\((tool as NSString).lastPathComponent) failed: \(text.suffix(300))")
         }
         return text
     }
 
-    /// Sucht die .app in einer .dmg/.zip/.tar.*/.7z und kopiert sie nach ~/Applications.
+    /// Finds the .app in a .dmg/.zip/.tar.*/.7z and copies it to ~/Applications.
     nonisolated static func installApp(from file: URL) throws -> String {
         let work = file.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: work) }
@@ -365,18 +365,18 @@ final class EmulatorInstaller {
             try run("/usr/bin/ditto", ["-x", "-k", file.path, extractDir.path])
             searchRoot = extractDir
         } else {
-            // tar.xz, tar.gz, 7z – das macOS-tar (libarchive) kann alle
+            // tar.xz, tar.gz, 7z – macOS tar (libarchive) handles them all
             try run("/usr/bin/tar", ["-xf", file.path, "-C", extractDir.path])
             searchRoot = extractDir
         }
 
         guard let app = findApp(in: searchRoot, depth: 4) else {
-            throw SimpleError("Im Download wurde keine App gefunden.")
+            throw SimpleError("No app found in the download.")
         }
         let destDir = AppPaths.userApplications
         try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
         var name = app.lastPathComponent
-        // „PCSX2-v2.8.2.app“ → „PCSX2.app“ für stabile Pfade
+        // “PCSX2-v2.8.2.app” → “PCSX2.app” for stable paths
         if let dash = name.range(of: "-v"), name.hasSuffix(".app") { name = String(name[..<dash.lowerBound]) + ".app" }
         let dest = destDir.appendingPathComponent(name)
         if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
@@ -394,7 +394,7 @@ final class EmulatorInstaller {
         return nil
     }
 
-    /// Entpackt eine Zip in einen Ordner. Enthält sie nur einen gleichnamigen Ordner, wird dessen Inhalt übernommen.
+    /// Extracts a zip into a folder. If it contains only one folder of the same name, its content is taken.
     nonisolated static func unzip(_ file: URL, into target: URL, flattenSingleFolder: Bool) throws {
         let work = file.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: work) }
@@ -416,11 +416,11 @@ final class EmulatorInstaller {
     }
 }
 
-/// Merkt sich den letzten Wert (thread-sicher), um Fortschritts-Updates zu drosseln.
+/// Remembers the last value (thread-safe) to throttle progress updates.
 final class LastValue: @unchecked Sendable {
     private var value = -1
     private let lock = NSLock()
-    /// Setzt den neuen Wert und gibt den alten zurück.
+    /// Sets the new value and returns the old one.
     func swap(_ new: Int) -> Int {
         lock.lock(); defer { lock.unlock() }
         let old = value
@@ -429,7 +429,7 @@ final class LastValue: @unchecked Sendable {
     }
 }
 
-/// Empfängt Download-Fortschritt und verschiebt die fertige Datei in einen eigenen Arbeitsordner.
+/// Receives download progress and moves the finished file into its own working folder.
 final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     let progress: @Sendable (Int64, Int64) -> Void
     var continuation: CheckedContinuation<URL, Error>?
@@ -454,7 +454,7 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked S
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         if let http = downloadTask.response as? HTTPURLResponse, http.statusCode != 200 {
-            finish(.failure(SimpleError("Download fehlgeschlagen (HTTP \(http.statusCode))")))
+            finish(.failure(SimpleError("Download failed (HTTP \(http.statusCode))")))
             return
         }
         do {

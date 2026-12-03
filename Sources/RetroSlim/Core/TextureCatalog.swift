@@ -1,7 +1,7 @@
 import Foundation
 
-/// Katalog geprüfter HD-Texturpakete (Support/textures.json, eingebettet) plus eigene Einträge
-/// aus ~/Library/Application Support/RetroSlim/textures.json.
+/// Catalog of verified HD texture packs (Support/textures.json, embedded) plus own entries
+/// from ~/Library/Application Support/RetroSlim/textures.json.
 struct TextureCatalog: Codable {
     var emulators: [String: TextureTarget]
     var packs: [HDTexturePack]
@@ -12,7 +12,7 @@ struct TextureCatalog: Codable {
 
     static var userFile: URL { AppPaths.support.appendingPathComponent("textures.json") }
 
-    /// Eingebauter Katalog, ergänzt (und ggf. überschrieben) durch die eigene Datei.
+    /// Built-in catalog, extended (and possibly overridden) by the own file.
     static func load() -> TextureCatalog {
         var catalog = builtIn
         if let data = try? Data(contentsOf: userFile), let own = try? JSONDecoder().decode(TextureCatalog.self, from: data) {
@@ -25,7 +25,7 @@ struct TextureCatalog: Codable {
         return catalog
     }
 
-    /// Pakete, die zu einem Spiel passen (System + Titel).
+    /// Packs that match a game (system + title).
     func packs(for game: Game) -> [HDTexturePack] {
         let key = game.title.normalizedKey
         return packs.filter { pack in
@@ -39,15 +39,15 @@ struct TextureCatalog: Codable {
 
 struct TextureTarget: Codable, Equatable {
     var name: String
-    /// Texturordner des Emulators ({bios} = BIOS-/System-Ordner von RetroArch)
+    /// The emulator's texture folder ({bios} = RetroArch's BIOS/system folder)
     var root: String
     var systems: [String]
-    /// Emulator (und ggf. Core), mit dem die Texturen genutzt werden
+    /// Emulator (and possibly core) that uses the textures
     var emulator: String
     var core: String?
-    /// Einstellungen, die das Laden eigener Texturen einschalten
+    /// Settings that switch on loading custom textures
     var enable: [IniPatch]
-    /// Grund, warum Pakete für diesen Emulator derzeit nicht nutzbar sind (Installieren gesperrt)
+    /// Reason why packs for this emulator can't be used right now (install disabled)
     var unavailable: String?
 }
 
@@ -55,11 +55,11 @@ struct HDTexturePack: Codable, Equatable, Identifiable, Hashable {
     var id: String
     var title: String
     var system: String
-    /// Schlüssel in `TextureCatalog.emulators`
+    /// Key in `TextureCatalog.emulators`
     var emulator: String
-    /// Titel ohne Sonderzeichen (normalizedKey), z. B. „wipeoutfusion“
+    /// Title without special characters (normalizedKey), e.g. “wipeoutfusion”
     var match: [String]
-    /// Spiel-ID je Region („USA“, „Europe“, „Japan“, „Asia“) oder „*“ für alle
+    /// Game ID per region (“USA”, “Europe”, “Japan”, “Asia”) or “*” for all
     var ids: [String: String]
     var author: String?
     var page: String?

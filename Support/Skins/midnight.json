@@ -1,8 +1,8 @@
 {
   "id": "midnight",
   "order": 5,
-  "name": "Mitternacht",
-  "description": "Tiefes Schwarz, kühles Blau und ein Hauch Polarlicht – für lange Abende.",
+  "name": "Midnight",
+  "description": "Deep black, cool blue and a hint of aurora – for long evenings.",
   "appearance": "dark",
   "font": "default",
   "cornerRadius": 18,

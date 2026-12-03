@@ -1,10 +1,10 @@
 import AppKit
 import ObjectiveC
 
-/// Klicks in ein inaktives Fenster (Hauptfenster oder Spielleiste) sofort auslösen,
-/// statt das Fenster beim ersten Klick nur zu aktivieren.
-/// SwiftUI-Ansichten lehnen den „ersten Klick“ ab; vor der Zustellung des Klicks
-/// wird deshalb die getroffene SwiftUI-Klasse einmalig auf acceptsFirstMouse = true gestellt.
+/// Clicks into an inactive window (main window or game bar) act immediately
+/// instead of only activating the window on the first click.
+/// SwiftUI views refuse the “first mouse”; so before the click is delivered,
+/// the hit SwiftUI class is switched to acceptsFirstMouse = true once.
 @MainActor
 enum FirstMouse {
     private static var monitor: Any?
@@ -24,7 +24,7 @@ enum FirstMouse {
         }
     }
 
-    /// Nur SwiftUI-eigene Klassen anpassen (z. B. NSHostingView<…>), keine AppKit-Steuerelemente.
+    /// Only adjust SwiftUI's own classes (e.g. NSHostingView<…>), no AppKit controls.
     static func patch(_ cls: AnyClass) {
         let id = ObjectIdentifier(cls)
         guard !patched.contains(id) else { return }

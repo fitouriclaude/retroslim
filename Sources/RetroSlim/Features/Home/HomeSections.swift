@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Rubriken der Startseite unter dem Titelbild – Reihenfolge und Sichtbarkeit stellt man in den Einstellungen ein.
+/// Home page sections below the hero – order and visibility are set in Settings.
 enum HomeSection: String, CaseIterable, Identifiable {
     case recent, top100, favorites, systems, discover, homebrew, news
 
@@ -8,11 +8,11 @@ enum HomeSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .recent: return "Zuletzt gespielt"
+        case .recent: return "Recently played"
         case .top100: return "Top 100"
-        case .favorites: return "Favoriten"
-        case .systems: return "Systeme"
-        case .discover: return "Entdecken"
+        case .favorites: return "Favorites"
+        case .systems: return "Systems"
+        case .discover: return "Discover"
         case .homebrew: return "Homebrew"
         case .news: return "Retronews"
         }
@@ -20,13 +20,13 @@ enum HomeSection: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .recent: return "Genau da weitermachen, wo du aufgehört hast"
-        case .top100: return "Die besten Spiele aller Zeiten aus deiner Sammlung"
-        case .favorites: return "Deine Lieblingsspiele"
-        case .systems: return "Deine Sammlung nach Konsole"
-        case .discover: return "Jeden Tag eine neue Auswahl"
-        case .homebrew: return "Neue Spiele für alte Konsolen"
-        case .news: return "Aus der Retro-Szene"
+        case .recent: return "Pick up right where you left off"
+        case .top100: return "The best games of all time from your collection"
+        case .favorites: return "Your favorites"
+        case .systems: return "Your collection by console"
+        case .discover: return "A new pick every day"
+        case .homebrew: return "New games for old consoles"
+        case .news: return "From the retro scene"
         }
     }
 
@@ -61,7 +61,7 @@ struct HomeSectionEntry: Identifiable, Equatable {
     var id: String { section.id }
 }
 
-/// Gespeichert als Text in den Benutzereinstellungen, z. B. "recent,top100,-favorites,…" („-“ = ausgeblendet).
+/// Stored as text in the user defaults, e.g. "recent,top100,-favorites,…" (“-” = hidden).
 enum HomeSectionOrder {
     static let key = "homeSections"
 
@@ -73,7 +73,7 @@ enum HomeSectionOrder {
                   !list.contains(where: { $0.section == section }) else { continue }
             list.append(HomeSectionEntry(section: section, visible: !hidden))
         }
-        // Neue Rubriken (oder leere Einstellung): hinten anhängen, sichtbar
+        // New sections (or empty setting): append at the end, visible
         for section in HomeSection.allCases where !list.contains(where: { $0.section == section }) {
             list.append(HomeSectionEntry(section: section, visible: true))
         }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Eine verschiebbare Rubrik einer Seite.
+/// A movable section of a page.
 struct PageSectionInfo: Identifiable {
     let id: String
     let title: String
@@ -9,7 +9,7 @@ struct PageSectionInfo: Identifiable {
     let tint: Color
 }
 
-/// Seiten mit Rubriken – Reihenfolge und Sichtbarkeit stellt man in den Einstellungen unter „Seiten“ ein.
+/// Pages with sections – order and visibility are set in Settings under “Pages”.
 enum SectionPage: String, CaseIterable, Identifiable {
     case home, homebrew, news, top100, system, detail
 
@@ -17,25 +17,25 @@ enum SectionPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: return "Startseite"
+        case .home: return "Home"
         case .homebrew: return "Homebrew"
         case .news: return "Retronews"
         case .top100: return "Top 100"
-        case .system: return "Systemseiten"
-        case .detail: return "Spieldetails"
+        case .system: return "System pages"
+        case .detail: return "Game details"
         }
     }
 
     var hint: String {
         switch self {
-        case .home: return "Titelbild und Begrüßung bleiben immer oben."
-        case .homebrew, .news, .top100: return "Überschrift und „Aktualisieren“ bleiben immer oben."
-        case .system: return "Gilt für alle Konsolen. Überschrift und Logo bleiben immer oben."
-        case .detail: return "Reiter „Übersicht“ im Detail-Fenster. Titel, Cover und Knöpfe bleiben oben."
+        case .home: return "Hero and greeting always stay on top."
+        case .homebrew, .news, .top100: return "Heading and “Refresh” always stay on top."
+        case .system: return "Applies to all consoles. Heading and logo always stay on top."
+        case .detail: return "“Overview” tab in the detail window. Title, cover and buttons stay on top."
         }
     }
 
-    /// Schlüssel in den Benutzereinstellungen (Startseite: bisheriger Schlüssel)
+    /// Key in the user defaults (home page: the previous key)
     var key: String { self == .home ? HomeSectionOrder.key : "pageSections." + rawValue }
 
     var sections: [PageSectionInfo] {
@@ -44,35 +44,35 @@ enum SectionPage: String, CaseIterable, Identifiable {
             return HomeSection.allCases.map { PageSectionInfo(id: $0.rawValue, title: $0.title, detail: $0.detail, icon: $0.icon, tint: $0.tint) }
         case .homebrew:
             return [
-                PageSectionInfo(id: "hero", title: "Titelbild", detail: "Wechselnde Höhepunkte im Großformat", icon: "photo.fill", tint: .blue),
-                PageSectionInfo(id: "added", title: "Neu hinzugekommen", detail: "Seit der letzten Prüfung neu im Katalog", icon: "plus.circle.fill", tint: .green),
-                PageSectionInfo(id: "highlights", title: "Highlights", detail: "Die Perlen der Szene", icon: "star.fill", tint: .orange),
-                PageSectionInfo(id: "newest", title: "Neu erschienen", detail: "Frisch aus der Homebrew-Werkstatt", icon: "sparkles", tint: .teal),
-                PageSectionInfo(id: "platforms", title: "Nach System", detail: "Je eine Reihe für GB, GBC, GBA und NES", icon: "square.grid.2x2.fill", tint: .indigo),
-                PageSectionInfo(id: "news", title: "Homebrew-News", detail: "Meldungen aus der Homebrew-Szene", icon: "newspaper.fill", tint: .red),
+                PageSectionInfo(id: "hero", title: "Hero", detail: "Rotating highlights, large", icon: "photo.fill", tint: .blue),
+                PageSectionInfo(id: "added", title: "Recently added", detail: "New in the catalog since the last check", icon: "plus.circle.fill", tint: .green),
+                PageSectionInfo(id: "highlights", title: "Highlights", detail: "Gems of the scene", icon: "star.fill", tint: .orange),
+                PageSectionInfo(id: "newest", title: "Just released", detail: "Fresh from the homebrew workshop", icon: "sparkles", tint: .teal),
+                PageSectionInfo(id: "platforms", title: "By system", detail: "One row each for GB, GBC, GBA and NES", icon: "square.grid.2x2.fill", tint: .indigo),
+                PageSectionInfo(id: "news", title: "Homebrew-News", detail: "Stories from the homebrew scene", icon: "newspaper.fill", tint: .red),
             ]
         case .news:
             return [
-                PageSectionInfo(id: "top", title: "Top-Meldungen", detail: "Die drei neuesten im Großformat", icon: "star.square.fill", tint: .orange),
-                PageSectionInfo(id: "latest", title: "Neueste Meldungen", detail: "Alle weiteren Meldungen als Karten", icon: "square.grid.2x2.fill", tint: .blue),
+                PageSectionInfo(id: "top", title: "Top stories", detail: "The three latest, large", icon: "star.square.fill", tint: .orange),
+                PageSectionInfo(id: "latest", title: "Latest stories", detail: "All other stories as cards", icon: "square.grid.2x2.fill", tint: .blue),
             ]
         case .top100:
             return [
-                PageSectionInfo(id: "filter", title: "Filter", detail: "Systeme und „Nur meine Sammlung“", icon: "line.3.horizontal.decrease.circle.fill", tint: .gray),
-                PageSectionInfo(id: "list", title: "Bestenliste", detail: "Die 100 besten Spiele", icon: "trophy.fill", tint: .orange),
+                PageSectionInfo(id: "filter", title: "Filter", detail: "Systems and “Only my collection”", icon: "line.3.horizontal.decrease.circle.fill", tint: .gray),
+                PageSectionInfo(id: "list", title: "Top list", detail: "The 100 best games", icon: "trophy.fill", tint: .orange),
             ]
         case .system:
             return [
-                PageSectionInfo(id: "setup", title: "Einrichtung", detail: "Hinweise, wenn Emulator, Core oder BIOS fehlen", icon: "wrench.and.screwdriver.fill", tint: .orange),
-                PageSectionInfo(id: "games", title: "Spiele", detail: "Raster mit allen Spielen der Konsole", icon: "square.grid.3x3.fill", tint: .blue),
+                PageSectionInfo(id: "setup", title: "Setup", detail: "Hints when an emulator, core or BIOS is missing", icon: "wrench.and.screwdriver.fill", tint: .orange),
+                PageSectionInfo(id: "games", title: "Games", detail: "Grid with all games of the console", icon: "square.grid.3x3.fill", tint: .blue),
             ]
         case .detail:
             return [
-                PageSectionInfo(id: "summary", title: "Beschreibung", detail: "Text aus Wikipedia", icon: "text.alignleft", tint: .blue),
-                PageSectionInfo(id: "facts", title: "Eckdaten", detail: "Entwickler, Jahr, Spielzeit, Datei …", icon: "list.bullet.rectangle.fill", tint: .indigo),
-                PageSectionInfo(id: "cheats", title: "Cheats", detail: "Codes aus der libretro-Datenbank", icon: "wand.and.stars", tint: .purple),
-                PageSectionInfo(id: "saves", title: "Spielstände", detail: "Importieren und exportieren", icon: "externaldrive.fill", tint: .teal),
-                PageSectionInfo(id: "textures", title: "HD-Texturen", detail: "Texturpakete, wenn vorhanden", icon: "sparkles.rectangle.stack.fill", tint: .orange),
+                PageSectionInfo(id: "summary", title: "Description", detail: "Text from Wikipedia", icon: "text.alignleft", tint: .blue),
+                PageSectionInfo(id: "facts", title: "Key facts", detail: "Developer, year, playtime, file …", icon: "list.bullet.rectangle.fill", tint: .indigo),
+                PageSectionInfo(id: "cheats", title: "Cheats", detail: "Codes from the libretro database", icon: "wand.and.stars", tint: .purple),
+                PageSectionInfo(id: "saves", title: "Saves", detail: "Import and export", icon: "externaldrive.fill", tint: .teal),
+                PageSectionInfo(id: "textures", title: "HD textures", detail: "Texture packs, if available", icon: "sparkles.rectangle.stack.fill", tint: .orange),
             ]
         }
     }
@@ -83,7 +83,7 @@ struct PageSectionEntry: Identifiable, Equatable {
     var visible: Bool
 }
 
-/// Gespeichert als Text, z. B. "latest,-top" („-“ = ausgeblendet). Unbekanntes fällt weg, Neues kommt sichtbar hinten dazu.
+/// Stored as text, e.g. "latest,-top" (“-” = hidden). Unknown entries drop out, new ones are appended visible.
 enum PageSectionOrder {
     static func entries(_ page: SectionPage, _ raw: String) -> [PageSectionEntry] {
         let known: [String] = page.sections.map(\.id)
@@ -109,22 +109,22 @@ enum PageSectionOrder {
     }
 }
 
-// MARK: - Einstellungen
+// MARK: - Settings
 
-/// Reiter „Seiten“: Seite wählen, darunter die Rubriken per Drag & Drop sortieren und ein- oder ausblenden.
+/// “Pages” tab: choose a page, below it sort the sections by drag & drop and show or hide them.
 struct PageSectionsSettings: View {
     @State private var page: SectionPage = .home
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Rubriken der Seiten").font(.system(size: 15, weight: .semibold))
-                Text("Seite wählen, dann zum Sortieren an den Griffen ziehen und mit dem Schalter aus- oder einblenden.")
+                Text("Page sections").font(.system(size: 15, weight: .semibold))
+                Text("Choose a page, then drag the handles to reorder and use the switch to show or hide.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Picker("Seite", selection: $page) {
+            Picker("Page", selection: $page) {
                 ForEach(SectionPage.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -162,11 +162,11 @@ private struct PageSectionList: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
             HStack {
-                Text("\(entries.filter(\.visible).count) von \(entries.count) Rubriken sichtbar")
+                Text("\(entries.filter(\.visible).count) of \(entries.count) sections visible")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Standard wiederherstellen") {
+                Button("Restore default") {
                     withAnimation(.snappy) { entries = PageSectionOrder.entries(page, "") }
                     raw = ""
                     UserDefaults.standard.removeObject(forKey: page.key)

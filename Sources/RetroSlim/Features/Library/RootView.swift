@@ -53,13 +53,13 @@ struct RootView: View {
         .onChange(of: store.config.libraryFolders) { skins.reload(libraryFolders: store.config.libraryFolders) }
         .foregroundStyle(Theme.text)
         .tint(Theme.accent)
-        // Skin-Wechsel: Oberfläche komplett neu aufbauen
+        // Skin switch: rebuild the whole interface
         .id(skins.revision)
     }
 
     // MARK: Popups
 
-    /// Spieldetails und andere Popups über dem ganzen Fenster – Klick daneben schließt.
+    /// Game details and other popups above the whole window – a click next to them closes.
     private var popupLayer: some View {
         ZStack {
             if let game = detailGame {
@@ -87,23 +87,23 @@ struct RootView: View {
         } detail: {
             detail
         }
-        .searchable(text: $search, placement: .toolbar, prompt: "Spiele suchen")
+        .searchable(text: $search, placement: .toolbar, prompt: "Search games")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { surprise() } label: { Label("Zufallsspiel", systemImage: "dice") }
-                    .help("Überrasch mich – ein zufälliges Spiel aus deiner Sammlung")
+                Button { surprise() } label: { Label("Random game", systemImage: "dice") }
+                    .help("Surprise me – a random game from your collection")
                     .disabled(library.allGames.isEmpty)
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { library.scan(config: store.config) } label: { Label("Neu scannen", systemImage: "arrow.clockwise") }
-                    .help("Bibliothek neu scannen (⌘R)")
+                Button { library.scan(config: store.config) } label: { Label("Rescan", systemImage: "arrow.clockwise") }
+                    .help("Rescan library (⌘R)")
                     .disabled(library.isScanning)
             }
         }
         .overlay { popupLayer }
         .alert(launcher.error?.title ?? "", isPresented: errorBinding, presenting: launcher.error) { error in
             if let key = error.missingEmulator {
-                Button("Jetzt einrichten") {
+                Button("Set up now") {
                     let systems = store.config.systems.filter { $0.emulator == key && $0.enabled }
                     installer.startSetUp(systems: systems, store: store)
                 }
@@ -114,7 +114,7 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) { statusOverlay }
         .onChange(of: route) { selection = nil }
-        // Suchen auf Seiten ohne eigene Trefferliste (News, Top 100) zeigt die Ergebnisse auf der Startseite
+        // Searching on pages without their own result list (news, Top 100) shows the results on the home page
         .onChange(of: search) {
             guard !search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             switch route ?? .home {
@@ -124,7 +124,7 @@ struct RootView: View {
         }
     }
 
-    /// Nur Änderungen, die die Erkennung betreffen, lösen einen neuen Scan aus (nicht Shader o. Ä.).
+    /// Only changes that affect detection trigger a new scan (not shaders etc.).
     private var scanSignature: [String] {
         store.config.systems.map { "\($0.id)|\($0.enabled)|\($0.folder)|\($0.extensions)|\($0.aliases ?? [])|\($0.directoryMarker ?? "")" }
             + store.config.ignoreFolders
@@ -134,7 +134,7 @@ struct RootView: View {
         Binding(get: { launcher.error != nil }, set: { if !$0 { launcher.error = nil } })
     }
 
-    // MARK: Seitenleiste
+    // MARK: Sidebar
 
     private var systemsWithGames: [SystemConfig] {
         let list = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
@@ -144,18 +144,18 @@ struct RootView: View {
     private var sidebar: some View {
         List(selection: $route) {
             Section {
-                Label("Startseite", systemImage: "house").tag(Route.home)
+                Label("Home", systemImage: "house").tag(Route.home)
                 Label("Top 100", systemImage: "trophy").tag(Route.top100)
                 if store.config.homebrew?.enabled ?? false {
                     Label("Homebrew", systemImage: "sparkles").tag(Route.homebrew)
                 }
-                Label("Favoriten", systemImage: "heart")
+                Label("Favorites", systemImage: "heart")
                     .badge(userData.favorites(from: library.allGames).count)
                     .tag(Route.favorites)
-                Label("Zuletzt gespielt", systemImage: "clock").tag(Route.recent)
+                Label("Recently played", systemImage: "clock").tag(Route.recent)
             }
-            Section("Systeme") {
-                // Nur der Name – klar gesetzt, ohne Symbol davor
+            Section("Systems") {
+                // Name only – clearly set, without a symbol in front
                 ForEach(systemsWithGames) { system in
                     Text(system.name)
                         .font(.system(size: 14, weight: .medium, design: Theme.fontDesign))
@@ -165,7 +165,7 @@ struct RootView: View {
                 }
             }
             Section {
-                Label("Alle Spiele", systemImage: "square.grid.3x3.fill")
+                Label("All games", systemImage: "square.grid.3x3.fill")
                     .badge(library.totalCount)
                     .tag(Route.all)
                 if store.config.news?.enabled ?? false {
@@ -183,19 +183,19 @@ struct RootView: View {
         VStack(alignment: .leading, spacing: 8) {
             if enrichment.isRunning {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(enrichment.phase.isEmpty ? "Daten" : enrichment.phase) werden geladen …").font(.caption.weight(.medium))
+                    Text("Loading \(enrichment.phase.isEmpty ? "data" : enrichment.phase) …").font(.caption.weight(.medium))
                     ProgressView(value: enrichment.progress).controlSize(.small)
-                    Text("\(enrichment.done) von \(enrichment.total)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(enrichment.done) of \(enrichment.total)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                 }
             } else if library.isScanning {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Bibliothek wird gescannt …").font(.caption) }
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Scanning library …").font(.caption) }
             }
             if installer.isBusy {
                 InstallerProgress(compact: true)
             }
             HStack(spacing: 6) {
                 Image(systemName: controller.connectedName == nil ? "gamecontroller" : "gamecontroller.fill")
-                Text(controller.connectedName ?? "Kein Controller").lineLimit(1)
+                Text(controller.connectedName ?? "No controller").lineLimit(1)
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -203,7 +203,7 @@ struct RootView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // eigener Hintergrund, damit die Liste darunter nicht durchscheint
+        // own background so the list below doesn't shine through
         .background {
             if let sidebar = Theme.sidebar { sidebar } else { Rectangle().fill(.bar) }
         }
@@ -218,7 +218,7 @@ struct RootView: View {
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
-    /// Spiele der aktuellen Seite (für Tastatur/Controller-Navigation).
+    /// Games of the current page (for keyboard/controller navigation).
     private var visibleGames: [Game] {
         let query = search.trimmingCharacters(in: .whitespaces)
         switch route ?? .home {
@@ -265,8 +265,8 @@ struct RootView: View {
                 if query.isEmpty {
                     HomeView()
                 } else {
-                    CollectionPage(title: "Suche", subtitle: "Ergebnisse für „\(query)“", games: visibleGames,
-                                   emptyText: "Nichts gefunden.", emptySymbol: "magnifyingglass",
+                    CollectionPage(title: "Search", subtitle: "Results for “\(query)”", games: visibleGames,
+                                   emptyText: "Nothing found.", emptySymbol: "magnifyingglass",
                                    selection: $selection, columns: $columns)
                 }
             case .top100:
@@ -278,12 +278,12 @@ struct RootView: View {
             case .all:
                 AllGamesPage(games: visibleGames, filter: $allFilter, selection: $selection, columns: $columns, sort: $sort)
             case .favorites:
-                CollectionPage(title: "Favoriten", subtitle: "Deine Lieblingsspiele auf einen Blick.", games: visibleGames,
-                               emptyText: "Noch keine Favoriten.\nHerz in den Details antippen oder Quadrat auf dem Controller drücken.",
+                CollectionPage(title: "Favorites", subtitle: "Your favorite games at a glance.", games: visibleGames,
+                               emptyText: "No favorites yet.\nTap the heart in the details or press Square on the controller.",
                                emptySymbol: "heart", selection: $selection, columns: $columns)
             case .recent:
-                CollectionPage(title: "Zuletzt gespielt", subtitle: "Weiterspielen, wo du aufgehört hast.", games: visibleGames,
-                               emptyText: "Noch nichts gespielt.", emptySymbol: "clock", selection: $selection, columns: $columns)
+                CollectionPage(title: "Recently played", subtitle: "Continue where you left off.", games: visibleGames,
+                               emptyText: "Nothing played yet.", emptySymbol: "clock", selection: $selection, columns: $columns)
             case .system(let id):
                 if let system = store.system(id) {
                     SystemPage(system: system, games: visibleGames, searching: !query.isEmpty,
@@ -329,9 +329,9 @@ struct RootView: View {
                     ProgressView().controlSize(.small)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(running.game.title).font(.headline)
-                        Text("läuft in \(running.emulatorName) · PS-Taste beendet").font(.caption).foregroundStyle(.secondary)
+                        Text("running in \(running.emulatorName) · PS button quits").font(.caption).foregroundStyle(.secondary)
                     }
-                    Button("Beenden") { launcher.stop() }
+                    Button("Quit") { launcher.stop() }
                         .buttonStyle(PillButtonStyle(prominent: false))
                 }
                 .padding(.horizontal, 20)
@@ -348,22 +348,22 @@ struct RootView: View {
     // MARK: Aktionen
 
     private func play(_ chosen: Game) {
-        // Gewählte Sprachfassung starten (Spielzeit zählt für den zusammengefassten Eintrag)
+        // Launch the chosen language version (playtime counts for the merged entry)
         let game = library.effective(chosen)
         guard let system = store.system(game.systemId) else { return }
         detailGame = nil
         selection = chosen.id
-        // Fehlt der RetroArch-Core, wird er erst geladen und das Spiel danach gestartet
+        // If the RetroArch core is missing, it's downloaded first and the game launched afterwards
         if system.emulator == "retroarch", let core = system.core,
            FileManager.default.fileExists(atPath: (store.config.emulators["retroarch"]?.path ?? "").expandingTilde),
            !EmulatorInstaller.coreInstalled(core, config: store.config) {
-            launcher.notice = "Lade den Emulator-Core für \(system.name) …"
+            launcher.notice = "Loading the emulator core for \(system.name) …"
             Task {
                 if await installer.ensureCore(core, store: store) {
                     launcher.notice = nil
                     launcher.launch(game, system: system, config: store.config)
                 } else {
-                    launcher.launch(game, system: system, config: store.config)   // zeigt den Fehler mit Hinweis
+                    launcher.launch(game, system: system, config: store.config)   // shows the error with a hint
                 }
             }
             return
@@ -371,7 +371,7 @@ struct RootView: View {
         launcher.launch(game, system: system, config: store.config)
     }
 
-    /// Zufälliges Spiel – öffnet die Details, damit man es sich erst ansehen kann.
+    /// Random game – opens the details so you can look at it first.
     private func surprise() {
         guard let game = library.allGames.randomElement() else { return }
         detailGame = game
@@ -385,7 +385,7 @@ struct RootView: View {
         controller.onQuitRequest = { launcher.stop() }
         controller.onEvent = { event in handle(event) }
         launcher.store = store
-        // PS-Taste im Spiel öffnet die Spielleiste; dort steuert das Gamepad die Knöpfe
+        // PS button in game opens the game bar; there the gamepad controls the buttons
         controller.onHomeInGame = { launcher.toggleGameBar() }
         controller.barActive = { launcher.gameBar.isVisible && launcher.session?.focus != nil }
         controller.onBarEvent = { event in
@@ -399,14 +399,14 @@ struct RootView: View {
             }
         }
         skins.reload(libraryFolders: store.config.libraryFolders)
-        // Lokal hinterlegter SteamGridDB-Schlüssel (nie im Repository) – einmalig übernehmen
+        // Locally stored SteamGridDB key (never in the repository) – take it over once
         if store.config.covers.steamGridDBKey.isEmpty && !LocalSecrets.steamGridDBKey.isEmpty {
             store.config.covers.steamGridDBKey = LocalSecrets.steamGridDBKey
             store.save()
-            CoverService.clearMisses()   // neue Quelle: bisher nicht gefundene Cover erneut suchen
+            CoverService.clearMisses()   // new source: look again for covers not found so far
         }
         applyControllerSettings()
-        // Einmalig: alte „nicht gefunden“-Markierungen aus der Zeit des Cover-Server-Ausfalls entfernen
+        // Once: remove old “not found” markers from the time of the cover server outage
         if cacheGeneration < 3 {
             CoverService.clearMisses()
             MetadataService.clearMisses()
@@ -414,13 +414,13 @@ struct RootView: View {
         }
         library.onScanFinished = {
             userData.merge(primaryOf: library.primaryOf)
-            // Homebrew-Spiele dorthin legen, wo schon Spiele des Systems liegen
+            // Put homebrew games where the system's games already are
             var folders: [String: URL] = [:]
             for (system, games) in library.games {
                 if let dir = games.map(\.baseDir).first(where: { $0.lastPathComponent != "Homebrew" }) { folders[system] = dir }
             }
             homebrew.knownFolders = folders
-            // Arcade: echte Titel statt Kurznamen – Datenbank einmalig laden, dann neu einlesen
+            // Arcade: real titles instead of short names – load the database once, then rescan
             if !(library.games["arcade"]?.isEmpty ?? true) && !ArcadeNames.isAvailable {
                 Task {
                     if await ArcadeNames.download() { library.scan(config: store.config) }
@@ -457,6 +457,24 @@ struct RootView: View {
             default: break
             }
             return
+        }
+        // Home page: the D-pad moves through the rows of tiles
+        if case .home = route ?? .home, search.isEmpty, !controller.focusRows.isEmpty {
+            switch event {
+            case .left: controller.moveFocus(dx: -1, dy: 0); return
+            case .right: controller.moveFocus(dx: 1, dy: 0); return
+            case .up: controller.moveFocus(dx: 0, dy: -1); return
+            case .down: controller.moveFocus(dx: 0, dy: 1); return
+            case .confirm:
+                if let game = controller.focusedGame { play(game); return }
+            case .details:
+                if let game = controller.focusedGame { detailGame = game; return }
+            case .favorite:
+                if let game = controller.focusedGame { userData.toggleFavorite(game.id); return }
+            case .back:
+                if controller.focusedID != nil { controller.clearFocus(); return }
+            default: break
+            }
         }
         let games = visibleGames
         let index = games.firstIndex { $0.id == selection }

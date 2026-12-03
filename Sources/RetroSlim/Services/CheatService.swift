@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ein Cheat aus der libretro-Datenbank (Index = Position in der .cht-Datei, so zählt auch RetroArch).
+/// A cheat from the libretro database (index = position in the .cht file, that's how RetroArch counts too).
 struct CheatEntry: Hashable, Sendable, Identifiable {
     let index: Int
     let title: String
@@ -14,21 +14,21 @@ struct CheatEntry: Hashable, Sendable, Identifiable {
     }
 }
 
-/// Grobe Einordnung nach Stichwörtern im Namen – macht lange Cheat-Listen überschaubar.
+/// Rough sorting by keywords in the name – makes long cheat lists manageable.
 enum CheatCategory: String, CaseIterable, Sendable, Identifiable {
     case health, items, money, look, progress, gameplay, master, other
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .health: return "Leben & Energie"
-        case .items: return "Items & Waffen"
-        case .money: return "Geld & Punkte"
-        case .look: return "Aussehen & Figuren"
-        case .progress: return "Level & Freischalten"
-        case .gameplay: return "Spielwerte"
-        case .master: return "Master-Codes"
-        case .other: return "Sonstiges"
+        case .health: return "Lives & health"
+        case .items: return "Items & weapons"
+        case .money: return "Money & points"
+        case .look: return "Looks & characters"
+        case .progress: return "Levels & unlocks"
+        case .gameplay: return "Stats"
+        case .master: return "Master codes"
+        case .other: return "Other"
         }
     }
 
@@ -45,7 +45,7 @@ enum CheatCategory: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// Reihenfolge der Prüfung: spezifische Begriffe zuerst.
+    /// Order of the checks: specific terms first.
     private static let rules: [(CheatCategory, [String])] = [
         (.master, ["master code", "must be on", "enable code", "(m)", "master"]),
         (.health, [" live", "lives", "life", "health", "energy", " hp", "invinc", "invuln", "god mode", "damage", "hit point", "heart", "vitality",
@@ -73,13 +73,13 @@ enum CheatCategory: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// Inhalt einer .cht-Datei (RetroArch-Format): Kopf „cheats = N“ und Schlüssel „cheatN_…“.
+/// Content of a .cht file (RetroArch format): header “cheats = N” and keys “cheatN_…”.
 struct CheatFile: Sendable {
     struct Field: Sendable {
         let key: String
         let value: String
     }
-    /// Pro Cheat alle Schlüssel (ohne Präfix „cheatN_“) mit ihrem Rohwert
+    /// All keys per cheat (without the “cheatN_” prefix) with their raw value
     var entries: [[Field]]
 
     var cheats: [CheatEntry] {
@@ -111,7 +111,7 @@ struct CheatFile: Sendable {
         return CheatFile(entries: entries)
     }
 
-    /// Datei für RetroArch schreiben – die gewünschten Cheats sind eingeschaltet.
+    /// Write the file for RetroArch – the wanted cheats are switched on.
     func render(enabled: Set<Int>) -> String {
         var lines = ["cheats = \(entries.count)", ""]
         for (i, fields) in entries.enumerated() {
@@ -137,12 +137,12 @@ struct CheatFile: Sendable {
     }
 }
 
-/// Cheats aus der offiziellen libretro-Datenbank (github.com/libretro/libretro-database, Ordner „cht“).
-/// Geladen wird nur bei Bedarf (Details öffnen, Spiel starten) und danach dauerhaft im Cache gehalten.
+/// Cheats from the official libretro database (github.com/libretro/libretro-database, folder “cht”).
+/// Loaded only when needed (opening details, launching a game) and then permanently cached.
 actor CheatService {
     static let shared = CheatService()
 
-    /// Systeme mit Cheat-Ordner in der Datenbank (gleich dem libretro-Systemnamen)
+    /// Systems with a cheat folder in the database (same as the libretro system name)
     static let databaseFolders: Set<String> = [
         "Atari - 2600", "Atari - 7800", "Atari - Lynx", "Bandai - WonderSwan", "Bandai - WonderSwan Color",
         "FBNeo - Arcade Games", "NEC - PC Engine - TurboGrafx 16", "NEC - PC Engine CD - TurboGrafx-CD",
@@ -153,13 +153,13 @@ actor CheatService {
         "Sega - Saturn", "Sega - SG-1000", "Sony - PlayStation", "Sony - PlayStation Portable",
     ]
 
-    /// Cheats gibt es für Systeme, die über RetroArch laufen (dort lassen sie sich im Spiel schalten).
+    /// Cheats exist for systems that run via RetroArch (where they can be toggled in game).
     static func isSupported(_ system: SystemConfig, config: AppConfig) -> Bool {
         guard let name = system.libretroName, databaseFolders.contains(name) else { return false }
         return config.emulators[system.emulator]?.control == "retroarch"
     }
 
-    /// Ordner, den RetroArch beim Start nach Cheats durchsucht (wird pro Start neu befüllt).
+    /// Folder RetroArch searches for cheats at launch (refilled for every launch).
     static var activeFolder: URL { AppPaths.support.appendingPathComponent("cheats-active", isDirectory: true) }
     static var cacheFolder: URL { AppPaths.caches.appendingPathComponent("cheats", isDirectory: true) }
     private static var selectionFile: URL { AppPaths.support.appendingPathComponent("cheats-enabled.json") }
@@ -174,18 +174,18 @@ actor CheatService {
         return cacheFolder.appendingPathComponent(game.systemId, isDirectory: true).appendingPathComponent(safe + ".cht")
     }
 
-    /// Bereits geladene Cheats (ohne Netz).
+    /// Cheats already loaded (no network).
     static func cached(for game: Game) -> CheatFile? {
         guard let text = try? String(contentsOf: cacheFile(for: game), encoding: .utf8) else { return nil }
         return CheatFile.parse(text)
     }
 
-    /// Wurde schon gesucht und nichts gefunden?
+    /// Already searched and nothing found?
     static func knownMissing(_ game: Game) -> Bool {
         FileManager.default.fileExists(atPath: cacheFile(for: game).appendingPathExtension("miss").path)
     }
 
-    /// Cheats eines Spiels – aus dem Cache oder einmalig aus der Datenbank.
+    /// A game's cheats – from the cache or once from the database.
     func cheats(for game: Game, system: SystemConfig, force: Bool = false) async -> CheatFile? {
         let file = Self.cacheFile(for: game)
         let miss = file.appendingPathExtension("miss")
@@ -205,7 +205,7 @@ actor CheatService {
     }
 
     private func fetch(game: Game, folder: String, file: URL, miss: URL) async -> CheatFile? {
-        guard let names = await index(folder) else { return nil }   // Netz nicht erreichbar: später erneut versuchen
+        guard let names = await index(folder) else { return nil }   // network unreachable: try again later
         let fm = FileManager.default
         try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         var candidates = Self.match(stem: game.stem, in: names)
@@ -223,7 +223,7 @@ actor CheatService {
         return nil
     }
 
-    /// Passende Dateinamen: exakter Name zuerst, sonst gleicher Titel (Region aus dem ROM-Namen bevorzugt).
+    /// Matching file names: exact name first, otherwise the same title (region from the ROM name preferred).
     static func match(stem: String, in names: [String]) -> [String] {
         let exact = CoverService.libretroName(stem)
         if names.contains(exact) { return [exact] }
@@ -241,7 +241,7 @@ actor CheatService {
         }
     }
 
-    /// Dateinamen (ohne .cht) eines Systemordners – einmal über die GitHub-API, dann dauerhaft gespeichert.
+    /// File names (without .cht) of a system folder – once via the GitHub API, then stored permanently.
     private func index(_ folder: String) async -> [String]? {
         if let known = indexes[folder] { return known }
         let file = AppPaths.caches.appendingPathComponent("cheat-index", isDirectory: true)
@@ -278,7 +278,7 @@ actor CheatService {
         return list.tree.compactMap { $0.path.lowercased().hasSuffix(".cht") ? String($0.path.dropLast(4)) : nil }
     }
 
-    // MARK: Auswahl (welche Cheats beim Start aktiv sind)
+    // MARK: Selection (which cheats are active at launch)
 
     static func enabled(for game: Game) -> Set<Int> {
         guard let data = try? Data(contentsOf: selectionFile),
@@ -297,13 +297,13 @@ actor CheatService {
 
     // MARK: Start
 
-    /// Vor dem Start: Cheat-Datei dort ablegen, wo RetroArch sie sucht
-    /// (`<cheat_database_path>/<Core-Name>/<ROM-Name>.cht`). Liefert die geladenen Cheats.
+    /// Before launch: put the cheat file where RetroArch looks for it
+    /// (`<cheat_database_path>/<core name>/<ROM name>.cht`). Returns the loaded cheats.
     static func prepareLaunch(game: Game, system: SystemConfig, emulator: EmulatorConfig) -> CheatFile? {
         let fm = FileManager.default
         clearActive()
         guard let core = system.core, let file = cached(for: game) else { return nil }
-        // Alle aus: Die gewählten schaltet die Spielleiste ein, sobald das Spiel läuft
+        // All off: the game bar switches on the chosen ones once the game runs
         let text = file.render(enabled: [])
         let romName = game.url.deletingPathExtension().lastPathComponent
         for name in coreNames(core: core, emulator: emulator) {
@@ -314,13 +314,13 @@ actor CheatService {
         return file
     }
 
-    /// Ordner leeren, damit keine Cheats eines anderen Spiels geladen werden.
+    /// Empty the folder so no cheats of another game are loaded.
     static func clearActive() {
         try? FileManager.default.removeItem(at: activeFolder)
         try? FileManager.default.createDirectory(at: activeFolder, withIntermediateDirectories: true)
     }
 
-    /// Anzeigename des Cores (so benennt RetroArch den Unterordner) – aus der .info-Datei, sonst bekannte Namen.
+    /// Display name of the core (that's how RetroArch names the subfolder) – from the .info file, otherwise known names.
     static func coreNames(core: String, emulator: EmulatorConfig) -> [String] {
         var names: [String] = []
         let coresDir = URL(fileURLWithPath: (emulator.coresDir ?? "~/Library/Application Support/RetroArch/cores").expandingTilde, isDirectory: true)

@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Bild aus dem Netz, gestochen scharf (Pixelgrafik), dauerhaft im Cache.
+/// Image from the web, crisp (pixel art), permanently cached.
 struct PixelImage: View {
     let url: URL?
     var contentMode: ContentMode = .fit
-    /// Text für die Ersatzgrafik, wenn es kein Bild gibt
+    /// Text for the placeholder when there's no image
     var fallback: String? = nil
     @State private var image: NSImage?
     @State private var failed = false
@@ -45,7 +45,7 @@ struct PixelImage: View {
     }
 }
 
-// MARK: - Seite
+// MARK: - Page
 
 struct HomebrewPage: View {
     @Environment(HomebrewService.self) private var homebrew
@@ -91,28 +91,28 @@ struct HomebrewPage: View {
         .onAppear { homebrew.loadIfNeeded(config: config) }
     }
 
-    /// Eine Rubrik der Seite – Reihenfolge und Sichtbarkeit aus Einstellungen → Seiten.
+    /// A section of the page – order and visibility from Settings → Pages.
     @ViewBuilder
     private func pageSection(_ id: String) -> some View {
         switch id {
         case "news":
-            NewsTeaser(title: "Aus der Homebrew-Szene",
-                       subtitle: "Neue Spiele, Entwickler und Projekte für alte Hardware.", homebrewOnly: true)
+            NewsTeaser(title: "From the homebrew scene",
+                       subtitle: "New games, developers and projects for old hardware.", homebrewOnly: true)
         case _ where homebrew.games.isEmpty:
             EmptyView()
         case "hero":
             let highlights = homebrew.highlights(config: config)
             if !highlights.isEmpty { hero(highlights) }
         case "added":
-            section("Neu hinzugekommen", "Seit der letzten Prüfung neu im Katalog.", homebrew.newlyAdded)
+            section("Recently added", "New in the catalog since the last check.", homebrew.newlyAdded)
         case "highlights":
-            section("Highlights", "Die Perlen der Szene – handverlesen.", homebrew.highlights(config: config))
+            section("Highlights", "Gems of the scene – hand-picked.", homebrew.highlights(config: config))
         case "newest":
-            section("Neu erschienen", "Frisch aus der Homebrew-Werkstatt.", homebrew.newest(24))
+            section("Just released", "Fresh from the homebrew workshop.", homebrew.newest(24))
         case "platforms":
             VStack(alignment: .leading, spacing: 44) {
                 ForEach(platforms) { platform in
-                    section("Neu für \(platform.name)", nil, homebrew.games(platform: platform.code, count: 30))
+                    section("New for \(platform.name)", nil, homebrew.games(platform: platform.code, count: 30))
                 }
             }
         default:
@@ -124,7 +124,7 @@ struct HomebrewPage: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Theme.title("Homebrew")).font(Theme.hero(54)).tracking(-1)
-                Text("Neue Spiele für alte Konsolen – kostenlos und legal, direkt von den Entwicklern.")
+                Text("New games for old consoles – free and legal, straight from the developers.")
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -134,21 +134,21 @@ struct HomebrewPage: View {
                     homebrew.refresh(config: config)
                     news.refresh(config: store.config.news)
                 } label: {
-                    Label(homebrew.isLoading ? "Prüfe … \(Int(homebrew.progress * 100)) %" : "Aktualisieren", systemImage: "arrow.clockwise")
+                    Label(homebrew.isLoading ? "Checking … \(Int(homebrew.progress * 100)) %" : "Refresh", systemImage: "arrow.clockwise")
                         .contentTransition(.numericText())
                 }
                 .buttonStyle(PillButtonStyle(prominent: false))
                 .disabled(homebrew.isLoading)
-                .help("Nach neuen Spielen und Homebrew-News suchen")
+                .help("Check for new games and homebrew news")
                 Group {
                     if let error = homebrew.error, !homebrew.games.isEmpty {
                         Label(error, systemImage: "wifi.exclamationmark").foregroundStyle(.orange)
                     } else if homebrew.isLoading {
-                        Text("Suche nach neuen Spielen …")
+                        Text("Checking for new games …")
                     } else if let result = homebrew.lastResult {
-                        Text("\(result) · \(homebrew.games.count) Spiele")
+                        Text("\(result) · \(homebrew.games.count) games")
                     } else if !homebrew.games.isEmpty {
-                        Text("\(homebrew.games.count) Spiele" + (homebrew.lastUpdate.map { " · Stand \($0.formatted(.relative(presentation: .named)))" } ?? ""))
+                        Text("\(homebrew.games.count) games" + (homebrew.lastUpdate.map { " · updated \($0.formatted(.relative(presentation: .named)))" } ?? ""))
                     }
                 }
                 .font(.caption)
@@ -158,7 +158,7 @@ struct HomebrewPage: View {
         }
     }
 
-    /// Großes Titelbild mit wechselnden Höhepunkten und Pfeilen.
+    /// Large hero with rotating highlights and arrows.
     private func hero(_ games: [HomebrewGame]) -> some View {
         let game = games[min(heroIndex, games.count - 1)]
         return ZStack(alignment: .bottomLeading) {
@@ -185,7 +185,7 @@ struct HomebrewPage: View {
                     }
                     HStack(spacing: 12) {
                         HomebrewGetButton(game: game, large: true)
-                        Button("Mehr erfahren") { detail = game }.buttonStyle(WhitePillStyle())
+                        Button("Learn more") { detail = game }.buttonStyle(WhitePillStyle())
                     }
                     .padding(.top, 6)
                 }
@@ -214,7 +214,7 @@ struct HomebrewPage: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 if Task.isCancelled { break }
-                // Nicht weiterblättern, solange die Maus auf dem Titelbild ist
+                // Don't advance while the mouse is on the hero
                 if heroHover || detail != nil { continue }
                 withAnimation(.easeInOut(duration: 0.7)) { heroIndex = (heroIndex + 1) % games.count }
             }
@@ -238,11 +238,11 @@ struct HomebrewPage: View {
         VStack(spacing: 14) {
             if homebrew.isLoading {
                 ProgressView(value: homebrew.progress).frame(width: 260)
-                Text("Homebrew-Katalog wird geladen … (einmalig)").foregroundStyle(Theme.secondaryText)
+                Text("Loading homebrew catalog … (once)").foregroundStyle(Theme.secondaryText)
             } else {
                 Image(systemName: "sparkles").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.secondaryText)
-                Text(homebrew.error ?? "Noch kein Katalog geladen.").foregroundStyle(Theme.secondaryText)
-                Button("Jetzt laden") { homebrew.refresh(config: config) }.buttonStyle(PillButtonStyle())
+                Text(homebrew.error ?? "No catalog loaded yet.").foregroundStyle(Theme.secondaryText)
+                Button("Load now") { homebrew.refresh(config: config) }.buttonStyle(PillButtonStyle())
             }
         }
         .frame(maxWidth: .infinity)
@@ -251,7 +251,7 @@ struct HomebrewPage: View {
     }
 
     private var footer: some View {
-        Text("Quelle: Homebrew Hub (gbdev.io, nesdev.org). Alle Spiele werden von ihren Entwicklern frei angeboten; Lizenz und Webseite stehen in den Details.")
+        Text("Source: Homebrew Hub (gbdev.io, nesdev.org). All games are freely offered by their developers; license and website are in the details.")
             .font(.caption)
             .foregroundStyle(Theme.secondaryText)
     }
@@ -300,7 +300,7 @@ struct HomebrewTile: View {
     }
 }
 
-// MARK: - Holen / Spielen
+// MARK: - Get / play
 
 struct HomebrewGetButton: View {
     @Environment(HomebrewService.self) private var homebrew
@@ -309,7 +309,7 @@ struct HomebrewGetButton: View {
     @Environment(\.gameActions) private var actions
     let game: HomebrewGame
     var large = false
-    /// Schließt die Detailansicht beim Spielstart (nur innerhalb des Sheets gesetzt)
+    /// Closes the detail view when the game starts (only set inside the sheet)
     var onPlay: (() -> Void)? = nil
 
     var body: some View {
@@ -317,16 +317,16 @@ struct HomebrewGetButton: View {
         if state == .loading {
             ProgressView().controlSize(.small).padding(.horizontal, 20)
         } else if homebrew.isInstalled(game, config: store.config) {
-            Button { onPlay?(); play() } label: { Label("Spielen", systemImage: "play.fill") }
+            Button { onPlay?(); play() } label: { Label("Play", systemImage: "play.fill") }
                 .buttonStyle(PillButtonStyle(large: large))
         } else {
             Button {
                 homebrew.install(game, config: store.config) { library.scan(config: store.config) }
             } label: {
-                Label("Holen", systemImage: "arrow.down.circle.fill")
+                Label("Get", systemImage: "arrow.down.circle.fill")
             }
             .buttonStyle(PillButtonStyle(large: large))
-            .help("Kostenlos laden und in die Bibliothek legen")
+            .help("Download for free and add to the library")
         }
     }
 
@@ -337,7 +337,7 @@ struct HomebrewGetButton: View {
         if let found = library.allGames.first(where: { $0.systemId == systemId && $0.url.resolvingSymlinksInPath().path == path }) {
             actions.play(found)
         } else {
-            // Noch nicht gescannt: direkt starten
+            // Not scanned yet: launch directly
             let stem = target.deletingPathExtension().lastPathComponent
             actions.play(Game(id: target.path, url: target, title: game.title, fileName: target.lastPathComponent, stem: stem,
                               systemId: systemId, size: 0, baseDir: target.deletingLastPathComponent()))
@@ -373,7 +373,7 @@ struct HomebrewDetail: View {
                         HStack(spacing: 10) {
                             HomebrewGetButton(game: game, large: true, onPlay: { dismiss() })
                             if let site = game.website, let url = URL(string: site) {
-                                Button { NSWorkspace.shared.open(url) } label: { Label("Webseite", systemImage: "safari") }
+                                Button { NSWorkspace.shared.open(url) } label: { Label("Website", systemImage: "safari") }
                                     .buttonStyle(PillButtonStyle(prominent: false, large: true))
                             }
                         }
@@ -387,7 +387,7 @@ struct HomebrewDetail: View {
                             Text(game.tags.map { "#\($0)" }.joined(separator: "  ")).font(.caption).foregroundStyle(Theme.secondaryText)
                         }
                         if let license = game.license {
-                            Label("Lizenz: \(license)", systemImage: "checkmark.seal").font(.caption).foregroundStyle(Theme.secondaryText)
+                            Label("License: \(license)", systemImage: "checkmark.seal").font(.caption).foregroundStyle(Theme.secondaryText)
                         }
                     }
                     .padding(.horizontal, 36)
@@ -400,7 +400,7 @@ struct HomebrewDetail: View {
     }
 }
 
-// MARK: - Teaser auf der Startseite
+// MARK: - Teaser on the home page
 
 struct HomebrewTeaser: View {
     @Environment(HomebrewService.self) private var homebrew
@@ -412,8 +412,8 @@ struct HomebrewTeaser: View {
         let games = homebrew.highlights(config: store.config.homebrew)
         if store.config.homebrew?.enabled ?? false, !games.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                SectionHeader(title: Theme.title("Homebrew-Highlights"), subtitle: "Neue Spiele für alte Konsolen – kostenlos.") {
-                    Button { actions.openHomebrew() } label: { Text("Alle ansehen") }
+                SectionHeader(title: Theme.title("Homebrew-Highlights"), subtitle: "New games for old consoles – free.") {
+                    Button { actions.openHomebrew() } label: { Text("See all") }
                         .buttonStyle(PillButtonStyle(prominent: false))
                 }
                 PagedRow(items: games, spacing: 22, itemWidth: 240) { game in

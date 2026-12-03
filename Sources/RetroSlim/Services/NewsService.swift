@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Eine Nachricht aus einem RSS-/Atom-Feed.
+/// A story from an RSS/Atom feed.
 struct NewsItem: Codable, Identifiable, Hashable {
     var id: String { link }
     var title: String
@@ -14,9 +14,9 @@ struct NewsItem: Codable, Identifiable, Hashable {
     var sourceName: String
     var category: String
     var author: String?
-    /// Alle Bilder aus dem Beitrag (größte Fassung, ohne Werbung/Zählpixel)
+    /// All images from the post (largest version, without ads/tracking pixels)
     var images: [String]? = nil
-    /// Videos aus dem Beitrag: "yt:<ID>" oder "vimeo:<ID>"
+    /// Videos from the post: "yt:<ID>" or "vimeo:<ID>"
     var videos: [String]? = nil
 }
 
@@ -24,14 +24,14 @@ struct NewsFeed: Codable, Equatable, Hashable, Identifiable {
     var id: String
     var name: String
     var url: String
-    /// "retro" (Szene) | "mods" | "homebrew" | "emulation"
+    /// "retro" (scene) | "mods" | "homebrew" | "emulation"
     var category: String
     var enabled: Bool?
 }
 
 struct NewsConfig: Codable, Equatable {
     var enabled: Bool
-    /// Nach wie vielen Stunden beim Start automatisch neu geladen wird (0 = nur von Hand)
+    /// After how many hours it reloads automatically at launch (0 = manual only)
     var refreshHours: Double
     var feeds: [NewsFeed]
 }
@@ -41,9 +41,9 @@ enum NewsCategory: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .all: return "Alles"
-        case .retro: return "Szene"
-        case .mods: return "Hardware & Mods"
+        case .all: return "All"
+        case .retro: return "Scene"
+        case .mods: return "Hardware & mods"
         case .homebrew: return "Homebrew"
         case .emulation: return "Emulation"
         }
@@ -59,14 +59,14 @@ enum NewsCategory: String, CaseIterable, Identifiable {
     }
 }
 
-/// Lädt Retronews einmal, speichert sie und aktualisiert nur, wenn sie alt sind oder auf Wunsch.
+/// Loads retro news once, stores it and refreshes only when it's old or on request.
 @MainActor @Observable
 final class NewsService {
     private(set) var items: [NewsItem] = []
     private(set) var lastUpdate: Date?
     private(set) var isLoading = false
     private(set) var failedFeeds: [String] = []
-    /// Ergebnis der letzten Prüfung („5 neue Meldungen“, „Alles aktuell“)
+    /// Result of the last check (“5 new stories”, “All up to date”)
     private(set) var lastResult: String?
 
     private static var cacheFile: URL { AppPaths.caches.appendingPathComponent("news.json") }
@@ -84,17 +84,17 @@ final class NewsService {
         }
     }
 
-    /// Beim Start: nur laden, wenn noch nichts da ist oder die Daten älter als eingestellt sind.
+    /// At launch: only load when there's nothing yet or the data is older than set.
     func refreshIfStale(config: NewsConfig?) {
         guard let config, config.enabled else { return }
-        // Meldungen aus Quellen, die es nicht mehr gibt, nicht mehr zeigen
+        // Stop showing stories from sources that no longer exist
         let active = Set(config.feeds.filter { $0.enabled ?? true }.map(\.id))
         if items.contains(where: { !active.contains($0.sourceId) }) {
             items.removeAll { !active.contains($0.sourceId) }
             save()
         }
         let age = lastUpdate.map { Date().timeIntervalSince($0) } ?? .infinity
-        // Neu hinzugekommene Quellen sofort laden
+        // Load newly added sources right away
         let known = Set(items.map(\.sourceId))
         let hasNewFeed = config.feeds.contains { ($0.enabled ?? true) && !known.contains($0.id) }
         if items.isEmpty || hasNewFeed || (config.refreshHours > 0 && age > config.refreshHours * 3600) {
@@ -120,7 +120,7 @@ final class NewsService {
                 }
             }
             if !collected.isEmpty {
-                // pro Link nur einmal, neueste zuerst, höchstens 30 je Quelle
+                // each link only once, newest first, at most 30 per source
                 var seen = Set<String>()
                 var perSource: [String: Int] = [:]
                 items = collected
@@ -134,7 +134,7 @@ final class NewsService {
                 save()
                 if !known.isEmpty {
                     let added = items.filter { !known.contains($0.link) }.count
-                    lastResult = added == 0 ? "Alles aktuell" : (added == 1 ? "1 neue Meldung" : "\(added) neue Meldungen")
+                    lastResult = added == 0 ? "All up to date" : (added == 1 ? "1 new story" : "\(added) new stories")
                 }
             }
             failedFeeds = failed.sorted()
@@ -150,7 +150,7 @@ final class NewsService {
         }
     }
 
-    /// Meldungen aus der Homebrew-Szene: eigene Quellen plus Artikel, die Homebrew erwähnen.
+    /// Stories from the homebrew scene: own sources plus articles that mention homebrew.
     var homebrewItems: [NewsItem] {
         items.filter { item in
             item.category == "homebrew"
@@ -202,7 +202,7 @@ extension JSONEncoder {
 
 // MARK: - RSS/Atom lesen
 
-/// Liest RSS 2.0 und Atom; Bilder aus media:content, media:thumbnail, enclosure oder dem ersten <img>.
+/// Reads RSS 2.0 and Atom; images from media:content, media:thumbnail, enclosure or the first <img>.
 final class FeedParser: NSObject, XMLParserDelegate {
     struct Entry {
         var title = ""
@@ -325,7 +325,7 @@ final class FeedParser: NSObject, XMLParserDelegate {
     }
 }
 
-/// Kleine HTML-Helfer ohne WebKit (schnell, im Hintergrund nutzbar).
+/// Small HTML helpers without WebKit (fast, usable in the background).
 enum HTMLText {
     static func plain(_ html: String, keepParagraphs: Bool = false) -> String {
         var text = html
@@ -335,7 +335,7 @@ enum HTMLText {
         }
         text = text.replacingOccurrences(of: "(?is)<(script|style|figure|figcaption)[^>]*>.*?</\\1>", with: "", options: .regularExpression)
         if !keepParagraphs {
-            // Block-Elemente trennen Wörter, Inline-Elemente (b, a, span …) nicht
+            // Block elements separate words, inline elements (b, a, span …) don't
             text = text.replacingOccurrences(of: "(?i)</?(p|div|br|li|ul|ol|h[1-6]|blockquote|tr|td)[^>]*>", with: " ", options: .regularExpression)
         }
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
@@ -350,7 +350,7 @@ enum HTMLText {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Größere Fassung eines Vorschaubilds (WordPress, Ghost, Blogger, Hookshot-Seiten), damit nichts hochgezogen wird.
+    /// Larger version of a preview image (WordPress, Ghost, Blogger, Hookshot sites) so nothing gets stretched.
     static func largerImage(_ url: String) -> String {
         var u = url
         let regex = String.CompareOptions.regularExpression
@@ -364,7 +364,7 @@ enum HTMLText {
         return u
     }
 
-    /// Alle Inhaltsbilder eines Beitrags – größte Fassung, ohne Werbung, Zählpixel und Symbole.
+    /// All content images of a post – largest version, without ads, tracking pixels and icons.
     static func contentImages(_ html: String, limit: Int = 12) -> [String] {
         guard html.contains("<img"), let regex = try? NSRegularExpression(pattern: "(?i)<img\\b[^>]*>") else { return [] }
         let ns = html as NSString
@@ -381,7 +381,7 @@ enum HTMLText {
         return result
     }
 
-    /// Video-Einbettungen und -Links: YouTube ("yt:<ID>") und Vimeo ("vimeo:<ID>").
+    /// Video embeds and links: YouTube ("yt:<ID>") and Vimeo ("vimeo:<ID>").
     static func videos(_ html: String, limit: Int = 4) -> [String] {
         let patterns: [(String, String)] = [
             ("yt", "(?i)(?:youtube(?:-nocookie)?\\.com/(?:embed/|watch\\?(?:[^\"'<>\\s]*?&(?:amp;)?)?v=|v/|shorts/)|youtu\\.be/)([A-Za-z0-9_-]{11})"),
@@ -400,7 +400,7 @@ enum HTMLText {
         return result
     }
 
-    /// Werbung, Zählpixel (z. B. VG Wort), Symbole – im Zweifel weglassen.
+    /// Ads, tracking pixels (e.g. VG Wort), icons – leave out when in doubt.
     static func isAdOrTracker(_ url: String) -> Bool {
         let u = url.lowercased()
         let hints = ["doubleclick", "googlesyndication", "googleadservices", "adservice", "amazon-adsystem", "/ads/", "/ad/",
@@ -436,7 +436,7 @@ enum HTMLText {
         ]
         var result = text
         for (entity, char) in named { result = result.replacingOccurrences(of: entity, with: char) }
-        // numerische Entitäten &#8217; / &#x2019;
+        // numeric entities &#8217; / &#x2019;
         while let range = result.range(of: "&#(x[0-9a-fA-F]+|[0-9]+);", options: .regularExpression) {
             let code = result[range].dropFirst(2).dropLast()
             let value = code.hasPrefix("x") ? UInt32(code.dropFirst(), radix: 16) : UInt32(code)

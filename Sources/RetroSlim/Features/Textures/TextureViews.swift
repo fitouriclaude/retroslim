@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Zeile für ein HD-Texturpaket: Infos, Fortschritt, Installieren/Entfernen.
+/// Row for an HD texture pack: info, progress, install/remove.
 struct TexturePackRow: View {
     @Environment(ConfigStore.self) private var store
     @Environment(TextureService.self) private var textures
@@ -24,16 +24,16 @@ struct TexturePackRow: View {
                     Text(reason).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 6) {
-                    if let author = pack.author { Text("von \(author)") }
+                    if let author = pack.author { Text("by \(author)") }
                     Text("·")
                     Text(pack.orderedIDs.map { $0.region == "*" ? $0.id : "\($0.id) (\(regionName($0.region)))" }.joined(separator: ", "))
-                    if let size = pack.sizeMB { Text("· ca. \(size) MB") }
+                    if let size = pack.sizeMB { Text("· approx. \(size) MB") }
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 if showGame {
-                    Text(game.map { "In deiner Sammlung: \($0.title)" } ?? "Nicht in deiner Sammlung")
+                    Text(game.map { "In your collection: \($0.title)" } ?? "Not in your collection")
                         .font(.caption2)
                         .foregroundStyle(game == nil ? Color.secondary : Theme.accent)
                 }
@@ -53,37 +53,37 @@ struct TexturePackRow: View {
                 HStack(spacing: 8) {
                     if let fraction { ProgressView(value: fraction).frame(width: 110) } else { ProgressView().controlSize(.small) }
                     Button { textures.cancel(pack) } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.borderless).help("Abbrechen")
+                        .buttonStyle(.borderless).help("Cancel")
                 }
             case .installing:
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Entpacken …").font(.caption) }
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Extracting …").font(.caption) }
             default:
                 if let installed {
                     HStack(spacing: 8) {
-                        Button("Im Finder") { NSWorkspace.shared.activateFileViewerSelecting([installed]) }
-                        Button("Entfernen", role: .destructive) { textures.remove(pack, config: store.config) }
+                        Button("In Finder") { NSWorkspace.shared.activateFileViewerSelecting([installed]) }
+                        Button("Remove", role: .destructive) { textures.remove(pack, config: store.config) }
                     }
                     .controlSize(.small)
                 } else if let reason = textures.textureTarget(for: pack)?.unavailable {
-                    Text("Derzeit nicht nutzbar")
+                    Text("Currently unavailable")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
                         .help(reason)
                 } else {
                     Button { textures.install(pack, for: game, config: store.config) } label: {
-                        Label("Installieren", systemImage: "arrow.down.circle.fill")
+                        Label("Install", systemImage: "arrow.down.circle.fill")
                     }
                     .buttonStyle(PillButtonStyle())
                 }
             }
             if let page = pack.page, let url = URL(string: page) {
-                Link("Projektseite", destination: url).font(.caption2)
+                Link("Project page", destination: url).font(.caption2)
             }
         }
     }
 
     private func regionName(_ region: String) -> String {
-        ["USA": "USA", "Europe": "Europa", "Japan": "Japan", "Asia": "Asien"][region] ?? region
+        ["USA": "USA", "Europe": "Europe", "Japan": "Japan", "Asia": "Asia"][region] ?? region
     }
 }
 
@@ -104,7 +104,7 @@ struct TextureStateText: View {
     }
 }
 
-/// Abschnitt in den Spieldetails: passende HD-Pakete für genau dieses Spiel.
+/// Section in the game details: matching HD packs for exactly this game.
 struct GameTextureSection: View {
     @Environment(ConfigStore.self) private var store
     @Environment(TextureService.self) private var textures
@@ -115,8 +115,8 @@ struct GameTextureSection: View {
         if !packs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Text("HD-Texturen").font(Theme.font(20, .bold))
-                    Text("per Klick").font(.caption.weight(.semibold))
+                    Text("HD textures").font(Theme.font(20, .bold))
+                    Text("one click").font(.caption.weight(.semibold))
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(Theme.accent.opacity(0.15), in: Capsule())
                         .foregroundStyle(Theme.accent)

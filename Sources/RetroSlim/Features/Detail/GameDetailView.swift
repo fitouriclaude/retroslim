@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Detailseite eines Spiels mit Reitern: Übersicht, Wissenswertes, Speedruns, Bilder.
+/// Detail page of a game with tabs: overview, trivia, speedruns, images.
 struct GameDetailView: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case overview = "Übersicht"
-        case facts = "Wissenswertes"
+        case overview = "Overview"
+        case facts = "Trivia"
         case speedruns = "Speedruns"
-        case gallery = "Bilder"
+        case gallery = "Images"
         var id: String { rawValue }
     }
 
@@ -138,14 +138,14 @@ struct GameDetailView: View {
                     }
                     LanguagePicker(game: game)
                     HStack(spacing: 12) {
-                        Button { dismiss(); actions.play(game) } label: { Label("Spielen", systemImage: "play.fill") }
+                        Button { dismiss(); actions.play(game) } label: { Label("Play", systemImage: "play.fill") }
                             .buttonStyle(PillButtonStyle(large: true))
                             .keyboardShortcut(.defaultAction)
                         Button { userData.toggleFavorite(game.id) } label: {
                             Image(systemName: userData.isFavorite(game.id) ? "heart.fill" : "heart")
                         }
                         .buttonStyle(WhitePillStyle())
-                        .help("Favorit")
+                        .help("Favorite")
                     }
                     .padding(.top, 4)
                 }
@@ -160,12 +160,12 @@ struct GameDetailView: View {
         [info?.year, info?.genre, info?.developer].compactMap { $0 }.joined(separator: " · ")
     }
 
-    // MARK: Übersicht
+    // MARK: Overview
 
     @ViewBuilder
     private var overview: some View {
         VStack(alignment: .leading, spacing: 28) {
-            tabHeader("Übersicht", source: "Wikipedia · Wikidata") {
+            tabHeader("Overview", source: "Wikipedia · Wikidata") {
                 await loadInfo(force: true)
             }
             ForEach(PageSectionOrder.visible(.detail, sectionOrder), id: \.self) { id in
@@ -175,7 +175,7 @@ struct GameDetailView: View {
         }
     }
 
-    /// Abschnitt der Übersicht – Reihenfolge und Sichtbarkeit aus Einstellungen → Seiten.
+    /// Section of the overview – order and visibility from Settings → Pages.
     @ViewBuilder
     private func overviewSection(_ id: String) -> some View {
         switch id {
@@ -186,9 +186,9 @@ struct GameDetailView: View {
                     .lineSpacing(5)
                     .textSelection(.enabled)
             } else if loadingInfo {
-                loadingRow("Infos werden geladen …")
+                loadingRow("Loading info …")
             } else {
-                Text("Zu diesem Spiel gibt es keinen deutschen Wikipedia-Artikel.").foregroundStyle(Theme.secondaryText)
+                Text("There is no Wikipedia article for this game.").foregroundStyle(Theme.secondaryText)
             }
         case "facts": facts
         case "cheats": CheatSection(game: library.effective(game))
@@ -201,20 +201,22 @@ struct GameDetailView: View {
     private var facts: some View {
         let stats = userData.stats(game.id)
         var rows: [(String, String)] = []
-        if let v = info?.developer { rows.append(("Entwickler", v)) }
+        if let v = info?.developer { rows.append(("Developer", v)) }
         if let v = info?.publisher { rows.append(("Publisher", v)) }
         if let v = info?.genre { rows.append(("Genre", v)) }
-        if let v = info?.year { rows.append(("Erschienen", v)) }
-        if let v = info?.players { rows.append(("Spielmodus", v)) }
-        rows.append(("Gespielt", stats.playCount == 0 ? "Noch nie" : "\(stats.playCount)× · \(UserDataStore.formatPlaytime(stats.playSeconds))"))
-        if let last = stats.lastPlayed { rows.append(("Zuletzt", last.formatted(.relative(presentation: .named)))) }
+        if let v = info?.year { rows.append(("Released", v)) }
+        if let v = info?.players { rows.append(("Game mode", v)) }
+        rows.append(("Played", stats.playCount == 0 ? "Never" : "\(stats.playCount)× · \(UserDataStore.formatPlaytime(stats.playSeconds))"))
+        if let last = stats.lastPlayed { rows.append(("Recent", last.formatted(.relative(presentation: .named)))) }
         if let system, let emu = store.config.emulators[system.emulator] {
             rows.append(("Emulator", emu.name + (system.core.map { " · \($0)" } ?? "")))
-            if emu.shaderArgs != nil { rows.append(("Shader", ShaderPreset.find(store.config.shaderID(for: system))?.name ?? "Aus")) }
+            let own: SystemConfig = GameOverrides.apply(to: system, game: game)
+            let mine: String = GameOverrides.has(game.id) ? " (this game)" : ""
+            if emu.shaderArgs != nil { rows.append(("Shader", (ShaderPreset.find(store.config.shaderID(for: own))?.name ?? "Off") + mine)) }
         }
         let file = library.effective(game)
-        rows.append(("Datei", file.fileName))
-        if file.size > 0 { rows.append(("Größe", ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))) }
+        rows.append(("File", file.fileName))
+        if file.size > 0 { rows.append(("Size", ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))) }
         return InfoTable(rows: rows)
     }
 
@@ -224,7 +226,7 @@ struct GameDetailView: View {
                 Link(destination: url) { Label("Wikipedia", systemImage: "book") }
                     .buttonStyle(PillButtonStyle(prominent: false))
             }
-            Button { NSWorkspace.shared.activateFileViewerSelecting([game.url]) } label: { Label("Im Finder zeigen", systemImage: "folder") }
+            Button { NSWorkspace.shared.activateFileViewerSelecting([game.url]) } label: { Label("Show in Finder", systemImage: "folder") }
                 .buttonStyle(PillButtonStyle(prominent: false))
             Button {
                 Task {
@@ -234,9 +236,9 @@ struct GameDetailView: View {
                     await loadInfo(force: true)
                     if runsLoaded { await loadRuns(force: true) }
                 }
-            } label: { Label("Alles neu laden", systemImage: "arrow.clockwise") }
+            } label: { Label("Reload everything", systemImage: "arrow.clockwise") }
                 .buttonStyle(PillButtonStyle(prominent: false))
-                .help("Cover, Infos, Wissenswertes und Speedruns neu von den Quellen laden")
+                .help("Reload covers, info, trivia and speedruns from the sources")
             Spacer()
         }
     }
@@ -246,24 +248,24 @@ struct GameDetailView: View {
     @ViewBuilder
     private var factsTab: some View {
         VStack(alignment: .leading, spacing: 22) {
-            tabHeader("Wissenswertes", source: "Wikipedia · Wikidata") {
+            tabHeader("Trivia", source: "Wikipedia · Wikidata") {
                 await loadInfo(force: true)
             }
             if loadingInfo {
-                loadingRow("Wissenswertes wird gesucht …")
+                loadingRow("Looking for trivia …")
             } else {
                 let items = info?.facts ?? []
                 if items.isEmpty {
-                    emptyNote(symbol: "lightbulb", text: "Für dieses Spiel gibt es in Wikipedia noch keine passenden Abschnitte.")
+                    emptyNote(symbol: "lightbulb", text: "Wikipedia has no matching sections for this game yet.")
                 } else {
                     FactsList(items: items)
                         .id(game.id)
                 }
                 if let credits = info?.credits, !credits.isEmpty {
-                    Text("Hinter dem Spiel").font(Theme.font(20, .bold)).padding(.top, 6)
+                    Text("Behind the game").font(Theme.font(20, .bold)).padding(.top, 6)
                     InfoTable(rows: credits.map { ($0.label, $0.value) })
                 }
-                Text("Quellen: Wikipedia und Wikidata – immer direkt aus den Artikeln, ohne KI.")
+                Text("Sources: Wikipedia and Wikidata – always straight from the articles, no AI.")
                     .font(Theme.font(12))
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -279,11 +281,11 @@ struct GameDetailView: View {
                 await loadRuns(force: true)
             }
             if loadingRuns || !runsLoaded {
-                loadingRow("Weltrekorde werden von speedrun.com geladen …")
+                loadingRow("Loading world records from speedrun.com …")
             } else if let runs = speedruns {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Weltrekorde").font(Theme.font(17, .semibold))
+                        Text("World records").font(Theme.font(17, .semibold))
                         Text(runs.gameName).font(Theme.font(13)).foregroundStyle(Theme.secondaryText)
                     }
                     Spacer()
@@ -308,16 +310,16 @@ struct GameDetailView: View {
                             .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
                         if let link = record.link, let url = URL(string: link) {
                             Link(destination: url) { Image(systemName: "play.rectangle.fill").font(.system(size: 18)) }
-                                .help("Lauf ansehen")
+                                .help("Watch run")
                         }
                     }
                     .padding(16)
                     .card(radius: 16)
                 }
-                Text("Quelle: speedrun.com (wird wöchentlich aktualisiert).")
+                Text("Source: speedrun.com (updated weekly).")
                     .font(Theme.font(12)).foregroundStyle(Theme.secondaryText)
             } else {
-                emptyNote(symbol: "stopwatch", text: "Für dieses Spiel sind auf speedrun.com keine Rekorde eingetragen.")
+                emptyNote(symbol: "stopwatch", text: "No records for this game on speedrun.com.")
             }
         }
         .task {
@@ -325,23 +327,23 @@ struct GameDetailView: View {
         }
     }
 
-    // MARK: Bilder
+    // MARK: Images
 
     @ViewBuilder
     private var galleryTab: some View {
         VStack(alignment: .leading, spacing: 18) {
-            tabHeader("Bilder", source: "libretro-Archiv · Wikimedia Commons · SteamGridDB") {
+            tabHeader("Images", source: "libretro archive · Wikimedia Commons · SteamGridDB") {
                 await CoverService.shared.invalidate(game)
                 ImageLoader.shared.removeAll()
                 library.coverReloadToken += 1
                 await loadGallery(force: true)
             }
             if loadingGallery && gallery.isEmpty {
-                loadingRow("Bilder werden gesucht …")
+                loadingRow("Looking for images …")
             } else if gallery.isEmpty {
-                emptyNote(symbol: "photo.on.rectangle", text: "Zu diesem Spiel wurden keine weiteren Bilder gefunden.")
+                emptyNote(symbol: "photo.on.rectangle", text: "No further images found for this game.")
             } else {
-                // Größe wie bisher (zwei nebeneinander), weitere Bilder seitlich scrollbar
+                // Size as before (two side by side), further images scroll sideways
                 ScrollView(.horizontal, showsIndicators: true) {
                     HStack(spacing: 18) {
                         ForEach(gallery, id: \.self) { url in shot(url) }
@@ -357,7 +359,7 @@ struct GameDetailView: View {
         }
     }
 
-    /// Ein Bild vollständig (nie beschnitten) in fester 4:3-Fläche – so groß wie bisher.
+    /// An image shown completely (never cropped) in a fixed 4:3 area – as large as before.
     private func shot(_ url: URL) -> some View {
         ZStack {
             Color.black
@@ -369,7 +371,7 @@ struct GameDetailView: View {
 
     // MARK: Hilfen
 
-    /// Überschrift eines Reiters mit Quelle und eigenem „Aktualisieren“ (lädt nur dieses Spiel neu).
+    /// Tab heading with source and its own “Refresh” (reloads this game only).
     private func tabHeader(_ title: String, source: String, refresh: @escaping () async -> Void) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(Theme.font(20, .bold))
@@ -389,12 +391,12 @@ struct GameDetailView: View {
                     } else {
                         Image(systemName: "arrow.clockwise")
                     }
-                    Text("Aktualisieren")
+                    Text("Refresh")
                 }
             }
             .buttonStyle(PillButtonStyle(prominent: false))
             .disabled(refreshing)
-            .help("Nur für dieses Spiel neu von den Quellen laden")
+            .help("Reload from the sources for this game only")
         }
     }
 
@@ -417,7 +419,7 @@ struct GameDetailView: View {
     }
 }
 
-/// Zweispaltige Tabelle in einer Karte.
+/// Two-column table in a card.
 struct InfoTable: View {
     let rows: [(String, String)]
 
@@ -439,7 +441,7 @@ struct InfoTable: View {
 }
 
 
-/// Sprachfassungen eines Spiels: mehrere → wählbar, eine → nur angezeigt.
+/// Language versions of a game: several → selectable, one → shown only.
 struct LanguagePicker: View {
     @Environment(LibraryStore.self) private var library
     let game: Game
@@ -476,7 +478,7 @@ struct LanguagePicker: View {
     }
 }
 
-/// Wissenswertes kompakt: eine Karte, Punkte mit feinen Trennlinien; bei vielen nur die ersten drei, Rest aufklappbar.
+/// Compact trivia: one card, items with fine separators; with many only the first three, the rest expandable.
 private struct FactsList: View {
     let items: [String]
     @State private var expanded = false
@@ -502,7 +504,7 @@ private struct FactsList: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
                 } label: {
-                    Label(expanded ? "Weniger anzeigen" : "Alle \(items.count) anzeigen",
+                    Label(expanded ? "Show less" : "Show all \(items.count)",
                           systemImage: expanded ? "chevron.up" : "chevron.down")
                         .font(Theme.font(13, .semibold))
                         .foregroundStyle(Theme.accent)

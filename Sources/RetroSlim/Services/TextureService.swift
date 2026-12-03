@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// HD-Texturen per Klick: laden (mit Fortschritt), automatisch entpacken (zip, 7z, rar, tar …),
-/// den richtigen Inhalt im Archiv finden, in den Texturordner des Emulators legen und das Laden
-/// eigener Texturen im Emulator einschalten.
+/// HD textures with one click: download (with progress), extract automatically (zip, 7z, rar, tar …),
+/// find the right content in the archive, put it into the emulator's texture folder and switch on
+/// loading custom textures in the emulator.
 @MainActor @Observable
 final class TextureService {
     enum State: Equatable {
@@ -22,11 +22,11 @@ final class TextureService {
     }
 
     private(set) var catalog = TextureCatalog.load()
-    /// Zustand je Paket (Schlüssel: Paket-ID)
+    /// State per pack (key: pack ID)
     var states: [String: State] = [:]
-    /// Zustand der eigenen Pakete aus der Konfiguration
+    /// State of the own packs from the configuration
     var status: [String: State] = [:]
-    /// Wird bei jeder Installation/Entfernung erhöht, damit Ansichten neu prüfen
+    /// Increased with every install/removal so views check again
     private(set) var revision = 0
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
 
@@ -39,7 +39,7 @@ final class TextureService {
 
     func textureTarget(for pack: HDTexturePack) -> TextureTarget? { catalog.emulators[pack.emulator] }
 
-    /// Ist das Paket (für die ID dieses Spiels) installiert?
+    /// Is the pack (for this game's ID) installed?
     func installedLocation(_ pack: HDTexturePack, game: Game?, config: AppConfig) -> URL? {
         _ = revision
         guard let target = textureTarget(for: pack) else { return nil }
@@ -51,7 +51,7 @@ final class TextureService {
         return nil
     }
 
-    /// Installiertes Paket eines Spiels für einen bestimmten Emulator (ohne Beobachtung – für den Spielstart).
+    /// Installed pack of a game for a given emulator (without observation – for the game launch).
     nonisolated static func installedPack(for game: Game, emulator: String, config: AppConfig) -> (HDTexturePack, URL)? {
         let catalog = TextureCatalog.load()
         guard let target = catalog.emulators[emulator] else { return nil }
@@ -75,19 +75,19 @@ final class TextureService {
             resolution = GameIdentifier.resolve(pack: pack, game: game, detected: detected)
         } else {
             let all = pack.orderedIDs.map { $0.id }
-            resolution = .init(primary: all.first ?? "", alsoLink: Array(all.dropFirst()), how: "für alle Fassungen eingerichtet")
+            resolution = .init(primary: all.first ?? "", alsoLink: Array(all.dropFirst()), how: "set up for all versions")
         }
         let root = Self.rootURL(target, config: config)
-        states[pack.id] = .downloading(nil, "Verbinde …")
+        states[pack.id] = .downloading(nil, "Connecting …")
         tasks[pack.id] = Task {
             do {
-                guard let page = URL(string: pack.download) else { throw SimpleError("Ungültige Download-Adresse") }
+                guard let page = URL(string: pack.download) else { throw SimpleError("Invalid download address") }
                 let url = try await Self.directDownloadURL(for: page)
                 let archive = try await EmulatorInstaller.download(url) { written, total in
                     let fraction = total > 0 ? Double(written) / Double(total) : nil
                     let text = total > 0
-                        ? "\(Self.megabytes(written)) von \(Self.megabytes(total))"
-                        : "\(Self.megabytes(written)) geladen"
+                        ? "\(Self.megabytes(written)) of \(Self.megabytes(total))"
+                        : "\(Self.megabytes(written)) loaded"
                     Task { @MainActor [weak self] in
                         if case .downloading = self?.states[pack.id] { self?.states[pack.id] = .downloading(fraction, text) }
                     }
@@ -99,11 +99,11 @@ final class TextureService {
                     return try Self.installArchive(archive, pack: pack, root: root, resolution: resolution)
                 }.value
                 let warnings = IniPatcher.apply(target.enable.map(Self.expanded))
-                var message = "Installiert in \(folder.path.abbreviatingTilde) · \(resolution.how)"
+                var message = "Installed in \(folder.path.abbreviatingTilde) · \(resolution.how)"
                 if !warnings.isEmpty { message += " · " + warnings.joined(separator: " ") }
                 if let required = target.core, let game, let system = config.systems.first(where: { $0.id == game.systemId }),
                    system.core != required {
-                    message += " · Hinweis: Diese Texturen gelten nur mit dem Core \(required)."
+                    message += " · Note: these textures only work with the \(required) core."
                 }
                 states[pack.id] = .done(message)
             } catch is CancellationError {
@@ -122,7 +122,7 @@ final class TextureService {
         states[pack.id] = .idle
     }
 
-    /// Paket wieder entfernen (Ordner des Pakets inkl. Verknüpfungen).
+    /// Remove the pack again (the pack's folder incl. links).
     func remove(_ pack: HDTexturePack, config: AppConfig) {
         guard let target = textureTarget(for: pack) else { return }
         let root = Self.rootURL(target, config: config)
@@ -132,7 +132,7 @@ final class TextureService {
             guard fm.fileExists(atPath: Self.markerURL(pack, in: folder).path) else { continue }
             let top = Self.topFolder(pack, id: id, root: root)
             try? fm.removeItem(at: top)
-            // Verknüpfungen anderer Regionen, die hierhin zeigen
+            // Links of other regions that point here
             for (_, other) in pack.orderedIDs where other != id {
                 let link = Self.topFolder(pack, id: other, root: root)
                 if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil { try? fm.removeItem(at: link) }
@@ -142,7 +142,7 @@ final class TextureService {
         revision += 1
     }
 
-    /// Laden eigener Texturen im Emulator einschalten (ohne ein Paket zu installieren).
+    /// Switch on loading custom textures in the emulator (without installing a pack).
     func enableLoading(for emulatorKey: String) -> [String] {
         guard let target = catalog.emulators[emulatorKey] else { return [] }
         revision += 1
@@ -159,9 +159,9 @@ final class TextureService {
         }
     }
 
-    // MARK: Download-Seiten
+    // MARK: Download pages
 
-    /// Manche Pakete liegen auf Seiten mit Download-Knopf (MediaFire). Die eigentliche Adresse wird beim Laden gelesen.
+    /// Some packs live on pages with a download button (MediaFire). The real address is read when loading.
     nonisolated static func directDownloadURL(for url: URL) async throws -> URL {
         guard let host = url.host?.lowercased(), host.hasSuffix("mediafire.com"), !host.hasPrefix("download") else { return url }
         var request = URLRequest(url: url, timeoutInterval: 30)
@@ -169,7 +169,7 @@ final class TextureService {
                          forHTTPHeaderField: "User-Agent")
         let (data, _) = try await URLSession.shared.data(for: request)
         guard let direct = mediafireLink(in: String(decoding: data, as: UTF8.self)), let result = URL(string: direct) else {
-            throw SimpleError("Download-Link auf der MediaFire-Seite nicht gefunden – Datei evtl. entfernt.")
+            throw SimpleError("Download link not found on the MediaFire page – the file may have been removed.")
         }
         return result
     }
@@ -181,8 +181,8 @@ final class TextureService {
 
     // MARK: Pfade
 
-    /// Texturordner des Emulators. {bios} = Systemordner, den RetroArch für dieses System nutzt
-    /// (BIOS-Ordner bzw. dessen Unterordner für das System) – genau dort sucht der Core die Texturen.
+    /// The emulator's texture folder. {bios} = system folder RetroArch uses for this system
+    /// (BIOS folder or its subfolder for the system) – that's exactly where the core looks for textures.
     nonisolated static func rootURL(_ target: TextureTarget, config: AppConfig) -> URL {
         var bios = LaunchPlanner.biosRoot(config: config)
         if let systemId = target.systems.first, let system = config.systems.first(where: { $0.id == systemId }) {
@@ -196,7 +196,7 @@ final class TextureService {
         root.appendingPathComponent(pack.target.replacingOccurrences(of: "{id}", with: id), isDirectory: true)
     }
 
-    /// Oberster Ordner, den das Paket anlegt (z. B. textures/SLUS-20462)
+    /// Top folder the pack creates (e.g. textures/SLUS-20462)
     nonisolated static func topFolder(_ pack: HDTexturePack, id: String, root: URL) -> URL {
         let first = pack.target.replacingOccurrences(of: "{id}", with: id).split(separator: "/").first.map(String.init) ?? id
         return root.appendingPathComponent(first, isDirectory: true)
@@ -229,20 +229,20 @@ final class TextureService {
         return nil
     }
 
-    // MARK: Entpacken und Ablegen (testbar, ohne Netz)
+    // MARK: Extract and place (testable, without network)
 
-    /// Entpackt `archive`, sucht den Inhalt und legt ihn im Zielordner ab. Gibt den Zielordner zurück.
+    /// Extracts `archive`, finds the content and puts it into the target folder. Returns the target folder.
     nonisolated static func installArchive(_ archive: URL, pack: HDTexturePack, root: URL,
                                            resolution: GameIdentifier.Resolution) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        // Reste abgebrochener Installationen entfernen (auch schreibgeschützte)
+        // Remove leftovers of cancelled installs (write-protected ones too)
         for stale in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         where stale.lastPathComponent.hasPrefix(".retrolauncher-work-") {
             makeWritable(stale)
             try? fm.removeItem(at: stale)
         }
-        // Arbeitsordner auf demselben Laufwerk wie das Ziel → Verschieben statt Kopieren
+        // Working folder on the same drive as the target → move instead of copy
         let work = root.appendingPathComponent(".retrolauncher-work-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
         defer { makeWritable(work); try? fm.removeItem(at: work) }
@@ -253,7 +253,7 @@ final class TextureService {
         try merge(content, into: destination)
         try Data("\(pack.id)\n\(Date())\n".utf8).write(to: markerURL(pack, in: destination))
 
-        // Andere Regionen verlinken (nur wenn die Fassung nicht sicher erkannt wurde)
+        // Link other regions (only if the version wasn't detected reliably)
         if pack.target.hasPrefix("{id}") {
             let primaryTop = topFolder(pack, id: resolution.primary, root: root)
             for other in resolution.alsoLink {
@@ -266,7 +266,7 @@ final class TextureService {
         return destination
     }
 
-    /// Gibt dem Besitzer Schreib- und Leserechte auf alles unterhalb des Ordners.
+    /// Gives the owner read and write permission on everything below the folder.
     nonisolated static func makeWritable(_ folder: URL) {
         let chmod = Process()
         chmod.executableURL = URL(fileURLWithPath: "/bin/chmod")
@@ -276,7 +276,7 @@ final class TextureService {
         chmod.waitUntilExit()
     }
 
-    /// Entpackt zip mit ditto, alles andere (7z, rar, tar.gz, tar.xz …) mit bsdtar (libarchive).
+    /// Extracts zip with ditto, everything else (7z, rar, tar.gz, tar.xz …) with bsdtar (libarchive).
     nonisolated static func extract(_ archive: URL, to folder: URL) throws {
         let head = (try? FileHandle(forReadingFrom: archive)).flatMap { handle -> Data? in
             defer { try? handle.close() }
@@ -298,13 +298,13 @@ final class TextureService {
             let errorData = errors.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             if process.terminationStatus == 0 {
-                // Archive aus Windows (7z, rar) setzen oft keine Rechte – sonst lassen sich die Dateien nicht verschieben
+                // Archives from Windows (7z, rar) often set no permissions – otherwise the files can't be moved
                 makeWritable(folder)
                 return
             }
             lastError = String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        throw SimpleError("Entpacken fehlgeschlagen: \(lastError.isEmpty ? archive.lastPathComponent : lastError)")
+        throw SimpleError("Extraction failed: \(lastError.isEmpty ? archive.lastPathComponent : lastError)")
     }
 
     private nonisolated static let ignoredNames: Set<String> = ["__MACOSX", ".git", ".github", ".idea", ".DS_Store", ".gitignore", ".gitattributes"]
@@ -318,9 +318,9 @@ final class TextureService {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
 
-    /// Findet den Ordner im Archiv, der in den Texturordner gehört.
+    /// Finds the folder in the archive that belongs in the texture folder.
     nonisolated static func contentRoot(in folder: URL, pack: HDTexturePack) throws -> URL {
-        // Breitensuche – der oberste Treffer gewinnt
+        // Breadth-first search – the topmost hit wins
         func search(_ matches: (URL) -> URL?) -> URL? {
             var queue = [folder]
             var visited = 0
@@ -335,34 +335,34 @@ final class TextureService {
         }
         if let name = pack.contentFolder {
             guard let hit = search({ isDirectory($0) && $0.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame ? $0 : nil }) else {
-                throw SimpleError("Im Archiv fehlt der Ordner „\(name)“ – das Paket hat sich vermutlich geändert.")
+                throw SimpleError("The archive lacks the folder “\(name)” – the pack has probably changed.")
             }
             return hit
         }
         if let marker = pack.contentMarker {
             guard let hit = search({ !isDirectory($0) && $0.lastPathComponent.caseInsensitiveCompare(marker) == .orderedSame ? $0.deletingLastPathComponent() : nil }) else {
-                throw SimpleError("Im Archiv fehlt „\(marker)“ – das Paket hat sich vermutlich geändert.")
+                throw SimpleError("The archive lacks “\(marker)” – the pack has probably changed.")
             }
             return hit
         }
-        // Hüllordner (z. B. „Paket-main/“) überspringen
+        // Skip wrapper folders (e.g. “pack-main/”)
         var current = folder
         while true {
             let children = visibleChildren(current)
             if children.count == 1, let only = children.first, isDirectory(only) { current = only } else { break }
         }
-        guard !visibleChildren(current).isEmpty else { throw SimpleError("Das Archiv ist leer.") }
+        guard !visibleChildren(current).isEmpty else { throw SimpleError("The archive is empty.") }
         return current
     }
 
-    /// Verschiebt den Inhalt von `source` nach `destination` und führt Ordner zusammen (vorhandene Dateien werden ersetzt).
+    /// Moves the content of `source` to `destination` and merges folders (existing files are replaced).
     nonisolated static func merge(_ source: URL, into destination: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
         for item in visibleChildren(source) {
             let name = item.lastPathComponent
             let lower = name.lowercased()
-            // Begleitdateien des Repos nicht mitkopieren
+            // Don't copy the repo's accompanying files
             if lower.hasSuffix(".md") || lower == "license" || lower.hasSuffix(".py") { continue }
             let target = destination.appendingPathComponent(name)
             if isDirectory(item), isDirectory(target) {
@@ -376,7 +376,7 @@ final class TextureService {
         }
     }
 
-    // MARK: Eigene Pakete aus der Konfiguration (freie Quelle)
+    // MARK: Own packs from the configuration (free source)
 
     func download(_ pack: TexturePack) {
         guard !(status[pack.id]?.isBusy ?? false) else { return }
@@ -384,7 +384,7 @@ final class TextureService {
         Task {
             do {
                 guard let url = URL(string: pack.url), ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
-                    throw SimpleError("Ungültige URL: \(pack.url)")
+                    throw SimpleError("Invalid URL: \(pack.url)")
                 }
                 let archive = try await EmulatorInstaller.download(url)
                 let target = URL(fileURLWithPath: pack.targetDir.expandingTilde, isDirectory: true)
@@ -399,12 +399,12 @@ final class TextureService {
                         let fake = HDTexturePack(id: pack.id, title: pack.name, system: "", emulator: "", match: [], ids: [:],
                                                  download: pack.url, target: "")
                         try Self.merge(try Self.contentRoot(in: work, pack: fake), into: target)
-                        return "Entpackt nach \(target.path.abbreviatingTilde)"
+                        return "Extracted to \(target.path.abbreviatingTilde)"
                     }
                     let destination = target.appendingPathComponent(archive.lastPathComponent)
                     if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
                     try FileManager.default.moveItem(at: archive, to: destination)
-                    return "Gespeichert: \(destination.path.abbreviatingTilde)"
+                    return "Saved: \(destination.path.abbreviatingTilde)"
                 }.value
                 status[pack.id] = .done(message)
             } catch {

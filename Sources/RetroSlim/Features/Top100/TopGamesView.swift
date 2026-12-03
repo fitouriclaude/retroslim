@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Teaser auf der Startseite
+// MARK: - Teaser on the home page
 
 struct TopTeaser: View {
     @Environment(LibraryStore.self) private var library
@@ -9,10 +9,10 @@ struct TopTeaser: View {
     var body: some View {
         let owned = TopGames.owned(in: library.games)
         VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "Die 100 besten Spiele aller Zeiten",
-                          subtitle: "\(owned.count) davon in deiner Sammlung.") {
+            SectionHeader(title: "The 100 best games of all time",
+                          subtitle: "\(owned.count) of them in your collection.") {
                 Button { actions.openTop() } label: {
-                    HStack(spacing: 4) { Text("Alle ansehen"); Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)) }
+                    HStack(spacing: 4) { Text("See all"); Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)) }
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 15, weight: .medium))
@@ -26,7 +26,7 @@ struct TopTeaser: View {
     }
 }
 
-/// Kachel mit großer Platzierungszahl (wie Charts im App Store).
+/// Tile with a large rank number (like the App Store charts).
 struct RankTile: View {
     @Environment(ConfigStore.self) private var store
     @Environment(\.gameActions) private var actions
@@ -74,11 +74,11 @@ struct RankTile: View {
         .onTapGesture {
             if let owned { actions.details(owned) } else { actions.openTop() }
         }
-        .help(owned == nil ? "Nicht in deiner Sammlung" : "In deiner Sammlung")
+        .help(owned == nil ? "Not in your collection" : "In your collection")
     }
 }
 
-// MARK: - Seite mit allen 100
+// MARK: - Page with all 100
 
 struct TopGamesPage: View {
     @Environment(ConfigStore.self) private var store
@@ -101,12 +101,12 @@ struct TopGamesPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("BESTENLISTE")
+                    Text("TOP LIST")
                         .font(Theme.eyebrow).tracking(0.6)
                         .foregroundStyle(Theme.secondaryText)
-                    Text("Die 100 besten Spiele.")
+                    Text("The 100 best games.")
                         .font(Theme.hero(54)).tracking(-1.2)
-                    Text("Klassiker, die Kritiker und Fans immer wieder ganz oben sehen – von NES bis PS2. \(owned.count) davon sind in deiner Sammlung und mit einem Klick spielbereit.")
+                    Text("Classics that critics and fans keep ranking at the top – from NES to PS2. \(owned.count) of them are in your collection, ready to play with one click.")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
                         .frame(maxWidth: 760, alignment: .leading)
@@ -134,7 +134,7 @@ struct TopGamesPage: View {
                 if entries.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "trophy").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.secondaryText)
-                        Text("Für diese Auswahl ist nichts in deiner Sammlung.").foregroundStyle(Theme.secondaryText)
+                        Text("Nothing in your collection for this selection.").foregroundStyle(Theme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(50)
@@ -151,13 +151,13 @@ struct TopGamesPage: View {
     private func filterBar(owned: [Int: Game]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             FlowLayout(spacing: 8, lineSpacing: 8) {
-                chip("Alle", count: TopGames.all.count, selected: filterSystem == "all") { filterSystem = "all" }
+                chip("All", count: TopGames.all.count, selected: filterSystem == "all") { filterSystem = "all" }
                 ForEach(systemsInList) { system in
                     chip(system.name, count: TopGames.all.filter { $0.system == system.id }.count,
                          selected: filterSystem == system.id) { filterSystem = system.id }
                 }
             }
-            Toggle(isOn: $onlyOwned) { Text("Nur Spiele aus meiner Sammlung") }
+            Toggle(isOn: $onlyOwned) { Text("Only games from my collection") }
                 .toggleStyle(.switch)
                 .controlSize(.small)
         }
@@ -182,7 +182,7 @@ struct TopGamesPage: View {
     }
 }
 
-/// Eine Zeile der Bestenliste.
+/// A row of the top list.
 struct TopRow: View {
     @Environment(ConfigStore.self) private var store
     @Environment(\.gameActions) private var actions
@@ -213,10 +213,10 @@ struct TopRow: View {
             }
             Spacer(minLength: 8)
             if let owned {
-                Button { actions.play(owned) } label: { Label("Spielen", systemImage: "play.fill") }
+                Button { actions.play(owned) } label: { Label("Play", systemImage: "play.fill") }
                     .buttonStyle(PillButtonStyle())
             } else {
-                Text("Nicht in Sammlung")
+                Text("Not in collection")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
                     .padding(.horizontal, 10).padding(.vertical, 5)

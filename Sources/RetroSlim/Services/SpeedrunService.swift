@@ -1,7 +1,7 @@
 import Foundation
 
-/// Weltrekorde von speedrun.com (öffentliche API, ohne Schlüssel).
-/// Einmal geladen, dauerhaft gespeichert – neu geladen wird nur auf Wunsch (einzeln oder komplett).
+/// World records from speedrun.com (public API, no key).
+/// Loaded once, stored permanently – reloaded only on request (single or all).
 actor SpeedrunService {
     static let shared = SpeedrunService()
     private var inFlight: [String: Task<SpeedrunInfo?, Never>] = [:]
@@ -33,7 +33,7 @@ actor SpeedrunService {
                 }
                 return info
             } catch {
-                // Netzfehler: alten Stand zeigen, falls vorhanden
+                // Network error: show the old state if there is one
                 guard let data = try? Data(contentsOf: file) else { return nil }
                 return try? JSONDecoder().decode(SpeedrunInfo.self, from: data)
             }
@@ -49,7 +49,7 @@ actor SpeedrunService {
         return try? JSONDecoder().decode(SpeedrunInfo.self, from: data)
     }
 
-    /// Schon einmal gesucht (Treffer oder „gibt es nicht“)?
+    /// Already searched (hit or “doesn't exist”)?
     static func isKnown(_ game: Game) -> Bool {
         let url = Self.file(for: game)
         return FileManager.default.fileExists(atPath: url.path) || FileManager.default.fileExists(atPath: url.appendingPathExtension("miss").path)
@@ -63,7 +63,7 @@ actor SpeedrunService {
 
     func clearAll() { try? FileManager.default.removeItem(at: Self.root) }
 
-    /// speedrun.com erlaubt rund 100 Anfragen pro Minute – Abstand halten, bei Überlastung kurz warten.
+    /// speedrun.com allows about 100 requests per minute – keep a gap, wait briefly when overloaded.
     private static let throttle = RequestThrottle(interval: 0.7)
 
     private static func json(_ url: URL) async throws -> [String: Any] {
@@ -79,7 +79,7 @@ actor SpeedrunService {
             }
             return object
         }
-        throw SimpleError("speedrun.com überlastet")
+        throw SimpleError("speedrun.com overloaded")
     }
 
     static func lookup(title: String) async throws -> SpeedrunInfo? {
@@ -89,13 +89,13 @@ actor SpeedrunService {
         let games = (try await json(searchURL)["data"] as? [[String: Any]]) ?? []
         guard !games.isEmpty else { return nil }
 
-        // exakten Namen bevorzugen, sonst bestes Suchergebnis
+        // prefer the exact name, otherwise the best search result
         let key = ThumbnailService.key(title)
         func name(_ game: [String: Any]) -> String {
             ((game["names"] as? [String: Any])?["international"] as? String) ?? ""
         }
         let chosen = games.first { ThumbnailService.key(name($0)) == key } ?? games[0]
-        // Ergebnis verwerfen, wenn der Name gar nicht passt
+        // discard the result if the name doesn't match at all
         let chosenKey = ThumbnailService.key(name(chosen))
         guard chosenKey == key || chosenKey.hasPrefix(key) || key.hasPrefix(chosenKey) else { return nil }
         guard let id = chosen["id"] as? String,
@@ -111,8 +111,8 @@ actor SpeedrunService {
                   let seconds = (first["times"] as? [String: Any])?["primary_t"] as? Double else { continue }
             let players = ((board["players"] as? [String: Any])?["data"] as? [[String: Any]]) ?? []
             let runner = players.first.map { player -> String in
-                ((player["names"] as? [String: Any])?["international"] as? String) ?? (player["name"] as? String) ?? "Unbekannt"
-            } ?? "Unbekannt"
+                ((player["names"] as? [String: Any])?["international"] as? String) ?? (player["name"] as? String) ?? "Unknown"
+            } ?? "Unknown"
             records.append(SpeedrunRecord(category: category, seconds: seconds, runner: runner,
                                           date: first["date"] as? String, link: first["weblink"] as? String))
         }
@@ -125,11 +125,11 @@ actor SpeedrunService {
         let ms = Int(((seconds - Double(total)) * 1000).rounded())
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
         let base = h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-        return ms > 0 ? base + String(format: ",%03d", ms) : base
+        return ms > 0 ? base + String(format: ".%03d", ms) : base
     }
 }
 
-/// Sorgt für einen Mindestabstand zwischen Anfragen an denselben Dienst.
+/// Ensures a minimum gap between requests to the same service.
 actor RequestThrottle {
     private let interval: TimeInterval
     private var next = Date.distantPast

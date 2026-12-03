@@ -2,7 +2,7 @@
   "id": "showcase",
   "order": 2,
   "name": "Showcase",
-  "description": "Kino-Bühne: großes Cover-Karussell, dunkler Raum, weiche Polarlichter.",
+  "description": "Cinema stage: big cover carousel, dark room, soft auroras.",
   "appearance": "dark",
   "font": "default",
   "cornerRadius": 20,

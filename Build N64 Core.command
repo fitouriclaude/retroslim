@@ -1,8 +1,8 @@
 #!/bin/bash
-# Baut einmalig den N64-Core (Mupen64Plus-Next) mit dem GLideN64-Fix für macOS
-# (libretro/mupen64plus-libretro-nx Pull Request #664). Ohne den Fix zeigt GLideN64
-# auf dem Mac nur ein schwarzes Bild – GLideN64 ist aber nötig für N64-HD-Texturen.
-# Ergebnis: ~/RetroLauncherDev/n64core/mupen64plus_next_hd_libretro.dylib (RetroSlim bindet ihn beim Bauen ein).
+# Builds the N64 core (Mupen64Plus-Next) once, with the GLideN64 fix for macOS
+# (libretro/mupen64plus-libretro-nx pull request #664). Without the fix GLideN64
+# shows only a black screen on the Mac – but GLideN64 is needed for N64 HD textures.
+# Result: ~/RetroLauncherDev/n64core/mupen64plus_next_hd_libretro.dylib (RetroSlim bundles it when building).
 OUT="$HOME/RetroLauncherDev/n64core"
 mkdir -p "$OUT" && cd "$OUT" || exit 1
 {
@@ -18,4 +18,4 @@ mkdir -p "$OUT" && cd "$OUT" || exit 1
   echo "FERTIG $(date '+%H:%M:%S')"
 } 2>&1 | tee "$OUT/build.log" | tail -25
 echo
-read -n 1 -s -r -p "Fertig – Taste drücken zum Schließen …"
+read -n 1 -s -r -p "Done – press any key to close …"

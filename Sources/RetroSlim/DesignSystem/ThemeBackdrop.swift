@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Hintergrund einer Seite – je nach Theme schlicht, Vaporwave-Sonnenuntergang, Polarlicht oder heller Glasgrund (Darkmeta schlicht).
+/// Page background – depending on the theme plain, Vaporwave sunset, aurora or light glass background (Darkmeta plain).
 struct ThemeBackdrop: View {
     var body: some View {
         ZStack {
@@ -20,7 +20,7 @@ struct ThemeBackdrop: View {
 }
 
 extension View {
-    /// Seitenhintergrund des aktiven Themes.
+    /// Page background of the active theme.
     func themePage() -> some View { background { ThemeBackdrop() } }
 }
 
@@ -52,7 +52,7 @@ private struct VaporwaveBackdrop: View {
                     }
                 }
 
-                // Sonne mit Streifen
+                // Sun with stripes
                 let sun = min(size.width, size.height) * 0.42
                 SunShape()
                     .fill(LinearGradient(colors: [Color(red: 1, green: 0.86, blue: 0.35), Color(red: 1, green: 0.30, blue: 0.62)],
@@ -63,7 +63,7 @@ private struct VaporwaveBackdrop: View {
                     .mask(alignment: .top) { Rectangle().frame(height: horizon) }
                     .opacity(0.9)
 
-                // Bewegtes Gitter
+                // Moving grid
                 TimelineView(.animation(minimumInterval: 1.0 / 24)) { timeline in
                     let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
                     Canvas { context, canvas in
@@ -78,7 +78,7 @@ private struct VaporwaveBackdrop: View {
                             path.addLine(to: CGPoint(x: canvas.width / 2 + CGFloat(i) * canvas.width / 9, y: canvas.height))
                             context.stroke(path, with: .color(pink.opacity(0.55)), lineWidth: 1)
                         }
-                        // Querlinien, perspektivisch, laufen auf den Betrachter zu
+                        // Cross lines, in perspective, running towards the viewer
                         for i in 0..<18 {
                             let t = (Double(i) + phase) / 18
                             let y = horizon + CGFloat(t * t) * groundHeight
@@ -90,7 +90,7 @@ private struct VaporwaveBackdrop: View {
                     }
                     .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.72)))
                 }
-                // Horizont-Leuchten
+                // Horizon glow
                 Rectangle()
                     .fill(Color(red: 1, green: 0.4, blue: 0.85))
                     .frame(height: 2)
@@ -98,12 +98,12 @@ private struct VaporwaveBackdrop: View {
                     .offset(y: horizon)
             }
         }
-        // Lesbarkeit: Inhalt liegt darüber, deshalb abgedunkelt
+        // Readability: content sits on top, so it's darkened
         .overlay(Color.black.opacity(0.28))
     }
 }
 
-/// Sonne mit den typischen waagerechten Aussparungen in der unteren Hälfte.
+/// Sun with the typical horizontal cut-outs in the lower half.
 private struct SunShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path(ellipseIn: rect)
@@ -121,7 +121,7 @@ private struct SunShape: Shape {
 // MARK: - Polarlicht
 
 private struct AuroraBackdrop: View {
-    // Ruhende Lichtfelder aus Verläufen – sieht weich aus wie ein Weichzeichner, kostet beim Scrollen aber fast nichts
+    // Still light fields from gradients – looks soft like a blur but costs almost nothing when scrolling
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
@@ -143,7 +143,7 @@ private struct AuroraBackdrop: View {
     }
 }
 
-/// Kleiner deterministischer Zufallsgenerator – Muster sehen bei jedem Start gleich aus.
+/// Small deterministic random generator – patterns look the same on every launch.
 struct SeededRandom {
     private var state: UInt64
     init(seed: UInt64) { state = seed &* 0x9E3779B97F4A7C15 | 1 }
@@ -155,11 +155,11 @@ struct SeededRandom {
     }
 }
 
-// MARK: - Darkmeta (schlichter Grund, nur Seitenfarbe)
+// MARK: - Darkmeta (plain background, page color only)
 
 // MARK: - Glas (hell)
 
-/// Ruhiger heller Lichtgrund, auf dem das Glas wirkt – fest gezeichnet, keine Bewegung.
+/// Calm light background for the glass to sit on – drawn once, no motion.
 private struct FrostBackdrop: View {
     var body: some View {
         GeometryReader { geo in

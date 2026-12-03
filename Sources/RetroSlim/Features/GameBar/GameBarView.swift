@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Schwebende, halbtransparente Spielleiste (wie die Steuerung in QuickTime).
+/// Floating, semi-transparent game bar (like the QuickTime controls).
 struct GameBarView: View {
     @Bindable var session: GameSession
 
@@ -32,14 +32,14 @@ struct GameBarView: View {
 
     private var bar: some View {
         HStack(spacing: 6) {
-            // Griff zum Verschieben 
+            // Handle for moving
             Image(systemName: "grip.vertical")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.45))
                 .frame(width: 18, height: 38)
                 .overlay(WindowDragHandle())
-                .help("Leiste verschieben")
-            // Spiel
+                .help("Move bar")
+            // Game
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.game.title)
@@ -57,36 +57,40 @@ struct GameBarView: View {
             separator
 
             if session.canControl {
-                // Spiel: Pause und Tempo
+                // Game: pause and speed
                 BarGroup {
-                    BarButton(symbol: session.paused ? "play.fill" : "pause.fill", label: session.paused ? "Weiter" : "Pause",
+                    BarButton(symbol: session.paused ? "play.fill" : "pause.fill", label: session.paused ? "Resume" : "Pause",
                               focused: isFocused("Pause"), action: { session.togglePause() })
-                    BarButton(symbol: "forward.fill", label: "Vorspulen", active: session.fastForward,
-                              focused: isFocused("Vorspulen"), action: { session.toggleFastForward() })
+                    if session.canRewind {
+                        BarButton(symbol: "backward.fill", label: "Rewind", active: session.rewinding,
+                                  focused: isFocused("Rewind"), action: { session.rewind() })
+                    }
+                    BarButton(symbol: "forward.fill", label: "Fast forward", active: session.fastForward,
+                              focused: isFocused("Fast forward"), action: { session.toggleFastForward() })
                 }
-                // Spielstand: Speichern, Platz, Laden
+                // Save state: save, slot, load
                 BarGroup {
-                    BarButton(symbol: "square.and.arrow.down", label: "Speichern", focused: isFocused("Speichern"), action: { session.saveState() })
+                    BarButton(symbol: "square.and.arrow.down", label: "Save", focused: isFocused("Save"), action: { session.saveState() })
                     slotStepper
-                    BarButton(symbol: "clock.arrow.circlepath", label: "Laden", focused: isFocused("Laden"), action: { session.loadState() })
+                    BarButton(symbol: "clock.arrow.circlepath", label: "Load", focused: isFocused("Load"), action: { session.loadState() })
                 }
-                // Cheats (nur wenn es welche gibt)
+                // Cheats (only if there are any)
                 if !session.cheats.isEmpty {
                     BarGroup { cheatMenu }
                 }
-                // Bild: Shader, Auflösung, Vollbild
+                // Picture: shader, resolution, fullscreen
                 BarGroup {
                     shaderMenu
                     factorMenu
-                    BarButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Vollbild",
-                              focused: isFocused("Vollbild"), action: { session.toggleFullscreen() })
+                    BarButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fullscreen",
+                              focused: isFocused("Fullscreen"), action: { session.toggleFullscreen() })
                 }
                 // Ton
                 BarGroup { volume }
-                // Seltenes im Menü
+                // Rarely used things in the menu
                 moreMenu
             } else {
-                Text("Steuerung direkt im Emulator · Share + Options beendet")
+                Text("Controls go straight to the emulator · Share + Options quits")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -94,7 +98,7 @@ struct GameBarView: View {
 
             separator
 
-            BarButton(symbol: "xmark", label: "Beenden", focused: isFocused("Beenden"), action: { session.quit() })
+            BarButton(symbol: "xmark", label: "Quit", focused: isFocused("Quit"), action: { session.quit() })
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -124,25 +128,25 @@ struct GameBarView: View {
         .buttonStyle(.plain)
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.secondary)
-        .help("Speicherplatz")
+        .help("Disk space")
     }
 
     private var cheatMenu: some View {
         Menu {
-            // Aktive zuerst, dann nach Rubrik in Untermenüs (lange Listen bleiben übersichtlich)
+            // Active ones first, then by category in submenus (keeps long lists manageable)
             let active = session.cheats.filter { session.enabledCheats.contains($0.index) }
             if !active.isEmpty {
-                Section("Aktiv") {
+                Section("Active") {
                     ForEach(active) { cheat in cheatButton(cheat) }
                 }
             }
             if session.cheats.count <= 15 {
-                Section("Cheats – Häkchen = aktiv") {
+                Section("Cheats – checked = active") {
                     ForEach(session.cheats) { cheat in cheatButton(cheat) }
                 }
             } else {
                 let grouped = Dictionary(grouping: session.cheats, by: \.category)
-                Section("Nach Rubrik") {
+                Section("By category") {
                     ForEach(CheatCategory.allCases.filter { grouped[$0] != nil }) { category in
                         let items = grouped[category] ?? []
                         Menu {
@@ -155,7 +159,7 @@ struct GameBarView: View {
             }
             if !session.enabledCheats.isEmpty {
                 Divider()
-                Button("Alle Cheats ausschalten") { session.disableAllCheats() }
+                Button("Turn off all cheats") { session.disableAllCheats() }
             }
         } label: {
             BarLabel(symbol: "wand.and.stars", label: session.enabledCheats.isEmpty ? "Cheats" : "Cheats · \(session.enabledCheats.count)",
@@ -164,13 +168,13 @@ struct GameBarView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Cheats im Spiel ein- und ausschalten")
+        .help("Toggle cheats in game")
     }
 
     private func cheatGroupTitle(_ category: CheatCategory, _ items: [CheatEntry]) -> String {
         let on: Int = items.filter { session.enabledCheats.contains($0.index) }.count
         let base: String = category.label + " (" + String(items.count)
-        return on > 0 ? base + ", " + String(on) + " aktiv)" : base + ")"
+        return on > 0 ? base + ", " + String(on) + " active)" : base + ")"
     }
 
     private func cheatButton(_ cheat: CheatEntry) -> some View {
@@ -187,20 +191,20 @@ struct GameBarView: View {
 
     private var moreMenu: some View {
         Menu {
-            Button { session.screenshot() } label: { Label("Bildschirmfoto", systemImage: "camera") }
+            Button { session.screenshot() } label: { Label("Screenshot", systemImage: "camera") }
             Button { session.toggleFPS() } label: {
-                Label(session.fpsVisible ? "FPS ausblenden" : "FPS anzeigen", systemImage: "speedometer")
+                Label(session.fpsVisible ? "Hide FPS" : "Show FPS", systemImage: "speedometer")
             }
             Divider()
-            Button { session.reset() } label: { Label("Spiel neu starten (Reset)", systemImage: "arrow.counterclockwise") }
-            Button { session.openMenu() } label: { Label("RetroArch-Menü öffnen", systemImage: "slider.horizontal.3") }
+            Button { session.reset() } label: { Label("Restart game (reset)", systemImage: "arrow.counterclockwise") }
+            Button { session.openMenu() } label: { Label("Open RetroArch menu", systemImage: "slider.horizontal.3") }
         } label: {
-            BarLabel(symbol: "ellipsis.circle", label: "Mehr")
+            BarLabel(symbol: "ellipsis.circle", label: "More")
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Bildschirmfoto, FPS, Reset, RetroArch-Menü")
+        .help("Screenshot, FPS, reset, RetroArch menu")
     }
 
     private var shaderMenu: some View {
@@ -229,20 +233,20 @@ struct GameBarView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Shader: \(ShaderPreset.find(session.shaderID)?.name ?? "Aus")")
+        .help("Shader: \(ShaderPreset.find(session.shaderID)?.name ?? "Off")")
     }
 
     private var factorMenu: some View {
         Menu {
-            Section("Interne Auflösung (startet das Spiel kurz neu)") {
+            Section("Internal resolution (briefly restarts the game)") {
                 ForEach(1...6, id: \.self) { value in
                     Button {
                         session.setFactor(value)
                     } label: {
                         if value == session.factor {
-                            Label(value == 1 ? "Original" : "\(value)× · ca. \(480 * value)p", systemImage: "checkmark")
+                            Label(value == 1 ? "Original" : "\(value)× · approx. \(480 * value)p", systemImage: "checkmark")
                         } else {
-                            Text(value == 1 ? "Original" : "\(value)× · ca. \(480 * value)p")
+                            Text(value == 1 ? "Original" : "\(value)× · approx. \(480 * value)p")
                         }
                     }
                 }
@@ -253,7 +257,7 @@ struct GameBarView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Auflösung")
+        .help("Resolution")
     }
 
     private var volume: some View {
@@ -270,11 +274,11 @@ struct GameBarView: View {
                 .disabled(session.muted)
         }
         .padding(.horizontal, 4)
-        .help("Lautstärke")
+        .help("Volume")
     }
 }
 
-/// Zusammengehörige Knöpfe der Spielleiste auf einer ruhigen, leicht abgesetzten Fläche.
+/// Related game bar buttons on a calm, slightly raised surface.
 struct BarGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -286,7 +290,7 @@ struct BarGroup<Content: View>: View {
     }
 }
 
-/// Symbol mit kurzer Beschriftung darunter.
+/// Symbol with a short label below.
 struct BarLabel: View {
     let symbol: String
     let label: String
@@ -336,7 +340,7 @@ struct BarButton: View {
     }
 }
 
-/// Echte macOS-Unschärfe (wie das Kontrollzentrum).
+/// Real macOS blur (like Control Center).
 struct VisualEffect: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()

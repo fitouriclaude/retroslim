@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Ein frei verteiltes Homebrew-Spiel aus Homebrew Hub (gbdev / nesdev).
+/// A freely distributed homebrew game from Homebrew Hub (gbdev / nesdev).
 struct HomebrewGame: Codable, Identifiable, Hashable {
     var id: String { slug }
     var slug: String
@@ -13,13 +13,13 @@ struct HomebrewGame: Codable, Identifiable, Hashable {
     var tags: [String]
     var license: String?
     var website: String?
-    /// Spieldatei (Dateiname im Eintrag)
+    /// Game file (file name in the entry)
     var file: String?
     var screenshots: [String]
     /// z. B. https://github.com/gbdev/database
     var baserepo: String
 
-    /// Rohdaten-Adresse einer Datei dieses Eintrags auf GitHub
+    /// Raw URL of a file of this entry on GitHub
     func fileURL(_ name: String) -> URL? {
         guard let repo = URL(string: baserepo), repo.host == "github.com" else { return nil }
         let path = repo.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -29,13 +29,13 @@ struct HomebrewGame: Codable, Identifiable, Hashable {
     }
 
     var screenshotURLs: [URL] { screenshots.compactMap(fileURL) }
-    /// Jahr aus Datumsangaben wie „2025-12-25“ oder „01-29-2016“
+    /// Year from dates like “2025-12-25” or “01-29-2016”
     var year: String? {
         guard let date, let range = date.range(of: "(19|20)[0-9]{2}", options: .regularExpression) else { return nil }
         return String(date[range])
     }
 
-    /// Sortierschlüssel JJJJ-MM-TT, auch wenn das Datum anders geschrieben ist
+    /// Sort key YYYY-MM-DD, even if the date is written differently
     var sortDate: String {
         guard let date else { return "" }
         let parts = date.split(separator: "-").map(String.init)
@@ -44,7 +44,7 @@ struct HomebrewGame: Codable, Identifiable, Hashable {
     }
 }
 
-/// Lädt den Homebrew-Katalog einmal, speichert ihn und holt Spiele per Klick in die Bibliothek.
+/// Loads the homebrew catalog once, stores it and fetches games into the library with one click.
 @MainActor @Observable
 final class HomebrewService {
     enum State: Equatable {
@@ -58,12 +58,12 @@ final class HomebrewService {
     private(set) var isLoading = false
     private(set) var progress: Double = 0
     private(set) var error: String?
-    /// Ergebnis der letzten Prüfung („3 neue Spiele“, „Alles aktuell“)
+    /// Result of the last check (“3 new games”, “All up to date”)
     private(set) var lastResult: String?
-    /// Bei der letzten Prüfung neu hinzugekommene Spiele
+    /// Games added in the last check
     private(set) var newSlugs: [String] = []
     var states: [String: State] = [:]
-    /// Erhöht sich nach jeder Installation (Ansichten prüfen neu)
+    /// Increases after every install (views check again)
     private(set) var revision = 0
 
     private static var cacheFile: URL { AppPaths.caches.appendingPathComponent("homebrew.json") }
@@ -101,7 +101,7 @@ final class HomebrewService {
                 let total = max(1, first.pages)
                 var done = 1
                 progress = 1 / Double(total)
-                // Weitere Seiten in Sechserpaketen parallel holen
+                // Fetch further pages in parallel, six at a time
                 var next = 2
                 while next <= total {
                     let batch = Array(next...min(next + 5, total))
@@ -120,16 +120,16 @@ final class HomebrewService {
                 }
                 var seen = Set<String>()
                 let fresh = all.filter { config.platforms[$0.platform] != nil && seen.insert($0.slug).inserted }
-                guard !fresh.isEmpty else { throw SimpleError("keine Spiele erhalten") }
+                guard !fresh.isEmpty else { throw SimpleError("no games received") }
                 games = fresh
                 let added = known.isEmpty ? [] : fresh.filter { !known.contains($0.slug) }
                 newSlugs = added.sorted { $0.sortDate > $1.sortDate }.map(\.slug)
-                lastResult = known.isEmpty ? "\(fresh.count) Spiele geladen"
-                    : (added.isEmpty ? "Alles aktuell" : (added.count == 1 ? "1 neues Spiel" : "\(added.count) neue Spiele"))
+                lastResult = known.isEmpty ? "\(fresh.count) games loaded"
+                    : (added.isEmpty ? "All up to date" : (added.count == 1 ? "1 new game" : "\(added.count) new games"))
                 lastUpdate = Date()
                 save()
             } catch {
-                self.error = "Homebrew Hub nicht erreichbar: \(error.localizedDescription)"
+                self.error = "Homebrew Hub unreachable: \(error.localizedDescription)"
             }
             isLoading = false
         }
@@ -144,18 +144,18 @@ final class HomebrewService {
     }
 
     nonisolated static func page(_ number: Int, config: HomebrewConfig) async throws -> (games: [HomebrewGame], pages: Int) {
-        guard var components = URLComponents(string: config.api) else { throw SimpleError("Ungültige Adresse") }
+        guard var components = URLComponents(string: config.api) else { throw SimpleError("Invalid address") }
         components.queryItems = [URLQueryItem(name: "page_size", value: String(config.pageSize)),
                                  URLQueryItem(name: "page", value: String(number))]
-        guard let url = components.url else { throw SimpleError("Ungültige Adresse") }
+        guard let url = components.url else { throw SimpleError("Invalid address") }
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.setValue("RetroSlim/1.0 (macOS)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SimpleError("HTTP-Fehler") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SimpleError("HTTP error") }
         return parse(data)
     }
 
-    /// Liest eine Antwort von Homebrew Hub. Felder können unterschiedlich aussehen (Text, Objekt oder Liste).
+    /// Reads a Homebrew Hub response. Fields can look different (text, object or list).
     nonisolated static func parse(_ data: Data) -> (games: [HomebrewGame], pages: Int) {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return ([], 0) }
         let pages = object["page_total"] as? Int ?? 1
@@ -197,7 +197,7 @@ final class HomebrewService {
         return wanted.compactMap { bySlug[$0] }
     }
 
-    /// Seit der letzten Prüfung neu im Katalog
+    /// New in the catalog since the last check
     var newlyAdded: [HomebrewGame] {
         let bySlug = Dictionary(games.map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
         return newSlugs.compactMap { bySlug[$0] }
@@ -211,15 +211,15 @@ final class HomebrewService {
         Array(games.filter { $0.platform == platform }.sorted { $0.sortDate > $1.sortDate }.prefix(count))
     }
 
-    // MARK: In die Bibliothek holen
+    // MARK: Fetch into the library
 
-    /// System-ID der App für ein Homebrew-Spiel (z. B. „GBC“ → „gbc“)
+    /// The app's system ID for a homebrew game (e.g. “GBC” → “gbc”)
     func systemId(for game: HomebrewGame, config: AppConfig) -> String? { config.homebrew?.platforms[game.platform] }
 
-    /// Ordner, in dem schon Spiele dieses Systems liegen (vom Bibliotheksscan) – sonst der Standardordner.
+    /// Folder that already holds games of this system (from the library scan) – otherwise the default folder.
     var knownFolders: [String: URL] = [:]
 
-    /// Zielordner: <ROM-Ordner des Systems>/Homebrew
+    /// Target folder: <system's ROM folder>/Homebrew
     func destination(for game: HomebrewGame, config: AppConfig) -> URL? {
         guard let systemId = systemId(for: game, config: config),
               let system = config.systems.first(where: { $0.id == systemId }),
@@ -236,7 +236,7 @@ final class HomebrewService {
     func install(_ game: HomebrewGame, config: AppConfig, onDone: @escaping () -> Void) {
         guard states[game.slug] != .loading else { return }
         guard let target = destination(for: game, config: config), let file = game.file, let source = game.fileURL(file) else {
-            states[game.slug] = .failed("Kein ROM-Ordner für dieses System eingerichtet.")
+            states[game.slug] = .failed("No ROM folder set up for this system.")
             return
         }
         states[game.slug] = .loading
@@ -247,7 +247,7 @@ final class HomebrewService {
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
                 try FileManager.default.moveItem(at: downloaded, to: target)
-                states[game.slug] = .done("In deiner Bibliothek")
+                states[game.slug] = .done("In your library")
                 revision += 1
                 onDone()
             } catch {

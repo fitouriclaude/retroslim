@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Design-System: alle Farben, Schriften und Formen kommen aus dem aktiven Skin.
-/// Beim Skin-Wechsel baut sich die Oberfläche neu auf (siehe RootView `.id(skins.revision)`).
+/// Design system: all colors, fonts and shapes come from the active skin.
+/// When the skin changes, the interface rebuilds (see RootView `.id(skins.revision)`).
 enum Theme {
     static var skin: Skin { ActiveSkin.current }
 
@@ -12,10 +12,10 @@ enum Theme {
     static var text: Color { skin.colors.text?.color ?? .primary }
     static var secondaryText: Color { skin.colors.secondaryText.color }
     static var accent: Color { ActiveSkin.accent.color }
-    /// Helles Glas-Theme („Glas“)
+    /// Light glass theme (“Glass”)
     static var frost: Bool { skin.themeEffect == .frost }
     static var accent2: Color { skin.colors.accent2?.color ?? accent }
-    /// Schrift-/Symbolfarbe auf der Akzentfarbe (Schwarz auf hellem Akzent, sonst Weiß)
+    /// Text/symbol color on the accent color (black on a light accent, otherwise white)
     static var onAccent: Color {
         let dark = skin.colorScheme == .dark
         let accent = ActiveSkin.accent
@@ -26,20 +26,20 @@ enum Theme {
     }
     static var layout: ThemeLayout { skin.themeLayout }
     static var effect: ThemeEffect { skin.themeEffect }
-    /// Überschriften in Großbuchstaben (Vaporwave)
+    /// Upper-case headings (Vaporwave)
     static var shouty: Bool { skin.headline == "upper" }
-    /// Alter Name, bleibt für Lesbarkeit erhalten.
+    /// Old name, kept for readability.
     static var blue: Color { accent }
 
     static var fontDesign: Font.Design { skin.fontDesign }
-    /// Fette Helvetica-Überschriften wie im App-Icon (Darkmeta)
+    /// Bold Helvetica headings like in the app icon (Darkmeta)
     static var helvetica: Bool { skin.headlineFont == "helvetica" }
     static func hero(_ size: CGFloat = 48) -> Font {
         if helvetica { return .custom("HelveticaNeue-Bold", size: size) }
         let design = skin.headlineDesign
         return .system(size: size, weight: skin.headline == "light" ? .light : (design == .serif ? .medium : .bold), design: design)
     }
-    /// Gläserne Flächen wie Glastropfen (Theme „Darkmeta“)
+    /// Glass surfaces like glass drops (theme “Darkmeta”)
     static var glass: Bool { skin.themeEffect == .meta }
     static func title(_ text: String) -> String { shouty ? text.uppercased() : text }
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: fontDesign) }
@@ -65,7 +65,7 @@ extension Color {
     }
 }
 
-/// Apple-typischer Pillen-Button, reagiert auf Zeigen und Drücken.
+/// Apple-style pill button, reacts to hover and press.
 struct PillButtonStyle: ButtonStyle {
     var prominent = true
     var large = false
@@ -114,9 +114,9 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
-/// Vorbereitete Verläufe für die Glasflächen – einmal erzeugt, eindeutig typisiert (hält den Compiler schnell).
+/// Prepared gradients for the glass surfaces – created once, explicitly typed (keeps the compiler fast).
 enum GlassStyle {
-    // Darkmeta: Glastropfen
+    // Darkmeta: glass drops
     static let dropFill: LinearGradient = LinearGradient(
         colors: [Color(white: 0.17).opacity(0.92), Color(white: 0.07).opacity(0.94)], startPoint: .top, endPoint: .bottom)
     static let dropSpot: RadialGradient = RadialGradient(
@@ -133,7 +133,7 @@ enum GlassStyle {
         colors: [Color.white.opacity(0.14), Color.white.opacity(0)], center: .center, startRadius: 0, endRadius: 60)
     static let pearlFill: LinearGradient = LinearGradient(
         colors: [Color.white, Color(white: 0.80)], startPoint: .top, endPoint: .bottom)
-    // Glas (hell)
+    // Glass (light)
     static let frostFill: LinearGradient = LinearGradient(
         colors: [Color.white.opacity(0.62), Color.white.opacity(0.22)], startPoint: .top, endPoint: .bottom)
     static let frostStroke: LinearGradient = LinearGradient(
@@ -141,8 +141,8 @@ enum GlassStyle {
         startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
-/// Darkmeta-Knopf wie ein Glastropfen: erhaben, weicher Lichtpunkt innen, helle Kante oben, tiefer Schatten.
-/// Hervorgehobene Knöpfe sind hell wie Perlmutt. Ab macOS 26 mit echtem Glas.
+/// Darkmeta button like a glass drop: raised, soft inner highlight, light top edge, deep shadow.
+/// Prominent buttons are light like mother-of-pearl. Real glass from macOS 26.
 private struct DropPill: View {
     let prominent: Bool
     let hovering: Bool
@@ -165,7 +165,7 @@ private struct DropPill: View {
     }
 }
 
-/// Dunkles Glas eines Darkmeta-Knopfs: echtes Glas ab macOS 26, sonst Verlauf.
+/// Dark glass of a Darkmeta button: real glass from macOS 26, otherwise a gradient.
 private struct DropPillGlass: View {
     var body: some View {
         if #available(macOS 26.0, *) {
@@ -177,7 +177,7 @@ private struct DropPillGlass: View {
     }
 }
 
-/// Heller Glasknopf: echtes Liquid Glass ab macOS 26, sonst milchiges Glas.
+/// Light glass button: real Liquid Glass from macOS 26, otherwise frosted glass.
 private struct FrostPill: View {
     let prominent: Bool
     let hovering: Bool
@@ -201,7 +201,7 @@ private struct FrostPill: View {
     }
 }
 
-/// Halbtransparenter heller Knopf auf dunklem Grund.
+/// Semi-transparent light button on a dark background.
 struct WhitePillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         WhitePillBody(configuration: configuration)
@@ -227,7 +227,7 @@ struct WhitePillStyle: ButtonStyle {
     }
 }
 
-/// Karte mit großem Radius und weichem Schatten.
+/// Card with a large radius and soft shadow.
 struct CardBackground: ViewModifier {
     var radius: CGFloat?
     func body(content: Content) -> some View {
@@ -237,7 +237,7 @@ struct CardBackground: ViewModifier {
                 .background { FrostCardShape(shape: shape) }
                 .shadow(color: Color.black.opacity(0.08), radius: 22, y: 10)
         } else if Theme.glass {
-            // Glastropfen ohne Weichzeichner (schnell beim Scrollen): erhaben, Lichtpunkt, helle Oberkante, tiefer Schatten
+            // Glass drop without blur (fast when scrolling): raised, highlight, light top edge, deep shadow
             content
                 .background { GlassCardShape(shape: shape) }
                 .shadow(color: Color.black.opacity(0.6), radius: 26, y: 14)
@@ -263,7 +263,7 @@ private struct GlassCardShape: View {
     }
 }
 
-/// Helles Glas für Karten: milchig-weiß, Lichtkante, zarte Kontur – ohne Weichzeichner (schnell in Listen).
+/// Light glass for cards: milky white, light edge, fine outline – without blur (fast in lists).
 private struct FrostCardShape: View {
     let shape: RoundedRectangle
 
@@ -280,14 +280,14 @@ extension View {
     func card(radius: CGFloat? = nil) -> some View { modifier(CardBackground(radius: radius)) }
 }
 
-/// Lädt ein Bild verkleinert aus einer Datei-URL.
+/// Loads a downscaled image from a file URL.
 struct AsyncFileImage: View {
     let url: URL?
     var maxPixel = 700
     var contentMode: ContentMode = .fill
-    /// Nur die Form zeigen, eingefärbt mit foregroundStyle (für einfarbige Logos)
+    /// Show only the shape, tinted with foregroundStyle (for monochrome logos)
     var template = false
-    /// Sanftes Hochskalieren sehr kleiner Bilder (unscharfer Farbschein ohne teuren Weichzeichner)
+    /// Soft upscaling of very small images (blurry color glow without an expensive blur)
     var smooth = false
     @State private var image: NSImage?
 

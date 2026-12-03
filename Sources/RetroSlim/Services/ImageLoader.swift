@@ -1,7 +1,7 @@
 import AppKit
 import ImageIO
 
-/// Lädt Bilder verkleinert im Hintergrund und hält sie im Speicher (für flüssiges Scrollen).
+/// Loads downscaled images in the background and keeps them in memory (for smooth scrolling).
 final class ImageLoader: @unchecked Sendable {
     static let shared = ImageLoader()
     private let cache = NSCache<NSString, NSImage>()

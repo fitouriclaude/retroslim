@@ -2,13 +2,13 @@ import AppKit
 import SwiftUI
 
 enum SortMode: String, CaseIterable, Identifiable {
-    case title = "Titel"
-    case recent = "Zuletzt gespielt"
-    case year = "Erscheinungsjahr"
+    case title = "Title"
+    case recent = "Recently played"
+    case year = "Release year"
     var id: String { rawValue }
 }
 
-/// Seite eines Systems: große Überschrift, Konsolenfoto, Einrichtungs-Hinweise, Raster.
+/// Page of a system: large heading, console photo, setup hints, grid.
 struct SystemPage: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
@@ -62,7 +62,7 @@ struct SystemPage: View {
                 Text(subtitle)
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
-                Picker("Sortieren", selection: $sort) {
+                Picker("Sort", selection: $sort) {
                     ForEach(SortMode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -81,7 +81,7 @@ struct SystemPage: View {
         let count = library.games[system.id]?.count ?? 0
         let emu = store.config.emulators[system.emulator]?.name ?? system.emulator
         let core = system.core.map { " · Core \($0)" } ?? ""
-        return "\(count == 1 ? "1 Spiel" : "\(count.formatted()) Spiele") · \(emu)\(core)"
+        return "\(count == 1 ? "1 game" : "\(count.formatted()) games") · \(emu)\(core)"
     }
 
     @ViewBuilder
@@ -91,13 +91,13 @@ struct SystemPage: View {
         } else {
             VStack(spacing: 14) {
                 Image(systemName: system.symbol).font(.system(size: 40, weight: .light)).foregroundStyle(Theme.secondaryText)
-                Text("Noch keine \(system.name)-Spiele").font(.system(size: 22, weight: .bold))
-                Text("Lege eigene Spiele in einen Ordner namens „\(system.folder)“ in deinem ROM-Ordner. Unterstützt: \(system.extensions.map { "." + $0 }.joined(separator: ", "))")
+                Text("No \(system.name) games yet").font(.system(size: 22, weight: .bold))
+                Text("Put your games in a folder named “\(system.folder)” inside your ROM folder. Supported: \(system.extensions.map { "." + $0 }.joined(separator: ", "))")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: 520)
                 if let folder = LibraryScanner.defaultFolderURL(for: system, libraryFolders: store.config.libraryFolders) {
-                    Button("Ordner anlegen und öffnen") {
+                    Button("Create and open folder") {
                         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(folder)
                     }
@@ -111,7 +111,7 @@ struct SystemPage: View {
     }
 }
 
-/// Favoriten, Zuletzt gespielt, Suchergebnisse.
+/// Favorites, recently played, search results.
 struct CollectionPage: View {
     let title: String
     let subtitle: String
@@ -155,7 +155,7 @@ struct CollectionPage: View {
     }
 }
 
-/// Warnungen und Ein-Klick-Einrichtung für ein System (fehlender Emulator/Core, experimentell).
+/// Warnings and one-click setup for a system (missing emulator/core, experimental).
 struct SystemSetupBanner: View {
     @Environment(ConfigStore.self) private var store
     @Environment(EmulatorInstaller.self) private var installer
@@ -174,12 +174,12 @@ struct SystemSetupBanner: View {
         VStack(spacing: 12) {
             if let emulator, !installed || coreMissing {
                 banner(icon: "arrow.down.circle.fill", color: Theme.blue,
-                       title: installed ? "Core „\(system.core ?? "")“ fehlt" : "\(emulator.name) ist noch nicht installiert",
-                       text: "Ein Klick lädt alles Nötige von der offiziellen Quelle und richtet den PS4-Controller ein.") {
+                       title: installed ? "Core “\(system.core ?? "")” is missing" : "\(emulator.name) is not installed yet",
+                       text: "One click downloads everything needed from the official source and sets up the PS4 controller.") {
                     if installer.isBusy {
                         InstallerProgress().frame(width: 300)
                     } else {
-                        Button("Jetzt einrichten") {
+                        Button("Set up now") {
                             installer.startSetUp(systems: [system], store: store)
                         }
                         .buttonStyle(PillButtonStyle())
@@ -190,11 +190,11 @@ struct SystemSetupBanner: View {
                 }
             }
             if let emulator, emulator.experimental == true, let warning = emulator.warning {
-                banner(icon: "exclamationmark.triangle.fill", color: .orange, title: "Experimentell", text: warning) { EmptyView() }
+                banner(icon: "exclamationmark.triangle.fill", color: .orange, title: "Experimental", text: warning) { EmptyView() }
             }
             if !biosHints.isEmpty {
-                banner(icon: "cpu", color: .purple, title: "BIOS benötigt", text: biosHints.joined(separator: "\n")) {
-                    Button("BIOS-Ordner öffnen") {
+                banner(icon: "cpu", color: .purple, title: "BIOS required", text: biosHints.joined(separator: "\n")) {
+                    Button("Open BIOS folder") {
                         let url = URL(fileURLWithPath: LaunchPlanner.biosDir(for: system, config: store.config), isDirectory: true)
                         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(url)
@@ -221,7 +221,7 @@ struct SystemSetupBanner: View {
     }
 }
 
-/// Alle Spiele aller Systeme, filterbar nach System und sortierbar.
+/// All games of all systems, filterable by system and sortable.
 struct AllGamesPage: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
@@ -240,18 +240,18 @@ struct AllGamesPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Alle Spiele.").font(Theme.hero(54)).tracking(-1)
-                        Text("\(games.count.formatted()) von \(library.totalCount.formatted()) Titeln")
+                        Text("All games.").font(Theme.hero(54)).tracking(-1)
+                        Text("\(games.count.formatted()) of \(library.totalCount.formatted()) titles")
                             .font(Theme.font(19, .medium))
                             .foregroundStyle(Theme.secondaryText)
                     }
                     FlowLayout(spacing: 8, lineSpacing: 8) {
-                        chip("Alle", count: library.totalCount, selected: filter == "all") { filter = "all" }
+                        chip("All", count: library.totalCount, selected: filter == "all") { filter = "all" }
                         ForEach(systems) { system in
                             chip(system.name, count: library.games[system.id]?.count ?? 0, selected: filter == system.id) { filter = system.id }
                         }
                     }
-                    Picker("Sortieren", selection: $sort) {
+                    Picker("Sort", selection: $sort) {
                         ForEach(SortMode.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)

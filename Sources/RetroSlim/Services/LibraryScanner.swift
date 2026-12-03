@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// Durchsucht beliebige Ordnerstrukturen und ordnet Dateien automatisch Systemen zu:
-/// 1. Ein Ordner im Pfad heißt wie ein System (Aliase, z. B. „PS2“, „Nintendo - Super Nintendo Entertainment System“).
-/// 2. Sonst: Die Dateiendung gehört eindeutig zu genau einem System (z. B. .sfc, .gba, .cdi).
+/// Scans any folder structure and assigns files to systems automatically:
+/// 1. A folder in the path is named like a system (aliases, e.g. “PS2”, “Nintendo - Super Nintendo Entertainment System”).
+/// 2. Otherwise: the file extension belongs to exactly one system (e.g. .sfc, .gba, .cdi).
 enum LibraryScanner {
     struct Matcher {
         let systems: [SystemConfig]
@@ -28,7 +28,7 @@ enum LibraryScanner {
             ignore = ignoreFolders.map(\.normalizedKey)
         }
 
-        /// System zu einem Ordnernamen. Kurze Aliase müssen exakt passen, lange dürfen enthalten sein.
+        /// System for a folder name. Short aliases must match exactly, long ones may be contained.
         func system(forFolder name: String) -> SystemConfig? {
             let key = name.normalizedKey
             guard !key.isEmpty else { return nil }
@@ -83,7 +83,7 @@ enum LibraryScanner {
                                              options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return }
         let rootSystem = matcher.system(forFolder: root.lastPathComponent)
         let rootDepth = root.pathComponents.count
-        // Zuordnung pro Ordner zwischenspeichern
+        // Cache the assignment per folder
         var folderCache: [String: SystemConfig?] = [:]
 
         func systemFor(directory: URL) -> SystemConfig? {
@@ -142,7 +142,7 @@ enum LibraryScanner {
                 }
             }
             let stem = url.deletingPathExtension().lastPathComponent
-            // Arcade: Kurzname („sf2“) → echter Titel aus der FBNeo-Datenbank
+            // Arcade: short name (“sf2”) → real title from the FBNeo database
             let title = cleanTitle(system.id == "arcade" ? (arcadeTitles[stem.lowercased()] ?? stem) : stem)
             games.append(Game(id: url.path, url: url, title: title, fileName: url.lastPathComponent, stem: stem,
                               systemId: system.id, size: Int64(values?.fileSize ?? 0), baseDir: url.deletingLastPathComponent()))
@@ -178,20 +178,20 @@ enum LibraryScanner {
 
 @MainActor @Observable
 final class LibraryStore {
-    /// Angezeigte Spiele je System – Sprachfassungen desselben Spiels sind zu einem Eintrag zusammengefasst
+    /// Games shown per system – language versions of the same game are merged into one entry
     var games: [String: [Game]] = [:]
     var unassigned = 0
     var isScanning = false
     var hasScanned = false
     var coverReloadToken = 0
     @ObservationIgnored var onScanFinished: (() -> Void)?
-    /// Haupteintrag-ID → alle Dateien (nur Spiele mit mehreren Fassungen)
+    /// Main entry ID → all files (only games with several versions)
     private(set) var files: [String: [Game]] = [:]
-    /// Datei-ID → Haupteintrag-ID
+    /// File ID → main entry ID
     private(set) var primaryOf: [String: String] = [:]
-    /// Datei-ID → erkannte Sprachen
+    /// File ID → detected languages
     private(set) var fileLanguages: [String: [String]] = [:]
-    /// Gewählte Sprache je Spiel (Haupteintrag-ID → Sprachcode)
+    /// Chosen language per game (main entry ID → language code)
     private(set) var languageChoice: [String: String] = UserDefaults.standard.dictionary(forKey: "romLanguages") as? [String: String] ?? [:]
 
     var allGames: [Game] { games.values.flatMap { $0 } }
@@ -203,10 +203,10 @@ final class LibraryStore {
         return nil
     }
 
-    /// Haupteintrag zu einer Datei (für Spielzeit und Favoriten)
+    /// Main entry for a file (for playtime and favorites)
     func primaryId(for id: String) -> String { primaryOf[id] ?? id }
 
-    /// Sprachfassungen eines Spiels – bevorzugte Sprachen zuerst, je Sprache die beste Datei.
+    /// A game's language versions – preferred languages first, the best file per language.
     func variants(for game: Game) -> [LanguageVariant] {
         let members = files[game.id] ?? [game]
         var codes: [String] = []
@@ -224,7 +224,7 @@ final class LibraryStore {
         }
     }
 
-    /// Aktuell gewählte Sprache (gespeichert, sonst die Sprache des Haupteintrags)
+    /// Currently chosen language (stored, otherwise the main entry's language)
     func chosenLanguage(for game: Game) -> String? {
         let list = variants(for: game)
         if let stored = languageChoice[game.id], list.contains(where: { $0.language == stored }) { return stored }
@@ -236,7 +236,7 @@ final class LibraryStore {
         UserDefaults.standard.set(languageChoice, forKey: "romLanguages")
     }
 
-    /// Datei, die beim Spielen gestartet wird (gewählte Sprachfassung)
+    /// File that's launched when playing (chosen language version)
     func effective(_ game: Game) -> Game {
         guard files[game.id] != nil, let lang = chosenLanguage(for: game) else { return game }
         return variants(for: game).first { $0.language == lang }?.game ?? game

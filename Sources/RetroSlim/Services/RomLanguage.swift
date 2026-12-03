@@ -1,18 +1,18 @@
 import Foundation
 
-/// Erkennt Sprachen aus ROM-Dateinamen (No-Intro, GoodTools, Übersetzungs-Patches) und
-/// fasst Fassungen desselben Spiels zusammen – z. B. „Super Mario Kart (Germany)“ und „(USA)“.
+/// Detects languages from ROM file names (No-Intro, GoodTools, translation patches) and
+/// merges versions of the same game – e.g. “Super Mario Kart (Germany)” and “(USA)”.
 enum RomLanguage {
-    /// Anzeigenamen der Sprachen (ISO 639-1)
+    /// Display names of the languages (ISO 639-1)
     static let names: [String: String] = [
-        "de": "Deutsch", "en": "Englisch", "fr": "Französisch", "es": "Spanisch", "it": "Italienisch",
-        "nl": "Niederländisch", "sv": "Schwedisch", "pt": "Portugiesisch", "ja": "Japanisch", "ko": "Koreanisch",
-        "zh": "Chinesisch", "ru": "Russisch", "da": "Dänisch", "no": "Norwegisch", "fi": "Finnisch", "pl": "Polnisch",
+        "de": "German", "en": "English", "fr": "French", "es": "Spanish", "it": "Italian",
+        "nl": "Dutch", "sv": "Swedish", "pt": "Portuguese", "ja": "Japanese", "ko": "Korean",
+        "zh": "Chinese", "ru": "Russian", "da": "Danish", "no": "Norwegian", "fi": "Finnish", "pl": "Polish",
     ]
 
     static func name(_ code: String) -> String { names[code] ?? code.uppercased() }
 
-    /// Regionen (No-Intro, ausgeschrieben) und ihre übliche Sprache
+    /// Regions (No-Intro, spelled out) and their usual language
     private static let regions: [String: String] = [
         "usa": "en", "europe": "en", "world": "en", "uk": "en", "australia": "en", "canada": "en", "asia": "en",
         "japan": "ja", "germany": "de", "austria": "de", "switzerland": "de", "france": "fr", "spain": "es",
@@ -21,23 +21,23 @@ enum RomLanguage {
         "norway": "no", "finland": "fi", "poland": "pl", "scandinavia": "sv",
     ]
 
-    /// GoodTools-Kürzel: (U), (E), (J), (G), (UE), (JU) …
+    /// GoodTools codes: (U), (E), (J), (G), (UE), (JU) …
     private static let goodTools: [Character: String] = [
         "U": "en", "E": "en", "W": "en", "A": "en", "J": "ja", "G": "de", "F": "fr", "S": "es", "I": "it",
         "B": "pt", "K": "ko", "C": "zh", "H": "nl",
     ]
 
-    /// Dreibuchstabige Kürzel in Übersetzungs-Tags wie [T+Ger] oder [T-Eng]
+    /// Three-letter codes in translation tags like [T+Ger] or [T-Eng]
     private static let threeLetter: [String: String] = [
         "ger": "de", "deu": "de", "eng": "en", "fre": "fr", "fra": "fr", "spa": "es", "esp": "es", "ita": "it",
         "por": "pt", "bra": "pt", "dut": "nl", "nld": "nl", "swe": "sv", "rus": "ru", "pol": "pl", "jap": "ja",
         "jpn": "ja", "kor": "ko", "chi": "zh", "dan": "da", "nor": "no", "fin": "fi",
     ]
 
-    /// Sprachen einer Datei, in der Reihenfolge des Namens. Leer, wenn nichts erkennbar ist.
+    /// Languages of a file, in the order of the name. Empty if nothing is recognizable.
     static func detect(_ stem: String) -> [String] {
         let groups = tags(in: stem)
-        // 1. Übersetzungs-Patch: diese Sprache gilt
+        // 1. Translation patch: this language applies
         for tag in groups.brackets {
             let lower = tag.lowercased()
             if lower.hasPrefix("t+") || lower.hasPrefix("t-") {
@@ -45,7 +45,7 @@ enum RomLanguage {
                 if let lang = threeLetter[code] { return [lang] }
             }
         }
-        // 2. Ausdrückliche Sprachliste (No-Intro): (En,Fr,De) oder (En+Ja)
+        // 2. Explicit language list (No-Intro): (En,Fr,De) or (En+Ja)
         for tag in groups.parens {
             let parts = tag.split(whereSeparator: { $0 == "," || $0 == "+" }).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             if !parts.isEmpty, parts.allSatisfy({ $0.count == 2 && names[$0] != nil }) {
@@ -63,13 +63,13 @@ enum RomLanguage {
                 }
             }
         }
-        // 4. Hinweise im Titel
+        // 4. Hints in the title
         let lower = stem.lowercased()
         if lower.contains("german") || lower.contains("deutsch") { found.insert("de", at: 0) }
         return unique(found)
     }
 
-    /// Wie „gut“ eine Datei ist: geprüft und neueste Revision vorne, Betas, Protos, Hacks und Defekte hinten.
+    /// How “good” a file is: verified and newest revision first, betas, protos, hacks and bad dumps last.
     static func quality(_ stem: String) -> Double {
         let lower = stem.lowercased()
         var score = 0.0
@@ -87,7 +87,7 @@ enum RomLanguage {
         return score
     }
 
-    /// Schlüssel für „dasselbe Spiel“: System + bereinigter Titel; Disc-Nummern bleiben getrennt.
+    /// Key for “the same game”: system + cleaned title; disc numbers stay separate.
     static func groupKey(_ game: Game) -> String {
         var key = game.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .lowercased()
@@ -99,7 +99,7 @@ enum RomLanguage {
         return game.systemId + "|" + key
     }
 
-    /// Bevorzugte Sprachen: Systemsprachen des Macs, dann Englisch.
+    /// Preferred languages: the Mac's system languages, then English.
     static var preferred: [String] {
         var list = Locale.preferredLanguages.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
         if !list.contains("en") { list.append("en") }
@@ -131,7 +131,7 @@ enum RomLanguage {
     }
 }
 
-/// Eine Sprachfassung eines Spiels: Sprache und die beste Datei dafür.
+/// A language version of a game: language and the best file for it.
 struct LanguageVariant: Identifiable, Hashable {
     let language: String
     let game: Game
@@ -139,14 +139,14 @@ struct LanguageVariant: Identifiable, Hashable {
     var name: String { RomLanguage.name(language) }
 }
 
-/// Ergebnis der Zusammenfassung: angezeigte Spiele und ihre Fassungen.
+/// Result of the merge: games shown and their versions.
 struct GroupedLibrary: Sendable {
     var games: [String: [Game]] = [:]
-    /// Haupteintrag-ID → alle Dateien der Gruppe (nur bei mehr als einer Datei)
+    /// Main entry ID → all files of the group (only with more than one file)
     var files: [String: [Game]] = [:]
-    /// Datei-ID → Haupteintrag-ID
+    /// File ID → main entry ID
     var primaryOf: [String: String] = [:]
-    /// Datei-ID → erkannte Sprachen
+    /// File ID → detected languages
     var languages: [String: [String]] = [:]
 
     static func build(_ scanned: [String: [Game]]) -> GroupedLibrary {
@@ -176,7 +176,7 @@ struct GroupedLibrary: Sendable {
         return result
     }
 
-    /// Haupteintrag: beste Datei in der bevorzugten Sprache, sonst die beste überhaupt.
+    /// Main entry: the best file in the preferred language, otherwise the best overall.
     static func pickPrimary(_ members: [Game], languages: [String: [String]], preferred: [String]) -> Game {
         for lang in preferred {
             let matching = members.filter { languages[$0.id]?.contains(lang) == true }
@@ -189,7 +189,7 @@ struct GroupedLibrary: Sendable {
         list.max { a, b in
             let qa = RomLanguage.quality(a.stem), qb = RomLanguage.quality(b.stem)
             if qa != qb { return qa < qb }
-            return a.fileName > b.fileName   // gleich gut: alphabetisch erste gewinnt (stabil)
+            return a.fileName > b.fileName   // equally good: alphabetically first wins (stable)
         }
     }
 }

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Baut build/RetroSlim.app (Standard arm64, ad-hoc signiert). ARCH=x86_64 baut für Intel-Macs.
+# Builds build/RetroSlim.app (arm64 by default, ad-hoc signed). ARCH=x86_64 builds for Intel Macs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
 
 if command -v python3 >/dev/null; then python3 scripts/gen-resources.py; fi
 
-# Direkt mit swiftc kompilieren (umgeht SwiftPM, das bei manchen Command-Line-Tools-Installationen defekt ist).
+# Compile directly with swiftc (bypasses SwiftPM, which is broken in some Command Line Tools installs).
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 mkdir -p build/obj
 find Sources -name '*.swift' -print0 | xargs -0 xcrun --sdk macosx swiftc \
@@ -29,24 +29,24 @@ if [ -d Support/AppIcon.iconset ]; then
   iconutil -c icns Support/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 fi
 
-# N64-Core mit GLideN64-Fix (für HD-Texturen), einmalig gebaut mit „N64-Core bauen.command“
+# N64 core with the GLideN64 fix (for HD textures), built once with “Build N64 Core.command”
 N64CORE="$HOME/RetroLauncherDev/n64core/mupen64plus_next_hd_libretro.dylib"
 if [ -f "$N64CORE" ]; then
   mkdir -p "$APP/Contents/Resources/cores"
   cp "$N64CORE" "$APP/Contents/Resources/cores/"
   echo "N64-Core eingebunden"
 else
-  echo "Hinweis: N64-Core fehlt (N64-HD-Texturen aus) – „N64-Core bauen.command“ ausführen."
+  echo "Note: N64 core missing (N64 HD textures off) – run “Build N64 Core.command”."
 fi
 
-# Ad-hoc-Signatur (keine Apple-ID nötig). Apple Silicon führt nur signierte arm64-Binaries aus.
-# Lokales Signierzertifikat einmalig anlegen (vom Nutzer freigegeben)
-bash "$(dirname "$0")/setup-signing.sh" || echo "Hinweis: lokales Zertifikat konnte nicht angelegt werden – signiere ad hoc."
-# Feste lokale Signatur (scripts/setup-signing.sh), sonst ad hoc.
-# Mit fester Signatur fragt macOS nach einem Neubau nicht erneut nach Ordnerzugriff.
+# Ad-hoc signature (no Apple ID needed). Apple Silicon only runs signed arm64 binaries.
+# Create the local signing certificate once (approved by the user)
+bash "$(dirname "$0")/setup-signing.sh" || echo "Note: local certificate could not be created – signing ad hoc."
+# Fixed local signature (scripts/setup-signing.sh), otherwise ad hoc.
+# With a fixed signature macOS doesn't ask for folder access again after a rebuild.
 if security find-certificate -c "RetroLauncher Local" >/dev/null 2>&1 \
    && codesign --force --deep --sign "RetroLauncher Local" "$APP" 2>/dev/null; then
-  echo "Signiert mit „RetroLauncher Local“"
+  echo "Signed with “RetroLauncher Local”"
 else
   codesign --force --deep --sign - "$APP"
 fi

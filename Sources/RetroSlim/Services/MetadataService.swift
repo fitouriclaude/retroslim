@@ -1,7 +1,7 @@
 import Foundation
 
-/// Spielinfos ohne API-Key: Wikidata (Jahr, Entwickler, Publisher, Genre, Spielmodus) + Wikipedia-Kurzbeschreibung.
-/// Ergebnisse werden dauerhaft unter Application Support/RetroSlim/metadata gespeichert.
+/// Game info without an API key: Wikidata (year, developer, publisher, genre, game mode) + Wikipedia summary.
+/// Results are stored permanently in Application Support/RetroSlim/metadata.
 actor MetadataService {
     static let shared = MetadataService()
 
@@ -16,13 +16,13 @@ actor MetadataService {
 
     private final class Box { let info: GameInfo; init(_ info: GameInfo) { self.info = info } }
     private static let memo = NSCache<NSString, Box>()
-    /// Spiele ohne gespeicherte Infos – erspart beim Scrollen wiederholte Dateizugriffe
+    /// Games without stored info – saves repeated file access while scrolling
     private static let absent = NSCache<NSString, NSNumber>()
 
-    /// Nur aus dem lokalen Speicher (sofort, ohne Netz), mit Zwischenspeicher im Arbeitsspeicher.
-    /// Die App ist nur deutsch: Texte aus der englischen Wikipedia (ältere Einträge) werden nicht gezeigt.
-    static func germanOnly(_ info: GameInfo) -> GameInfo {
-        guard let url = info.wikipediaURL, !url.contains("://de.") else { return info }
+    /// Only from local storage (instant, no network), with an in-memory cache.
+    /// The app is English only: texts from other Wikipedias (older entries) are hidden until reloaded.
+    static func englishOnly(_ info: GameInfo) -> GameInfo {
+        guard let url = info.wikipediaURL, !url.contains("://en.") else { return info }
         var clean = info
         clean.summary = nil
         clean.facts = []
@@ -38,7 +38,7 @@ actor MetadataService {
             absent.setObject(1, forKey: game.id as NSString)
             return nil
         }
-        info = germanOnly(info)
+        info = englishOnly(info)
         memo.setObject(Box(info), forKey: game.id as NSString)
         return info
     }
@@ -63,7 +63,7 @@ actor MetadataService {
                 }
                 return info
             } catch {
-                return Self.stored(for: game) // Netzfehler: vorhandene Infos behalten, später erneut versuchen
+                return Self.stored(for: game) // network error: keep existing info, try again later
             }
         }
         inFlight[game.id] = task
@@ -80,7 +80,7 @@ actor MetadataService {
         try? FileManager.default.removeItem(at: file.appendingPathExtension("miss"))
     }
 
-    /// „Nichts gefunden“-Markierungen löschen, damit erneut gesucht wird.
+    /// Delete “nothing found” markers so the search runs again.
     static func clearMisses() {
         let fm = FileManager.default
         guard let en = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
@@ -107,7 +107,7 @@ actor MetadataService {
         let term = searchTerm(game)
         guard !term.isEmpty else { return nil }
 
-        // 1. Kandidaten suchen
+        // 1. Find candidates
         var ids: [String] = []
         for query in [term, term.components(separatedBy: ":").first ?? term] where !query.isEmpty {
             ids += try await search(query, language: "en")
@@ -116,7 +116,7 @@ actor MetadataService {
         ids = Array(NSOrderedSet(array: ids).compactMap { $0 as? String }.prefix(10))
         guard !ids.isEmpty else { return nil }
 
-        // 2. Erstes Videospiel nehmen, bevorzugt mit passender Plattform
+        // 2. Take the first video game, preferably with a matching platform
         let candidates = try await entities(ids, props: "claims|sitelinks|labels", language: language)
         var best: (id: String, entity: [String: Any], score: Int)?
         for (index, id) in ids.enumerated() {
@@ -129,16 +129,16 @@ actor MetadataService {
         }
         guard let chosen = best, let claims = chosen.entity["claims"] as? [String: Any] else { return nil }
 
-        // 3. Felder auslesen, Bezeichnungen nachladen
+        // 3. Read fields, load labels
         let developers = Array(itemIds(claims["P178"]).prefix(2))
         let publishers = Array(itemIds(claims["P123"]).prefix(2))
         let genres = Array(itemIds(claims["P136"]).prefix(2))
         let modes = Array(itemIds(claims["P404"]).prefix(2))
-        // Mitwirkende und Zusammenhänge für „Wissenswertes“
+        // Credits and connections for “Trivia”
         let creditProps: [(String, String, String)] = [
-            ("P57", "Regie", "Director"), ("P287", "Design", "Designer"), ("P162", "Produktion", "Producer"),
-            ("P86", "Musik", "Composer"), ("P179", "Reihe", "Series"), ("P408", "Engine", "Engine"),
-            ("P155", "Vorgänger", "Preceded by"), ("P156", "Nachfolger", "Followed by"), ("P166", "Auszeichnungen", "Awards"),
+            ("P57", "Director", "Director"), ("P287", "Design", "Designer"), ("P162", "Production", "Producer"),
+            ("P86", "Music", "Composer"), ("P179", "Series", "Series"), ("P408", "Engine", "Engine"),
+            ("P155", "Predecessor", "Preceded by"), ("P156", "Successor", "Followed by"), ("P166", "Awards", "Awards"),
         ]
         var creditIds: [(String, [String])] = []
         for (prop, de, en) in creditProps {
@@ -147,7 +147,7 @@ actor MetadataService {
         }
         let labelIds = Array(Set(developers + publishers + genres + modes + creditIds.flatMap { $0.1 }))
         var labels: [String: String] = [:]
-        // höchstens 50 IDs pro Anfrage (Wikidata-Grenze)
+        // at most 50 IDs per request (Wikidata limit)
         var start = 0
         while start < labelIds.count {
             let chunk = Array(labelIds[start..<min(start + 50, labelIds.count)])
@@ -168,12 +168,12 @@ actor MetadataService {
         info.genre = names(genres)?.capitalizedFirst
         info.players = names(modes)?.capitalizedFirst
         info.wikidataId = chosen.id
-        info.schema = 2
+        info.schema = 3
         info.credits = creditIds.compactMap { entry in names(entry.1).map { GameCredit(label: entry.0, value: $0) } }
 
-        // 4. Kurzbeschreibung aus Wikipedia – nur Deutsch (App ist nur deutsch, kein englischer Ersatz)
+        // 4. Summary from the English Wikipedia
         if let sitelinks = chosen.entity["sitelinks"] as? [String: Any] {
-            for lang in ["de"] {
+            for lang in ["en"] {
                 guard let link = sitelinks["\(lang)wiki"] as? [String: Any], let title = link["title"] as? String else { continue }
                 if let summary = try? await wikipediaSummary(title: title, language: lang), !summary.extract.isEmpty {
                     info.summary = summary.extract
@@ -181,8 +181,8 @@ actor MetadataService {
                     break
                 }
             }
-            // 5. Wissenswertes: Abschnitte zu Entwicklung, Rezeption, Nachwirkung – nur Deutsch
-            for lang in ["de"] {
+            // 5. Trivia: sections on development, reception, legacy
+            for lang in ["en"] {
                 guard let link = sitelinks["\(lang)wiki"] as? [String: Any], let title = link["title"] as? String else { continue }
                 if let facts = try? await wikipediaFacts(title: title, language: lang), !facts.isEmpty {
                     info.facts = facts
@@ -259,7 +259,7 @@ actor MetadataService {
         return Summary(extract: extract, url: pageURL)
     }
 
-    /// Interessante Sätze aus einem Wikipedia-Artikel (je Abschnitt die ersten Sätze).
+    /// Interesting sentences from a Wikipedia article (the first sentences of each section).
     static func wikipediaFacts(title: String, language: String) async throws -> [String] {
         var comps = URLComponents(string: "https://\(language).wikipedia.org/w/api.php")
         comps?.queryItems = [
@@ -274,7 +274,7 @@ actor MetadataService {
         return extractFacts(from: text, language: language)
     }
 
-    /// Wählt Abschnitte wie „Entwicklung“, „Rezeption“, „Trivia“ und nimmt daraus prägnante Sätze.
+    /// Picks sections like “Development”, “Reception”, “Trivia” and takes concise sentences from them.
     static func extractFacts(from text: String, language: String) -> [String] {
         let keywords = ["trivia", "wissenswert", "entwicklung", "development", "produktion", "production", "rezeption", "reception",
                         "nachwirkung", "vermächtnis", "legacy", "erfolg", "verkauf", "sales", "musik", "music", "soundtrack",
@@ -310,7 +310,7 @@ actor MetadataService {
         for (i, ch) in characters.enumerated() {
             current.append(ch)
             if ".!?".contains(ch), i + 2 < characters.count, characters[i + 1] == " ", characters[i + 2].isUppercase {
-                // keine Trennung nach Abkürzungen wie „z. B.“ oder „Nr.“
+                // no split after abbreviations like “e.g.” or “No.”
                 let lastWord = current.split(separator: " ").last.map(String.init) ?? ""
                 if lastWord.count > 3 || lastWord.hasSuffix("!") || lastWord.hasSuffix("?") {
                     sentences.append(current.trimmingCharacters(in: .whitespaces))
@@ -323,7 +323,7 @@ actor MetadataService {
         return sentences
     }
 
-    /// Offizielles Logo einer Konsole (Wikidata-Eigenschaft P154, Darstellung über Wikimedia Commons), im Cache.
+    /// Official logo of a console (Wikidata property P154, rendered via Wikimedia Commons), cached.
     static func systemLogo(wikidataId: String) async -> URL? {
         let file = AppPaths.caches.appendingPathComponent("systems", isDirectory: true).appendingPathComponent("logo-\(wikidataId).img")
         if FileManager.default.fileExists(atPath: file.path) { return file }
@@ -331,7 +331,7 @@ actor MetadataService {
             guard let url = api(["action": "wbgetclaims", "entity": wikidataId, "property": "P154"]) else { return nil }
             let result = try await json(url)
             guard let claims = (result["claims"] as? [String: Any])?["P154"] as? [[String: Any]] else { return nil }
-            // bevorzugten bzw. ersten Eintrag nehmen
+            // take the preferred or first entry
             let preferred = claims.first { ($0["rank"] as? String) == "preferred" } ?? claims.first
             let snak = preferred?["mainsnak"] as? [String: Any]
             guard let fileName = (snak?["datavalue"] as? [String: Any])?["value"] as? String,
@@ -346,14 +346,14 @@ actor MetadataService {
         }
     }
 
-    /// Logo einfarbig und freigestellt (weiß mit Transparenz, Ränder beschnitten) – wird in der App
-    /// je nach Erscheinungsbild hell oder dunkel eingefärbt. Einmal erzeugt, dauerhaft im Cache.
-    /// Eigene Commons-Dateien des Systems (`logoFiles`) gehen vor, sonst das Wikidata-Logo.
+    /// Logo monochrome and cut out (white with transparency, edges trimmed) – tinted light or dark
+    /// in the app depending on the appearance. Created once, permanently cached.
+    /// The system's own Commons files (`logoFiles`) come first, otherwise the Wikidata logo.
     static func systemLogoMono(for system: SystemConfig) async -> URL? {
         let dir = AppPaths.caches.appendingPathComponent("systems", isDirectory: true)
         let file = dir.appendingPathComponent("logo-\(system.id)-mono6.png")
         if FileManager.default.fileExists(atPath: file.path) { return file }
-        // frühere Fassungen entfernen
+        // remove earlier versions
         for old in ["mono3", "mono4", "mono5"] {
             try? FileManager.default.removeItem(at: dir.appendingPathComponent("logo-\(system.id)-\(old).png"))
         }
@@ -366,7 +366,7 @@ actor MetadataService {
         for name in system.logoFiles ?? [] {
             if let found = await commonsFile(name) { raw = found; break }
         }
-        // Eigene Datei nicht erreichbar: Wikidata-Logo nur vorläufig nutzen und beim nächsten Start erneut versuchen
+        // Own file unreachable: use the Wikidata logo only provisionally and try again on the next launch
         let provisional = raw == nil && !(system.logoFiles ?? []).isEmpty
         if raw == nil, let id = system.wikidataPlatform { raw = await systemLogo(wikidataId: id) }
         guard let raw else { return nil }
@@ -375,7 +375,7 @@ actor MetadataService {
         return ok ? target : nil
     }
 
-    /// Datei von Wikimedia Commons oder der englischen Wikipedia (dort liegen viele Logos), SVG als PNG gerendert, im Cache.
+    /// File from Wikimedia Commons or the English Wikipedia (many logos live there), SVG rendered as PNG, cached.
     static func commonsFile(_ name: String) async -> URL? {
         let safe = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: " ", with: "_")
         let file = AppPaths.caches.appendingPathComponent("systems", isDirectory: true).appendingPathComponent("commons-\(safe).img")
@@ -392,7 +392,7 @@ actor MetadataService {
         }
     }
 
-    /// Hauptbild eines Wikipedia-Artikels (z. B. Konsolenfoto), gespeichert im Cache.
+    /// Main image of a Wikipedia article (e.g. console photo), cached.
     static func wikipediaImage(title: String) async -> URL? {
         let file = AppPaths.caches.appendingPathComponent("systems", isDirectory: true).appendingPathComponent(title + ".img")
         if FileManager.default.fileExists(atPath: file.path) { return file }

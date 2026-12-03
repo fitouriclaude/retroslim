@@ -1,18 +1,18 @@
 import Foundation
 
-/// Redaktionelle Bestenliste: 100 Klassiker, die in Kritiker- und Fan-Rankings immer wieder ganz oben stehen.
+/// Editorial top list: 100 classics that keep landing at the top of critic and fan rankings.
 struct TopGame: Identifiable, Hashable {
     let rank: Int
     let title: String
     let system: String
     let year: Int
-    /// Name, wie er in ROM-Sets und im Cover-Archiv heißt (falls abweichend).
+    /// Name as used in ROM sets and the cover archive (if different).
     var match: String?
 
     var id: Int { rank }
     var matchKey: String { ThumbnailService.key(match ?? title) }
 
-    /// Platzhalter-„Spiel“, um Cover auch für Titel zu laden, die nicht in der Sammlung sind.
+    /// Placeholder “game” to load covers for titles that aren't in the collection.
     var pseudoGame: Game {
         let name = match ?? title
         let base = AppPaths.caches.appendingPathComponent("top", isDirectory: true)
@@ -41,7 +41,7 @@ enum TopGames {
         TopGame(rank: 16, title: "Final Fantasy VI", system: "snes", year: 1994, match: "Final Fantasy III"),
         TopGame(rank: 17, title: "Street Fighter II: The World Warrior", system: "arcade", year: 1991),
         TopGame(rank: 18, title: "Tetris", system: "gb", year: 1989),
-        TopGame(rank: 19, title: "Pokémon Rot", system: "gb", year: 1996, match: "Pokemon - Red Version"),
+        TopGame(rank: 19, title: "Pokémon Red", system: "gb", year: 1996, match: "Pokemon - Red Version"),
         TopGame(rank: 20, title: "Resident Evil 4", system: "gc", year: 2005),
         TopGame(rank: 21, title: "Metal Gear Solid 3: Snake Eater", system: "ps2", year: 2004),
         TopGame(rank: 22, title: "Super Mario Kart", system: "snes", year: 1992),
@@ -58,7 +58,7 @@ enum TopGames {
         TopGame(rank: 33, title: "Metroid Fusion", system: "gba", year: 2002),
         TopGame(rank: 34, title: "Advance Wars", system: "gba", year: 2001),
         TopGame(rank: 35, title: "The Legend of Zelda: The Minish Cap", system: "gba", year: 2004),
-        TopGame(rank: 36, title: "Pokémon Smaragd", system: "gba", year: 2004, match: "Pokemon - Emerald Version"),
+        TopGame(rank: 36, title: "Pokémon Emerald", system: "gba", year: 2004, match: "Pokemon - Emerald Version"),
         TopGame(rank: 37, title: "Castlevania: Aria of Sorrow", system: "gba", year: 2003),
         TopGame(rank: 38, title: "Super Smash Bros. Melee", system: "gc", year: 2001),
         TopGame(rank: 39, title: "Super Mario Sunshine", system: "gc", year: 2002),
@@ -125,7 +125,7 @@ enum TopGames {
         TopGame(rank: 100, title: "Castlevania: Dawn of Sorrow", system: "nds", year: 2005),
     ]
 
-    /// Ordnet jedem Eintrag ein Spiel aus der Sammlung zu (gleiches System, gleicher Titel).
+    /// Maps each entry to a game from the collection (same system, same title).
     static func owned(in games: [String: [Game]]) -> [Int: Game] {
         var result: [Int: Game] = [:]
         var lookup: [String: [String: Game]] = [:]

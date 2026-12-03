@@ -2,7 +2,7 @@
   "id": "darkmeta",
   "order": 6,
   "name": "Darkmeta",
-  "description": "Schwarz, Grau und Weiß: schlichter dunkler Grund, Flächen und Knöpfe wie Glastropfen, fette Helvetica.",
+  "description": "Black, gray and white: plain dark background, surfaces and buttons like glass drops, bold Helvetica.",
   "appearance": "dark",
   "font": "default",
   "headlineFont": "helvetica",

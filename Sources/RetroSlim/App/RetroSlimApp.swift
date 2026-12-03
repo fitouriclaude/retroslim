@@ -5,6 +5,8 @@ import SwiftUI
 @main @MainActor
 enum EntryPoint {
     static func main() {
+        // English app: number and date formats follow en_US regardless of the system region
+        UserDefaults.standard.setVolatileDomain(["AppleLocale": "en_US"], forName: UserDefaults.argumentDomain)
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
         RetroSlimApp.main()
     }
@@ -49,13 +51,15 @@ struct RetroSlimApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Bibliothek neu scannen") { library.scan(config: configStore.config) }
+                Button("Rescan library") { library.scan(config: configStore.config) }
                     .keyboardShortcut("r", modifiers: .command)
-                Button("Konfiguration öffnen") { configStore.openInEditor() }
+                Button("Open configuration") { configStore.openInEditor() }
                     .keyboardShortcut(",", modifiers: [.command, .option])
-                Button("Laufendes Spiel beenden") { launcher.stop() }
+                Button("Quit running game") { launcher.stop() }
                     .keyboardShortcut(".", modifiers: .command)
-                Button("Spielleiste zurück nach unten") { launcher.gameBar.resetPosition() }
+                Button("Move game bar back to the bottom") { launcher.gameBar.resetPosition() }
+                Divider()
+                Button("Setup Assistant …") { UserDefaults.standard.set(false, forKey: "onboardingDone") }
             }
         }
 
@@ -69,7 +73,7 @@ struct RetroSlimApp: App {
     }
 
     private var colorScheme: ColorScheme? {
-        // Ein Skin kann hell oder dunkel vorgeben, sonst gilt die Einstellung
+        // A skin can force light or dark, otherwise the setting applies
         if let forced = skins.current.colorScheme { return forced }
         switch configStore.config.appearance {
         case "dark": return .dark
@@ -84,7 +88,7 @@ struct RetroSlimApp: App {
     }
 }
 
-/// Alle gemeinsamen Objekte in die Umgebung geben.
+/// Put all shared objects into the environment.
 struct Dependencies: ViewModifier {
     let config: ConfigStore
     let library: LibraryStore

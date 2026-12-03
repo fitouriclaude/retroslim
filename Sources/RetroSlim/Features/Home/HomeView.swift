@@ -5,13 +5,14 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(UserDataStore.self) private var userData
     @Environment(\.gameActions) private var actions
+    @Environment(ControllerManager.self) private var controller
     @AppStorage(HomeSectionOrder.key) private var sectionOrder = ""
 
     private var allGames: [Game] { library.allGames }
     private var recent: [Game] { userData.recent(from: allGames) }
     private var favorites: [Game] { userData.favorites(from: allGames) }
 
-    /// Täglich wechselnde Auswahl (stabil innerhalb eines Tages).
+    /// Daily changing pick (stable within a day).
     private func picks(_ count: Int, salt: Int) -> [Game] {
         let day = Int(Date().timeIntervalSince1970 / 86_400)
         return allGames
@@ -20,7 +21,7 @@ struct HomeView: View {
             .prefix(count).map { $0.0 }
     }
 
-    /// Hero: zuletzt gespielt, sonst Klassiker aus der Bestenliste, die in der Sammlung sind, sonst Zufall.
+    /// Hero: recently played, otherwise classics from the top list in the collection, otherwise random.
     private var featured: [Game] {
         var list = Array(recent.prefix(5))
         if list.count < 5 {
@@ -36,7 +37,7 @@ struct HomeView: View {
         store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
     }
 
-    /// Alles, was die verschiedenen Startseiten-Aufbauten brauchen.
+    /// Everything the different home layouts need.
     private var data: HomeData {
         let owned = TopGames.owned(in: library.games)
         var discover = picks(16, salt: 2)
@@ -50,7 +51,7 @@ struct HomeView: View {
                         hasScanned: library.hasScanned)
     }
 
-    /// Für das Karussell: zuletzt gespielt, Favoriten, Klassiker, Tagesauswahl – ohne Doppelte.
+    /// For the carousel: recently played, favorites, classics, daily pick – without duplicates.
     private var carousel: [Game] {
         var list: [Game] = []
         let owned = TopGames.owned(in: library.games)
@@ -64,6 +65,14 @@ struct HomeView: View {
     }
 
     var body: some View {
+        layout
+            .onAppear { controller.setFocusRows(focusRows) }
+            .onChange(of: focusKey) { controller.setFocusRows(focusRows) }
+            .onDisappear { controller.setFocusRows([]); controller.clearFocus() }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
         switch Theme.layout {
         case .classic: classic
         case .showcase: ShowcaseHome(data: data, sections: HomeSectionOrder.visible(sectionOrder))
@@ -71,12 +80,43 @@ struct HomeView: View {
         }
     }
 
+    private var focusKey: String {
+        let first: String = recent.first?.id ?? ""
+        return String(describing: Theme.layout) + "|" + sectionOrder + "|" + String(allGames.count) + "|" + first + "|" + String(favorites.count)
+    }
+
+    /// Rows of game tiles in the order they appear on screen – the controller moves through them.
+    private var focusRows: [[Game]] {
+        let sections: [HomeSection] = HomeSectionOrder.visible(sectionOrder)
+        let d: HomeData = data
+        var rows: [[Game]] = []
+        for section in sections {
+            switch section {
+            case .recent: rows.append(d.recent)
+            case .favorites: rows.append(d.favorites)
+            case .top100: if Theme.layout == .tv { rows.append(d.topOwned) }
+            case .systems:
+                if Theme.layout == .tv {
+                    for system in d.systems { rows.append(Array((library.games[system.id] ?? []).prefix(24))) }
+                }
+            case .discover:
+                if Theme.layout == .classic {
+                    if allGames.count > 8 { rows.append(picks(14, salt: 2)) }
+                } else if d.discover.count > 4 {
+                    rows.append(d.discover)
+                }
+            case .homebrew, .news: break
+            }
+        }
+        return rows
+    }
+
     private var classic: some View {
-        ScrollView {
+        FocusScroll {
             LazyVStack(alignment: .leading, spacing: 56) {
                 header
                 if !featured.isEmpty {
-                    HeroBanner(games: featured, eyebrow: recent.isEmpty ? "Aus deiner Sammlung" : "Weiterspielen")
+                    HeroBanner(games: featured, eyebrow: recent.isEmpty ? "From your collection" : "Continue playing")
                 }
                 SetupHint()
                 if allGames.isEmpty && library.hasScanned { emptyLibrary }
@@ -97,14 +137,14 @@ struct HomeView: View {
     private func classicSection(_ section: HomeSection) -> some View {
         switch section {
         case .recent:
-            if !recent.isEmpty { Shelf(title: Theme.title("Zuletzt gespielt"), subtitle: "Genau da weitermachen, wo du aufgehört hast.", games: recent) }
+            if !recent.isEmpty { Shelf(title: Theme.title("Recently played"), subtitle: "Pick up right where you left off.", games: recent) }
         case .top100: TopTeaser()
         case .favorites:
-            if !favorites.isEmpty { Shelf(title: Theme.title("Favoriten"), games: favorites) }
+            if !favorites.isEmpty { Shelf(title: Theme.title("Favorites"), games: favorites) }
         case .systems:
             if !systemsWithGames.isEmpty { systemsSection }
         case .discover:
-            if allGames.count > 8 { Shelf(title: Theme.title("Entdecken"), subtitle: "Eine Auswahl aus deiner Sammlung – jeden Tag neu.", games: picks(14, salt: 2)) }
+            if allGames.count > 8 { Shelf(title: Theme.title("Discover"), subtitle: "A pick from your collection – new every day.", games: picks(14, salt: 2)) }
         case .homebrew: HomebrewTeaser()
         case .news: NewsTeaser()
         }
@@ -116,10 +156,10 @@ struct HomeView: View {
                 .font(Theme.eyebrow)
                 .foregroundStyle(Theme.secondaryText)
                 .textCase(.uppercase)
-            Text(Theme.title("Deine Spiele."))
+            Text(Theme.title("Your games."))
                 .font(Theme.hero(56))
                 .tracking(-1.2)
-            Text(allGames.isEmpty ? "Wähle einen ROM-Ordner, um loszulegen." : "\(allGames.count.formatted()) Titel auf \(systemsWithGames.count) Systemen – bereit zum Spielen.")
+            Text(allGames.isEmpty ? "Choose a ROM folder to get started." : "\(allGames.count.formatted()) titles on \(systemsWithGames.count) systems – ready to play.")
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
         }
@@ -127,15 +167,15 @@ struct HomeView: View {
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: Date()) {
-        case 5..<12: return "Guten Morgen"
-        case 12..<18: return "Guten Tag"
-        default: return "Guten Abend"
+        case 5..<12: return "Good morning"
+        case 12..<18: return "Good afternoon"
+        default: return "Good evening"
         }
     }
 
     private var systemsSection: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SectionHeader(title: Theme.title("Systeme"), subtitle: "Deine Sammlung nach Konsole.")
+            SectionHeader(title: Theme.title("Systems"), subtitle: "Your collection by console.")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 22)], spacing: 22) {
                 ForEach(systemsWithGames) { system in
                     SystemCard(system: system, count: library.games[system.id]?.count ?? 0)
@@ -166,13 +206,13 @@ struct EmptyLibraryCard: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "folder.badge.questionmark").font(.system(size: 44, weight: .light)).foregroundStyle(Theme.secondaryText)
-            Text("Keine Spiele gefunden").font(.system(size: 24, weight: .bold))
-            Text("Wähle in den Einstellungen einen anderen ROM-Ordner oder lege deine Spiele in Unterordner wie „ps2“ oder „snes“.")
+            Text("No games found").font(.system(size: 24, weight: .bold))
+            Text("Choose another ROM folder in Settings or put your games in subfolders like “ps2” or “snes”.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.secondaryText)
                 .frame(maxWidth: 520)
             if library.unassigned > 0 {
-                Text("\(library.unassigned) Dateien konnten keinem System zugeordnet werden.")
+                Text("\(library.unassigned) files could not be matched to a system.")
                     .font(.callout).foregroundStyle(Theme.secondaryText)
             }
         }
@@ -199,7 +239,7 @@ struct SystemCard: View {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(system.name).font(.system(size: 18, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
-                        Text(count == 1 ? "1 Spiel" : "\(count.formatted()) Spiele").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                        Text(count == 1 ? "1 game" : "\(count.formatted()) games").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -223,7 +263,7 @@ struct SystemCard: View {
 
 // MARK: - Titelbild
 
-/// Hintergrund des Titelbilds: Systemfarbe mit Farbschein des Covers – bei Darkmeta gedämpft und dunkel.
+/// Hero background: system color with the cover's glow – muted and dark with Darkmeta.
 private struct HeroBackdrop: View {
     let game: Game
     let accent: Color
@@ -243,7 +283,7 @@ private struct HeroBackdrop: View {
     }
 }
 
-/// Lichtkante um das Titelbild: Glastropfen-Kante (Darkmeta) bzw. helles Glas (Glas).
+/// Light edge around the hero: glass-drop edge (Darkmeta) or light glass (Glass).
 private struct HeroGlassEdge: View {
     var body: some View {
         if Theme.glass {
@@ -258,7 +298,7 @@ private struct HeroGlassEdge: View {
     }
 }
 
-/// Großes Titelbild im Stil der Apple-Startseite, wechselt automatisch mit weicher Überblendung.
+/// Large hero in the style of Apple's home page, changes automatically with a soft crossfade.
 struct HeroBanner: View {
     @Environment(ConfigStore.self) private var store
     @Environment(\.gameActions) private var actions
@@ -266,7 +306,7 @@ struct HeroBanner: View {
     let eyebrow: String
     @State private var index = 0
     @State private var hasSnap: [String: Bool] = [:]
-    /// Maus auf dem Titelbild: nicht automatisch weiterblättern (sonst wechselt es unter dem Klick)
+    /// Mouse on the hero: don't advance automatically (otherwise it changes under the click)
     @State private var pointerInside = false
 
     private let height: CGFloat = 420
@@ -277,7 +317,7 @@ struct HeroBanner: View {
         let accent = Color(hex: system?.accent, fallback: .indigo)
         let showSnap = hasSnap[game.id] == true
         ZStack {
-            // Hintergrund: Systemfarbe + unscharfes Cover
+            // Background: system color + blurred cover
             HeroBackdrop(game: game, accent: accent)
             .id("bg-\(game.id)")
             .transition(.opacity)
@@ -305,9 +345,9 @@ struct HeroBanner: View {
                         .foregroundStyle(.white.opacity(0.78))
                         .lineLimit(1)
                     HStack(spacing: 12) {
-                        Button { actions.play(game) } label: { Label("Spielen", systemImage: "play.fill") }
+                        Button { actions.play(game) } label: { Label("Play", systemImage: "play.fill") }
                             .buttonStyle(PillButtonStyle(large: true))
-                        Button { actions.details(game) } label: { Text("Mehr erfahren") }
+                        Button { actions.details(game) } label: { Text("Learn more") }
                             .buttonStyle(WhitePillStyle())
                     }
                     .padding(.top, 6)
@@ -344,7 +384,7 @@ struct HeroBanner: View {
             RowArrow(direction: 1, visible: games.count > 1) { index = (index + 1) % games.count }
         }
         .background {
-            // unsichtbar prüfen, ob es einen Screenshot gibt
+            // check invisibly whether there is a screenshot
             GameArt(game: game, kind: .snap) { found in hasSnap[game.id] = found }
                 .frame(width: 1, height: 1)
                 .hidden()
@@ -393,7 +433,7 @@ struct HeroBanner: View {
 
 // MARK: - Einrichtungshinweis
 
-/// Hinweis, wenn für gefundene Spiele noch Emulatoren fehlen – mit Ein-Klick-Einrichtung.
+/// Hint when emulators are still missing for found games – with one-click setup.
 struct SetupHint: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
@@ -416,8 +456,8 @@ struct SetupHint: View {
                     .foregroundStyle(Theme.blue)
                     .frame(width: 34)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Fast fertig.").font(.system(size: 19, weight: .semibold))
-                    Text("Für deine Spiele fehlen noch: \(missing.joined(separator: ", ")). Die App lädt sie von den offiziellen Seiten und richtet alles ein – inklusive PS4-Controller.")
+                    Text("Almost done.").font(.system(size: 19, weight: .semibold))
+                    Text("Your games still need: \(missing.joined(separator: ", ")). The app downloads them from the official sites and sets everything up – including the PS4 controller.")
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -427,7 +467,7 @@ struct SetupHint: View {
                 }
                 Spacer()
                 if !installer.isBusy {
-                    Button("Alles einrichten") {
+                    Button("Set up everything") {
                         let systems = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
                         installer.startSetUp(systems: systems, store: store)
                     }
@@ -440,7 +480,7 @@ struct SetupHint: View {
     }
 }
 
-/// Fortschrittsbalken mit Text und Abbrechen-Knopf.
+/// Progress bar with text and cancel button.
 struct InstallerProgress: View {
     @Environment(EmulatorInstaller.self) private var installer
     var compact = false
@@ -458,7 +498,7 @@ struct InstallerProgress: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText)
                 }
                 .buttonStyle(.plain)
-                .help("Abbrechen")
+                .help("Cancel")
             }
             if let progress = installer.progress {
                 ProgressView(value: progress).controlSize(.small)
@@ -471,7 +511,7 @@ struct InstallerProgress: View {
 }
 
 extension String {
-    /// Über Programmstarts hinweg stabiler Hash (anders als hashValue).
+    /// Hash that stays stable across launches (unlike hashValue).
     var stableHash: Int {
         var hash: UInt64 = 5381
         for byte in utf8 { hash = (hash &* 33) &+ UInt64(byte) }

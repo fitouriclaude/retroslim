@@ -1,8 +1,8 @@
 {
   "id": "tv",
   "order": 3,
-  "name": "TV-Modus",
-  "description": "Wie Apple TV: Kinobühne mit Screenshot, Konsolenlogo und Reihen zum Durchblättern – ideal vom Sofa.",
+  "name": "TV Mode",
+  "description": "Like Apple TV: cinema stage with screenshot, console logo and rows to browse – ideal from the couch.",
   "appearance": "dark",
   "font": "rounded",
   "cornerRadius": 14,

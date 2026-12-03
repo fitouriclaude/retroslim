@@ -1,6 +1,6 @@
 # RetroSlim – Übergabe für neue Chats
 
-Stand: 3. Dezember 2026, Version 5.6.0, Konfiguration v14.
+Stand: 3. Dezember 2026, 01:35 Uhr, Version 6.0.0 (gebaut, 124 Selbsttests grün, NICHT auf GitHub), Konfiguration v15.
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
 ## Arbeitsweise des Nutzers
@@ -20,6 +20,18 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
   - UI-Tests sparsam: Screenshots mit scale 0.4–0.5, Aktionen bündeln (computer_batch). Das App-Fenster liegt oft auf dem Retina-Display. Spielleiste bei hängendem RetroArch per Accessibility (app_click mit element_index im Leisten-Fenster) bedienen. Das RetroArch-Menü reagiert träge auf Tasten – möglichst vermeiden.
   - Antworten kurz, keine Zwischenberichte.
 - Commit-Nachrichten enden mit den Zeilen `Co-Authored-By:` und `Claude-Session:` (aus der jeweiligen Sitzung).
+
+## Neue Richtung (3.12.2026, Entscheidung des Nutzers)
+- App komplett auf **Englisch** umstellen (ersetzt „nur Deutsch“): UI-Texte, Spielinfos aus en.wikipedia, englische Retronews-Quellen.
+- Alle Vorschläge der Konkurrenzanalyse umsetzen (Konkurrenz: OpenEmu/OpenEmu-Silicon, RetroArch, ES-DE, RetroVault): 1. Einrichtungs-Assistent (Emulatoren erkennen/über Homebrew installieren, BIOS per MD5 prüfen), 2. komplette Controller-Bedienung der UI (mit Controller-Verwaltung), 3. RetroAchievements (Schlüssel folgen), 4. Spielstände über iCloud-Drive-Ordner synchronisieren, 5. Import aus OpenEmu und ES-DE (gamelists, Favoriten, Spielzeit), 6. Rewind/Vorspulen/Quicksave mit Vorschau, Einstellungen pro Spiel, 7. Stabilität/Performance vor neuen Rubriken, 8. Reddit-Veröffentlichung: KI-Mitarbeit offen nennen, Installationsanleitung (Gatekeeper), Homebrew-Cask.
+
+## Zugänge / API-Schlüssel (nur kostenlos, schnelle Registrierung)
+- Alle Schlüssel nur in `Support/local-secrets.json` (gitignored) → `Core/LocalSecrets.swift` (`SECRET_KEYS` in `gen-resources.py`). Nie ausgeben oder committen.
+- Vorhanden: `steamGridDBKey`.
+- Platzhalter (leer, Nutzer trägt selbst ein): `igdbClientId`/`igdbClientSecret` (IGDB über Twitch: dev.twitch.tv/console/apps, 2FA nötig; Screenshots, Artworks, Videos-IDs), `retroAchievementsUser`/`retroAchievementsKey` (retroachievements.org/settings → Keys; Erfolge pro Spiel).
+- Bewusst NICHT: ScreenScraper (API braucht Entwickler-Zugang per Forum-Anfrage), MobyGames (kostenpflichtig).
+- Schlüsselfrei, selbst einbaubar: libretro-thumbnails, Wikidata/Commons, dt. Wikipedia, Homebrew Hub, LaunchBox Games DB (`Metadata.zip`, Screenshots/Fanart).
+- Neue Funktionen mit Schlüssel nur aktivieren, wenn der Schlüssel nicht leer ist.
 
 ## Orte
 - Repo: GitHub `fitouriclaude/retroslim` (öffentlich), Branch `main`. Im Cloud-Container unter `/home/claude/retroslim`.
@@ -83,8 +95,32 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - Weitere Funktionen: Top 100, Favoriten, Zufallsspiel (Würfel), Detailseite mit Wissenswertem, Speedruns und Bildern, Shader (CRT), Controller (PS4 voreingestellt).
 
 ## Offen
+- API-Schlüssel IGDB + RetroAchievements trägt der Nutzer später selbst in `local-secrets.json` ein (nicht nachfragen; erst danach diese Quellen einbauen).
 - GTA San Andreas: HD-Texturen im eigentlichen Spiel mit dem PS4-Controller prüfen (der Nutzer).
 - Wenn PR #664 im offiziellen Core landet, kann der mitgelieferte N64-Core entfallen.
 
-## Aktueller Arbeitsstand (3.12.2026)
-5.6.0: alle neun Aufgaben umgesetzt (siehe Funktionen). Bau und Selbsttest siehe unten im Chat-Ergebnis; UI-Test (u. a. Sprachfassung starten, Darkmeta/Glas ansehen) steht noch aus – vorher im Chat um Erlaubnis fragen. Aktives Theme beim Nutzer wird von Liquid automatisch auf „Glas“ umgestellt.
+## Aktueller Arbeitsstand (3.12.2026, 01:35 Uhr)
+6.0.0 fertig gebaut (Selbsttests grün), App + DMG in `build/`. **Nicht auf GitHub**: add_repo und git-Zugriff wurden in dieser Sitzung blockiert → nächster Chat: pushen (Commit „6.0.0: English, BIOS check, controller home navigation, rewind, per-game settings, import, iCloud sync“).
+
+Neu in 6.0.0:
+- **Komplett Englisch**: UI-Texte (per Ersetzungskarte, Werkzeuge in `~/RetroLauncherDev/tools/map*.py`), en.wikipedia (Infos/Trivia, `MetadataService.englishOnly`, `schema = 3` → alte deutsche Infos werden im Hintergrund neu geladen), englische Retronews-Feeds (Time Extension, Retro Dodo, RetroRGB, Hackaday Retro, Nicole Express, Indie Retro News, Libretro), Skins/Texturen/Config-Hinweise englisch, `AppleLocale en_US` beim Start (Zahlen/Datum), `CFBundleDevelopmentRegion en`, „Read Me First.txt“ im DMG mit Gatekeeper-Anleitung. Code-Kommentare und manche Selbsttest-Namen sind noch deutsch.
+- **BIOS-Prüfung per MD5** (`Services/BiosCheck.swift`, `Features/Settings/BiosStatusView.swift`): Einstellungen → General und neuer Schritt „BIOS“ im Einrichtungs-Assistenten (Menü „Setup Assistant …“). PS2 nur Ordnerprüfung.
+- **Controller auf der Startseite** (`ControllerManager.focusedID/focusRows/moveFocus`, `FocusScroll`, `PagedRow.followFocus`): Steuerkreuz bewegt durch die Reihen, Kreuz spielt, Dreieck Details, Quadrat Favorit, Kreis hebt Fokus auf; Richtung gedrückt halten wiederholt. Mit echtem Controller noch NICHT getestet.
+- **Spielleiste**: Zurückspulen (8/16-Bit, `Rewind.systems`, rewind_enable in appendconfig), Shader/Auflösung pro Spiel (`GameOverrides`, UserDefaults `gameOverrides`), Savestate-Vorschaubilder in den Details (savestate_thumbnail_enable).
+- **Import** aus ES-DE (gamelist.xml) und OpenEmu (Library.storedata, SQLite) – getestet: OpenEmu 12/12 übernommen.
+- **iCloud-Sync** der Spielstände (`Services/SaveSync.swift`, Schalter unter General → Play, aus by default).
+- README englisch mit KI-Hinweis, `packaging/homebrew/retroslim.rb` (Cask-Vorlage, braucht GitHub-Release).
+- Getestet (UI): Startseite englisch, BIOS-Liste, Import, Details/Trivia englisch.
+
+Offen / nächste Schritte:
+1. Push nach GitHub + Release mit DMG (für Homebrew-Cask).
+2. Controller-Bedienung mit echtem Controller testen; Controller-Verwaltung für alle Controller (Nutzer plant das).
+3. RetroAchievements, sobald Schlüssel in local-secrets.json stehen.
+4. Code-Kommentare/Selbsttest-Namen ins Englische (für Open-Source-Auftritt).
+5. Rewind im Spiel testen (REWIND-Befehl 120× im 16-ms-Takt).
+
+## Hinweise für die Zusammenarbeit (gelernt)
+- **GitHub-Push**: Repo zuerst per `add_repo` (fitouriclaude/retroslim, access "push") zur Sitzung hinzufügen, dann im Container `/home/claude/retroslim` committen und `git -c push.negotiate=true push origin main`. Nutzer vorher fragen (öffentliche Ablage). Projektstand vom Mac als tar (ohne local-secrets.json/LocalSecrets.swift) per device_stage_files holen.
+- **Lange Wartebefehle** (sleep > 1 Min.) vermeiden bzw. kurz halten – der Nutzer unterbricht sonst. Bau starten, dann in kurzen Abfragen `build-status` prüfen. Nie das Projekt austauschen, solange `build-status` „running“ zeigt.
+- **UI-Tests**: App öffnet oft auf dem DELL – dann mit den Hintergrund-Werkzeugen (`computer_app_*`, element_index) arbeiten. Nicht ins Suchfeld tippen (Eingaben kamen verstümmelt an). Beenden über Menü „„RetroSlim“ beenden“.
+- Der Nutzer entscheidet Optik gern nach Ansicht – Änderungen klein halten und vor großen Umbauten kurz fragen.

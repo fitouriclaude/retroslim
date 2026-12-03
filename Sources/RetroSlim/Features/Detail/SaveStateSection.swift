@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Spielstände eines Spiels: anzeigen, exportieren, importieren und online suchen.
+/// Saves of a game: show, export, import and search online.
 struct SaveStateSection: View {
     @Environment(ConfigStore.self) private var store
     @Environment(EmulatorLauncher.self) private var launcher
@@ -17,30 +17,31 @@ struct SaveStateSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Spielstände").font(Theme.font(20, .bold))
+                Text("Saves").font(Theme.font(20, .bold))
                 Spacer()
             }
             if supported {
                 Text(summary).font(Theme.font(14)).foregroundStyle(Theme.secondaryText)
+                if !previews.isEmpty { previewStrip }
                 HStack(spacing: 10) {
-                    Button { runExport() } label: { Label("Exportieren", systemImage: "square.and.arrow.up") }
+                    Button { runExport() } label: { Label("Export", systemImage: "square.and.arrow.up") }
                         .buttonStyle(PillButtonStyle(prominent: false))
                         .disabled(found.isEmpty)
-                        .help("Speicherdaten und Savestates als ZIP sichern")
-                    Button { runImport() } label: { Label("Importieren", systemImage: "square.and.arrow.down") }
+                        .help("Back up save data and save states as ZIP")
+                    Button { runImport() } label: { Label("Import", systemImage: "square.and.arrow.down") }
                         .buttonStyle(PillButtonStyle(prominent: false))
                         .disabled(isRunning)
-                        .help(isRunning ? "Erst das Spiel beenden" : "ZIP oder .srm/.sav/.state-Dateien übernehmen")
+                        .help(isRunning ? "Quit the game first" : "Import ZIP or .srm/.sav/.state files")
                     if let url = SaveStateService.onlineSearchURL(for: game) {
-                        Button { NSWorkspace.shared.open(url) } label: { Label("Online suchen", systemImage: "globe") }
+                        Button { NSWorkspace.shared.open(url) } label: { Label("Search online", systemImage: "globe") }
                             .buttonStyle(PillButtonStyle(prominent: false))
-                            .help("Spielstände bei GameFAQs suchen – heruntergeladene Dateien hier importieren")
+                            .help("Find saves on GameFAQs – import downloaded files here")
                     }
                 }
                 if let message {
                     Text(message).font(Theme.font(12, .medium)).foregroundStyle(Theme.accent)
                 }
-                Text("Online: GameFAQs sammelt Spielstände vieler Spiele (Bereich „Saves“). Passende Dateien (.srm, .sav, .state oder ZIP) lassen sich direkt importieren.")
+                Text("Online: GameFAQs collects saves for many games (“Saves” section). Matching files (.srm, .sav, .state or ZIP) can be imported directly.")
                     .font(Theme.font(12)).foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -52,21 +53,41 @@ struct SaveStateSection: View {
         .onChange(of: launcher.running == nil) { reload() }
     }
 
+    /// Save states with a screenshot (RetroArch writes “<ROM>.state1.png”), newest first.
+    private var previews: [SaveStateService.Found] {
+        let pngs: [SaveStateService.Found] = found.filter { $0.isState && $0.suffix.hasSuffix("png") }
+        func date(_ f: SaveStateService.Found) -> Date {
+            (try? f.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        return Array(pngs.sorted { date($0) > date($1) }.prefix(6))
+    }
+
+    private var previewStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(previews, id: \.self) { state in
+                    SaveStatePreview(state: state)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
     private var summary: String {
         let saves = found.filter { !$0.isState && !$0.suffix.hasSuffix("png") }.count
         let states = found.filter { $0.isState && !$0.suffix.hasSuffix("png") }.count
-        if saves == 0 && states == 0 { return "Noch keine Spielstände vorhanden." }
+        if saves == 0 && states == 0 { return "No saves yet." }
         var parts: [String] = []
-        if saves > 0 { parts.append(saves == 1 ? "1 Speicherdatei" : "\(saves) Speicherdateien") }
-        if states > 0 { parts.append(states == 1 ? "1 Savestate" : "\(states) Savestates") }
+        if saves > 0 { parts.append(saves == 1 ? "1 save file" : "\(saves) save files") }
+        if states > 0 { parts.append(states == 1 ? "1 save state" : "\(states) save states") }
         return parts.joined(separator: " · ")
     }
 
     private var unsupportedNote: String {
         switch emulator?.name {
-        case "PCSX2"?: return "PS2-Spielstände liegen auf der gemeinsamen Memory Card von PCSX2. Import und Export gehen dort über Einstellungen → Memory Cards."
-        case "Dolphin"?: return "GameCube- und Wii-Spielstände verwaltet Dolphin selbst: Werkzeuge → Memory Card Manager bzw. Spielstände importieren/exportieren."
-        default: return "Für diesen Emulator verwaltet RetroSlim die Spielstände nicht direkt – das geht im Emulator selbst."
+        case "PCSX2"?: return "PS2 saves live on PCSX2’s shared memory card. Import and export there via Settings → Memory Cards."
+        case "Dolphin"?: return "Dolphin manages GameCube and Wii saves itself: Tools → Memory Card Manager or import/export saves."
+        default: return "RetroSlim doesn’t manage saves for this emulator directly – use the emulator itself."
         }
     }
 
@@ -83,5 +104,35 @@ struct SaveStateSection: View {
         guard let system, let emulator, !isRunning else { return }
         message = SaveStateService.importFiles(for: game, system: system, emulator: emulator)
         reload()
+    }
+}
+
+/// Screenshot of a save state with its slot.
+private struct SaveStatePreview: View {
+    let state: SaveStateService.Found
+    @State private var image: NSImage?
+
+    private var label: String {
+        let raw: String = state.suffix.replacingOccurrences(of: ".png", with: "")
+        if raw == "state.auto" { return "Auto save" }
+        let slot: String = raw.replacingOccurrences(of: "state", with: "")
+        return "Slot " + (slot.isEmpty ? "0" : slot)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                Color.black.opacity(0.2)
+                if let image { Image(nsImage: image).resizable().interpolation(.none).aspectRatio(contentMode: .fit) }
+            }
+            .frame(width: 160, height: 120)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(label).font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
+        }
+        .task(id: state.url) {
+            let url: URL = state.url
+            let data: Data? = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
+            image = data.flatMap { NSImage(data: $0) }
+        }
     }
 }

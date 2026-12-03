@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 import WebKit
 
-// MARK: - Bilder im Artikel
+// MARK: - Images in the article
 
-/// Ein Bild aus dem Beitrag – vollständig gezeigt, nie beschnitten. Winzige Bilder (Symbole, Zähler) bleiben weg.
+/// An image from the post – shown completely, never cropped. Tiny images (icons, counters) are left out.
 struct ArticleImage: View {
     let url: String
     @State private var image: NSImage?
@@ -36,14 +36,14 @@ struct ArticleImage: View {
     }
 }
 
-// MARK: - Videos im Artikel
+// MARK: - Videos in the article
 
-/// Video aus dem Beitrag (YouTube über youtube-nocookie, Vimeo mit dnt=1).
-/// Erst eine Vorschau; abgespielt wird nach Klick in einem WebView ohne Cookies und mit Werbe-/Trackerblocker.
+/// Video from the post (YouTube via youtube-nocookie, Vimeo with dnt=1).
+/// A preview first; it plays after a click in a WebView without cookies and with an ad/tracker blocker.
 struct ArticleVideo: View {
-    /// "yt:<ID>" oder "vimeo:<ID>"
+    /// "yt:<ID>" or "vimeo:<ID>"
     let video: String
-    /// Seite des Artikels – dient als Referrer, den YouTube für Einbettungen verlangt.
+    /// Page of the article – serves as the referrer YouTube requires for embeds.
     let pageURL: String
     @State private var playing = false
 
@@ -67,7 +67,7 @@ struct ArticleVideo: View {
             } else {
                 Button { playing = true } label: { preview }
                     .buttonStyle(.plain)
-                    .help("Video abspielen")
+                    .help("Play video")
             }
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
@@ -102,7 +102,7 @@ struct ArticleVideo: View {
     }
 }
 
-/// WKWebView mit dem Video – ohne gespeicherte Daten, Werbung und Tracker werden blockiert.
+/// WKWebView with the video – no stored data, ads and trackers are blocked.
 struct VideoWebView: NSViewRepresentable {
     let embedURL: String
     let pageURL: String
@@ -134,7 +134,7 @@ struct VideoWebView: NSViewRepresentable {
     }
 }
 
-/// Inhaltsblocker für Videos: Werbenetze, Analyse und Tracking-Aufrufe von YouTube/Vimeo.
+/// Content blocker for videos: ad networks, analytics and tracking calls of YouTube/Vimeo.
 @MainActor
 enum VideoAdBlock {
     private static var cached: WKContentRuleList?

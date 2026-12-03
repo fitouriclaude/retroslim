@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Erster Start: ROM-Ordner wählen – Systeme werden erkannt, Emulatoren eingerichtet, Controller vorkonfiguriert.
+/// First launch: choose ROM folders – systems are detected, emulators set up, controller preconfigured.
 struct OnboardingView: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
@@ -23,11 +23,11 @@ struct OnboardingView: View {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable()
                         .frame(width: 110, height: 110)
-                    Text("Willkommen bei RetroSlim.")
+                    Text("Welcome to RetroSlim.")
                         .font(Theme.hero(52))
                         .tracking(-1)
                         .multilineTextAlignment(.center)
-                    Text("Wähle deine ROM-Ordner. Den Rest erledigt die App: Systeme erkennen, Cover und Infos laden, Emulatoren einrichten und den PS4-Controller vorkonfigurieren.")
+                    Text("Choose your ROM folders. The app does the rest: detect systems, load covers and info, set up emulators and preconfigure the PS4 controller.")
                         .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
                         .multilineTextAlignment(.center)
@@ -36,16 +36,17 @@ struct OnboardingView: View {
                 .padding(.top, 30)
 
                 HStack(alignment: .top, spacing: 22) {
-                    step(1, title: "ROM-Ordner", symbol: "folder.fill") { foldersStep }
-                    step(2, title: "Emulatoren", symbol: "arrow.down.app.fill") { emulatorStep }
-                    step(3, title: "Controller", symbol: "gamecontroller.fill") { controllerStep }
+                    step(1, title: "ROM folders", symbol: "folder.fill") { foldersStep }
+                    step(2, title: "Emulators", symbol: "arrow.down.app.fill") { emulatorStep }
+                    step(3, title: "BIOS", symbol: "cpu.fill") { biosStep }
+                    step(4, title: "Controller", symbol: "gamecontroller.fill") { controllerStep }
                 }
-                .frame(maxWidth: 1080)
+                .frame(maxWidth: 1280)
 
                 Button {
                     onFinish()
                 } label: {
-                    Text(store.config.libraryFolders.isEmpty ? "Erst Ordner wählen" : "Los geht’s")
+                    Text(store.config.libraryFolders.isEmpty ? "Choose a folder first" : "Let’s go")
                         .frame(minWidth: 180)
                 }
                 .buttonStyle(PillButtonStyle(large: true))
@@ -77,7 +78,7 @@ struct OnboardingView: View {
 
     @ViewBuilder
     private var foldersStep: some View {
-        Text("Ein oder mehrere Ordner mit deinen eigenen Spielen. Die Struktur ist egal – Systeme werden an Ordnernamen und Dateiendungen erkannt.")
+        Text("One or more folders with your own games. Any structure works – systems are detected by folder names and file extensions.")
             .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
         ForEach(store.config.libraryFolders, id: \.self) { folder in
             HStack {
@@ -88,9 +89,9 @@ struct OnboardingView: View {
                     .buttonStyle(.plain)
             }
         }
-        Button("Ordner wählen …") { addFolders() }.buttonStyle(PillButtonStyle(prominent: store.config.libraryFolders.isEmpty))
+        Button("Choose folder …") { addFolders() }.buttonStyle(PillButtonStyle(prominent: store.config.libraryFolders.isEmpty))
         if library.isScanning {
-            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Suche Spiele …").font(.callout) }
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Searching games …").font(.callout) }
         } else if !detected.isEmpty {
             VStack(alignment: .leading, spacing: 5) {
                 let entries = detected
@@ -111,10 +112,10 @@ struct OnboardingView: View {
     @ViewBuilder
     private var emulatorStep: some View {
         let needed = neededEmulators
-        Text("Fehlende Emulatoren und RetroArch-Cores werden von den offiziellen Seiten geladen und nach ~/Applications installiert.")
+        Text("Missing emulators and RetroArch cores are downloaded from the official sites and installed to ~/Applications.")
             .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
         if needed.isEmpty {
-            Text(store.config.libraryFolders.isEmpty ? "Zuerst Ordner wählen." : "Keine Spiele erkannt.")
+            Text(store.config.libraryFolders.isEmpty ? "Choose a folder first." : "No games detected.")
                 .font(.callout).foregroundStyle(Theme.secondaryText)
         } else {
             VStack(alignment: .leading, spacing: 6) {
@@ -132,7 +133,7 @@ struct OnboardingView: View {
             if installer.isBusy {
                 InstallerProgress(compact: true)
             } else {
-                Button("Alles einrichten") {
+                Button("Set up everything") {
                     let systems = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
                     installer.startSetUp(systems: systems, store: store)
                 }
@@ -142,18 +143,37 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder
+    private var biosStep: some View {
+        Text("Some systems need a BIOS dump from your own console. RetroSlim checks the files against known checksums.")
+            .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+        let systems: Set<String> = Set(detected.map(\.system.id))
+        if systems.isEmpty {
+            Text("Choose a folder first.").font(.callout).foregroundStyle(Theme.secondaryText)
+        } else {
+            BiosStatusList(config: store.config, onlySystems: systems)
+                .font(.system(size: 13))
+        }
+        Button("Open BIOS folder") {
+            let url = URL(fileURLWithPath: LaunchPlanner.biosRoot(config: store.config), isDirectory: true)
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(url)
+        }
+        .buttonStyle(PillButtonStyle(prominent: false))
+    }
+
+    @ViewBuilder
     private var controllerStep: some View {
-        Text("Das PS4-Profil ist für alle Systeme voreingestellt. Kreuz = Starten, Dreieck = Details, L1/R1 = System wechseln.")
+        Text("The PS4 profile is preset for all systems. Cross = start, Triangle = details, L1/R1 = switch system.")
             .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 10) {
             Image(systemName: controller.connectedName == nil ? "gamecontroller" : "checkmark.circle.fill")
                 .foregroundStyle(controller.connectedName == nil ? Theme.secondaryText : .green)
-            Text(controller.connectedName ?? "Noch kein Controller verbunden").font(.system(size: 13, weight: .medium))
+            Text(controller.connectedName ?? "No controller connected yet").font(.system(size: 13, weight: .medium))
         }
-        Text("Im Spiel: PS-Taste oder Share + Options beendet das Spiel und bringt dich zurück. L3 + R3 öffnet das RetroArch-Menü.")
+        Text("In game: the PS button or Share + Options quits the game and brings you back. L3 + R3 opens the RetroArch menu.")
             .font(.system(size: 12)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
         if controller.connectedName == nil {
-            Text("Koppeln: PS + Share gedrückt halten, bis die Lichtleiste blinkt, dann in Systemeinstellungen → Bluetooth verbinden.")
+            Text("Pairing: hold PS + Share until the light bar flashes, then connect in System Settings → Bluetooth.")
                 .font(.system(size: 12)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -183,8 +203,8 @@ struct OnboardingView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Hinzufügen"
-        panel.message = "Ordner mit deinen Spielen wählen"
+        panel.prompt = "Add"
+        panel.message = "Choose the folder with your games"
         guard panel.runModal() == .OK else { return }
         var folders = store.config.libraryFolders
         for url in panel.urls {

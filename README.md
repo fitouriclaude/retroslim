@@ -1,105 +1,75 @@
-# RetroSlim 5
+# RetroSlim 6
 
-macOS-Launcher für Retro-Konsolen (SwiftUI, macOS 14+, Apple Silicon). ROM-Ordner wählen – fertig.
+A native macOS launcher for retro consoles (SwiftUI, macOS 14+, Apple Silicon). Pick your ROM folders – RetroSlim finds your games, sets up the emulators and gets out of the way.
 
-## Bauen
+RetroSlim is a **frontend**: games run in the real emulators (RetroArch, PCSX2, Dolphin, PPSSPP, melonDS, mGBA …), which RetroSlim downloads from their official sites and configures for you.
 
-Doppelklick auf **Bauen.command** (einmalig vorher: `xcode-select --install`).
-Ergebnis: `build/RetroSlim.app` und `build/RetroSlim-<Version>.dmg`. Der Selbsttest läuft automatisch mit, das Protokoll steht in `build.log`.
+> **Built with AI.** RetroSlim is a one-person project developed together with Claude (Anthropic). Every build runs a self-test suite, but please report anything that looks off.
 
-## Was die App automatisch macht
+## Install
 
-| Schritt | Ablauf |
+1. Download the DMG from [Releases](https://github.com/fitouriclaude/retroslim/releases) and drag **RetroSlim.app** into Applications.
+2. RetroSlim is free and not notarized by Apple, so macOS asks once on first launch:
+   - **macOS 14:** right-click RetroSlim.app → **Open** → **Open**.
+   - **macOS 15 and later:** open the app once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+   - Or in Terminal: `xattr -dr com.apple.quarantine /Applications/RetroSlim.app`
+3. Choose your ROM folders and click **Set up everything**.
+
+Homebrew (tap in preparation): see `packaging/homebrew/retroslim.rb`.
+
+## What it does for you
+
+| Step | What happens |
 |---|---|
-| Systeme erkennen | Beliebige Ordnerstruktur. Erkennung über Ordnernamen (z. B. „PS2“, „Playstation“, „Nintendo - Super Nintendo Entertainment System“) oder eindeutige Endungen (.gba, .cdi …). BIOS-, Textur- und DAT-Ordner werden übersprungen. |
-| Emulatoren | Vorhandene werden gefunden (Programme-Ordner, Spotlight). Fehlende lädt „Alles einrichten“ von den offiziellen Quellen nach `~/Applications`: RetroArch (libretro-Buildbot), PCSX2 (GitHub), Dolphin (dolphin-emu.org), PPSSPP (ppsspp.org) u. a. Dazu RetroArch-Cores, Controller-Profile und Shader. |
-| Cover | lokal → libretro-Thumbnail-Archiv auf GitHub (tolerante Namenssuche über Region und Version hinweg) → SteamGridDB → ScreenScraper. Arcade-Kurznamen werden über die FBNeo-Datenbank in echte Titel übersetzt. |
-| Infos | Beschreibung (Wikipedia), Jahr, Entwickler, Publisher, Genre, Spielmodus (Wikidata), ohne API-Key |
-| Controller | PS4-Profil für alle Systeme: RetroArch-Autoconfig, PCSX2- und Dolphin-Belegung beim Start. PS-Taste oder Share + Options beendet das Spiel. |
-| Weiterspielen | RetroArch und PCSX2 speichern beim Beenden und laden beim nächsten Start. |
-| HD | interne Auflösung 3× (PCSX2, Dolphin, PPSSPP, N64, PS1, Dreamcast), ScaleFX-Shader für 2D |
+| Detect systems | Any folder structure. Systems are recognized by folder names (“PS2”, “Playstation”, “Nintendo - Super Nintendo Entertainment System” …) or unique file extensions. BIOS, texture and DAT folders are skipped. |
+| Emulators | Installed ones are found (Applications, Spotlight). Missing ones are downloaded from the official sources into `~/Applications`, plus RetroArch cores, controller profiles and shaders. |
+| BIOS check | BIOS files are verified against known MD5 checksums (PlayStation, Saturn, Dreamcast, GBA, DS, PC Engine CD; PS2 by folder). |
+| Covers | local → libretro thumbnails → SteamGridDB. Arcade short names are translated via the FBNeo database. |
+| Game info | Description and trivia from Wikipedia, year, developer, publisher, genre from Wikidata – no API key needed. |
+| Controller | Full navigation with a gamepad (PlayStation, Xbox, Switch Pro, MFi). PS button or Share + Options quits a game. |
+| Resume | RetroArch and PCSX2 save on quit and load on the next launch. |
+| HD | Higher internal resolution for 3D systems, CRT and LCD shaders for 2D, one-click HD texture packs. |
 
-## Sprachfassungen
+## Playing
 
-Fassungen desselben Spiels (z. B. „Super Mario Kart (Germany)“ und „(USA)“) werden zu einem Eintrag zusammengefasst. Die Sprache wird aus dem Dateinamen erkannt (No-Intro-Regionen und Sprachlisten wie „(En,Fr,De)“, GoodTools-Kürzel wie „(U)“, „(G)“, Übersetzungs-Patches wie „[T+Ger]“). In den Details wählt man die Sprache; gibt es nur eine, wird sie angezeigt. Bevorzugt wird die Systemsprache des Macs. Neue Dateien werden beim Scannen automatisch der passenden Gruppe zugeordnet; Discs bleiben getrennt.
+- Games open in a framed window; fullscreen via the game bar.
+- The **game bar** appears when you move the mouse (like VLC): pause, **rewind** (8/16-bit systems), fast forward, save/load with slots, cheats, shader, internal resolution, volume, screenshot, fullscreen and quit. Shader and resolution changes are remembered **per game**.
+- **Save states** show a preview screenshot in the game details; saves can be exported, imported and **synced via iCloud Drive**.
+- **Cheats** from the libretro database, sorted into categories and switchable in game.
 
-## Startseite
+## Library
 
-Titelbild mit Weiterspielen, „Die 100 besten Spiele aller Zeiten“ (redaktionelle Bestenliste mit Abgleich gegen die eigene Sammlung, nach Konsole filterbar), Favoriten, Systeme (offizielle Logos) und täglich wechselnde Vorschläge. Der Aufbau hängt vom Theme ab. Die Rubriken unter dem Titelbild (Zuletzt gespielt, Top 100, Favoriten, Systeme, Entdecken, Homebrew, Retronews) lassen sich unter Einstellungen → Startseite per Drag & Drop sortieren und ausblenden. Der Würfel oben rechts schlägt ein zufälliges Spiel vor.
+- Language versions of the same game (“(USA)”, “(Germany)”, “[T+Ger]” …) are merged into one entry; pick the version in the details.
+- Home page with “Continue playing”, Top 100, favorites, systems and daily picks; sections can be reordered and hidden.
+- Themes change the whole layout, not just colors: Classic, Showcase, TV Mode (Apple TV style), Glass, Darkmeta, Midnight, Vaporwave. Custom themes are JSON files (`Support/Skins`).
+- **Import** favorites, play counts and last-played dates from **ES-DE** and **OpenEmu** (Settings → General).
 
-## Spielen
+## Extras
 
-- Spiele öffnen sich in einem normalen Fenster mit Rahmen. Vollbild über die Spielleiste oder in den Einstellungen.
-- Die **Spielleiste** erscheint, sobald sich die Maus bewegt, und verschwindet nach kurzer Ruhe (wie bei VLC). Am Griff links lässt sie sich frei verschieben, die Position bleibt gespeichert. Die PS-Taste öffnet sie ebenfalls. Sie bietet Pause, Speichern/Laden mit Slots, Vorspulen, Shader, interne Auflösung, Lautstärke, FPS, Bildschirmfoto, Vollbild und Beenden. Gesteuert wird RetroArch über seine Netzwerkbefehle (nur lokal).
-- **Shader**: CRT Guest Advanced (Standard), CRT Royale, CRT Geom, CRT Lottes, CRT Easymode, zfast CRT, LCD-Raster, Game Boy Pocket, GBA- und DS-Display, ScaleFX und xBRZ. Lassen sich pro System einstellen und im Spiel live wechseln.
+- **Retro news** from Time Extension, Retro Dodo, RetroRGB, Hackaday, Nicole Express, Indie Retro News and Libretro – no ads, no trackers.
+- **Homebrew**: free new games for Game Boy, GBC, GBA and NES from Homebrew Hub, installed with one click.
+- **HD textures**: verified packs for PCSX2, Dolphin, PPSSPP and N64, downloaded, extracted and placed automatically.
 
-## Themes
+## Controls
 
-Einstellungen → Themes. Ein Theme bestimmt den Aufbau der Oberfläche, nicht nur Farben:
-
-| Theme | Aufbau | Besonderheit |
+| | Controller | Keyboard / mouse |
 |---|---|---|
-| Klassisch | Titelbild, Regale, Kacheln | hell und ruhig wie apple.com |
-| Showcase | Cover-Karussell als Bühne | dunkel, Polarlicht-Hintergrund, Spiegelungen |
-| TV-Modus | Kinobühne mit Screenshot und Konsolenlogo, Reihen pro System | wie Apple TV: Kamerazoom, Seitenpunkte, Kacheln mit Lichtreflex |
-| Vaporwave | Showcase | Sonnenuntergang mit bewegtem Neon-Gitter |
-| Mitternacht | Klassisch | tiefes Schwarz, kühles Blau, dezentes Polarlicht |
-| Liquid | Klassisch | hell, gläserne Karten und Knöpfe (echtes Liquid Glass ab macOS 26), große Glas-Titel, Akzentfarbe frei wählbar (Einstellungen → Themes) |
-| Darkmeta | Klassisch | Serifen-Überschriften, gläserne Flächen ohne Weichzeichner, Filmkorn, Rasterlinien, zwei langsam kreisende Punktkugeln (pausiert im Hintergrund) |
+| Move | D-pad / left stick (hold to repeat) | Arrow keys, mouse |
+| Play | Cross / A | Return, double-click |
+| Details | Triangle / Y | Space, click |
+| Favorite | Square / X | Heart in details |
+| Back | Circle / B | Esc |
+| Switch page | L1 / R1 | Sidebar |
+| Quit game | PS button, Share + Options | ⌘. |
 
-Eigene Themes sind JSON-Dateien mit `layout` (classic, showcase, tv), `effect` (none, vaporwave, aurora, meta), optional `headlineFont` (serif, rounded, monospaced) und `colors`, siehe `Support/Skins`.
+## Build
 
-## Retronews
+Double-click **Build.command** (once beforehand: `xcode-select --install`). Result: `build/RetroSlim.app` and `build/RetroSlim-<version>.dmg`. The self-test runs automatically; the log is in `build.log`.
 
-Eigene Seite nur mit Retro-Themen: Szene (Time Extension, Retro Dodo), Hardware & Mods (RetroRGB, Hackaday Retro, Nicole Express), Homebrew (Indie Retro News) und Emulation (Libretro). Aufmacher, Rubriken mit Anzahl und Artikelansicht. Vorschaubilder werden durch die größte verfügbare Fassung ersetzt; zu kleine Bilder werden nicht hochgezogen, sondern in Originalgröße auf einem ruhigen Farbgrund gezeigt. „Aktualisieren“ meldet, wie viele Meldungen neu sind. Quellen in `config.json` unter `news`.
+## Configuration
 
-## Homebrew
+Everything lives in `~/Library/Application Support/RetroSlim/config.json` (Settings → General → “Open in editor”); the template is `Support/default-config.json`. A new system is a new entry – no code changes needed.
 
-Eigene Seite mit neuen, kostenlosen Spielen für Game Boy, Game Boy Color, GBA und NES aus Homebrew Hub (gbdev.io, nesdev.org): großes Titelbild mit Highlights, Reihen „Neu erschienen“ und pro Konsole, Details mit Screenshots, Lizenz und Webseite. „Holen“ lädt das Spiel in den ROM-Ordner des Systems (Unterordner „Homebrew“), danach erscheint es in der Bibliothek. Darunter Neuigkeiten aus der Homebrew-Szene. Der Katalog wird einmal geladen; „Aktualisieren“ prüft auf neue Spiele (mit Fortschritt), meldet „x neue Spiele“ oder „Alles aktuell“ und zeigt Neues in einer eigenen Reihe.
+## Legal
 
-Alle Reihen und Titelbilder lassen sich mit den Pfeilen links und rechts blättern.
-
-## HD-Texturen
-
-Einstellungen → Texturen oder direkt in den Spieldetails. Ein Klick lädt das Paket, entpackt es (zip, 7z, rar, tar), sucht im Archiv den richtigen Ordner und legt ihn dort ab, wo der Emulator ihn erwartet. Das Laden eigener Texturen wird im Emulator eingeschaltet.
-
-| Emulator | Zielordner | Spiel-ID |
-|---|---|---|
-| PCSX2 | `~/Library/Application Support/PCSX2/textures/<Serial>/replacements` | aus SYSTEM.CNF im ISO, sonst Region im Dateinamen |
-| Dolphin | `~/Library/Application Support/Dolphin/Load/Textures/<ID>` | feste Spiel-ID |
-| PPSSPP | `~/.config/ppsspp/PSP/TEXTURES/<ID>` | aus UMD_DATA.BIN im ISO, sonst Region im Dateinamen |
-| RetroArch (N64) | `<BIOS-Ordner>/Mupen64plus/hires_texture/<Name>` | interner Spielname |
-
-N64: Der offizielle Mupen64Plus-Next zeigt mit GLideN64 auf dem Mac nur ein schwarzes Bild. RetroSlim bringt deshalb einen korrigierten Core mit (libretro/mupen64plus-libretro-nx PR #664, einmalig gebaut mit „N64-Core bauen.command“) und startet N64-Spiele mit installiertem Paket automatisch damit (GLideN64, OpenGL). Beim ersten Start wird das Paket einmalig in eine .hts-Datei umgewandelt (`<BIOS>/Mupen64plus/cache`), danach lädt es sofort.
-
-Ist die Fassung nicht erkennbar, wird das Paket einmal gespeichert und für die anderen Regionen verlinkt. Der Katalog liegt in `Support/textures.json`; eigene Einträge gehören in `~/Library/Application Support/RetroSlim/textures.json`.
-
-## Detailseite
-
-Die Reiter heißen Übersicht, Wissenswertes (Wikipedia-Abschnitte und Mitwirkende aus Wikidata), Speedruns (Weltrekorde von speedrun.com) und Bilder. Jeder Reiter hat einen eigenen Knopf „Aktualisieren“, der nur dieses Spiel neu von den Quellen lädt.
-
-## Bedienung
-
-| | Controller | Tastatur / Maus |
-|---|---|---|
-| Starten | Kreuz / Options | Return, Doppelklick, ▶︎ auf dem Cover |
-| Details | Dreieck | Leertaste, Klick |
-| Favorit | Quadrat | Herz in den Details |
-| Zurück | Kreis | Esc |
-| System wechseln | L1 / R1 | Seitenleiste |
-| Spiel beenden | PS-Taste, Share + Options | ⌘. |
-| RetroArch-Menü | L3 + R3 | – |
-
-## Konfiguration
-
-Alles steht in `~/Library/Application Support/RetroSlim/config.json` (Einstellungen → Allgemein → „Im Editor öffnen“). Die Vorlage liegt in `Support/default-config.json`.
-
-- **systems**: Aliase, Endungen, Emulator/Core, Alternativen (`options`), BIOS-Prüfung, Upscaling-Patches
-- **emulators**: Pfad, Suchnamen, Startparameter mit Platzhaltern, `basePatches`, `iniPatches` (Upscaling), `controllerPatches` (pro Profil), `appendConfig` (RetroArch), `install` (Download-Quelle)
-- Ein neues System ist ein neuer Eintrag. Code muss dafür nicht geändert werden.
-
-Daten der App: `userdata.json` (Favoriten, Spielzeit) und `metadata/` in Application Support. Cover und Konsolenbilder liegen in `~/Library/Caches/RetroSlim`.
-
-## Rechtliches
-
-Das Projekt enthält keine ROMs, Images, BIOS-Dateien oder Schlüssel. Es verwendet nur Pfade, die du selbst auswählst.
+RetroSlim contains no games, disc images, BIOS files or keys. It only uses paths you choose yourself.

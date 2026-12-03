@@ -1,17 +1,20 @@
 import Foundation
 import Observation
 
-/// Zustand und Aktionen der Spielleiste für das laufende Spiel.
+/// State and actions of the game bar for the running game.
 @MainActor @Observable
 final class GameSession {
     let game: Game
     let system: SystemConfig
     let emulatorName: String
-    /// nil = Emulator ohne Fernsteuerung (nur Beenden möglich)
+    /// nil = emulator without remote control (quit only)
     let link: RetroArchLink?
 
     var paused = false
     var fastForward = false
+    var canRewind = false
+    var rewinding = false
+    @ObservationIgnored private var rewindTask: Task<Void, Never>?
     var fpsVisible: Bool
     var muted = false
     var volume: Double = 0          // dB, 0 = normal
@@ -20,15 +23,15 @@ final class GameSession {
     var factor: Int
     var toast: String?
     var hovering = false
-    /// Sichtbarer Bereich der Leiste (mit Hinweis) im Fenster – nur dort nimmt das Fenster Klicks an
+    /// Visible area of the bar (with hint) in the window – the window only takes clicks there
     @ObservationIgnored var contentFrame: CGRect = .zero
-    /// Cheats des Spiels (in RetroArch geladen) und welche gerade aktiv sind
+    /// The game's cheats (loaded in RetroArch) and which are active
     var cheats: [CheatEntry] = []
     var enabledCheats: Set<Int> = []
-    /// Position des Cheat-Zeigers in RetroArch (beginnt nach dem Laden bei 0)
+    /// Position of the cheat pointer in RetroArch (starts at 0 after loading)
     @ObservationIgnored private var cheatPointer = 0
     @ObservationIgnored var onCheatsChanged: ((Set<Int>) -> Void)?
-    /// Mit dem Controller fokussierter Knopf (nur wenn die Leiste per PS-Taste geöffnet wurde)
+    /// Button focused with the controller (only when the bar was opened with the PS button)
     var focus: Int?
 
     @ObservationIgnored var onQuit: () -> Void = {}
@@ -53,17 +56,17 @@ final class GameSession {
     func togglePause() {
         link?.send("PAUSE_TOGGLE")
         paused.toggle()
-        show(paused ? "Pausiert" : "Weiter geht’s")
+        show(paused ? "Paused" : "Resumed")
     }
 
     func saveState() {
         link?.send("SAVE_STATE")
-        show("Gespeichert in Slot \(slot)")
+        show("Saved to slot \(slot)")
     }
 
     func loadState() {
         link?.send("LOAD_STATE")
-        show("Slot \(slot) geladen")
+        show("Slot \(slot) loaded")
     }
 
     func changeSlot(_ delta: Int) {
@@ -74,15 +77,30 @@ final class GameSession {
         show("Slot \(slot)")
     }
 
+    /// Rewinds a few seconds: RetroArch steps back one granularity per frame while REWIND arrives.
+    func rewind() {
+        guard canRewind, !rewinding else { return }
+        rewinding = true
+        show("Rewinding …")
+        rewindTask = Task { @MainActor [weak self] in
+            for _ in 0..<120 {
+                guard let self, !Task.isCancelled else { return }
+                self.link?.send("REWIND")
+                try? await Task.sleep(nanoseconds: 16_000_000)
+            }
+            self?.rewinding = false
+        }
+    }
+
     func toggleFastForward() {
         link?.send("FAST_FORWARD")
         fastForward.toggle()
-        show(fastForward ? "Vorspulen an" : "Normale Geschwindigkeit")
+        show(fastForward ? "Fast forward on" : "Normal speed")
     }
 
     func screenshot() {
         link?.send("SCREENSHOT")
-        show("Bildschirmfoto gespeichert")
+        show("Screenshot saved")
     }
 
     func toggleFullscreen() {
@@ -96,7 +114,7 @@ final class GameSession {
 
     func reset() {
         link?.send("RESET")
-        show("Neu gestartet")
+        show("Restarted")
     }
 
     func openMenu() {
@@ -108,7 +126,7 @@ final class GameSession {
         muted.toggle()
     }
 
-    /// Lautstärke in dB (-30 … 0). RetroArch ändert pro Befehl um 0,5 dB.
+    /// Volume in dB (-30 … 0). RetroArch changes it by 0.5 dB per command.
     func setVolume(_ value: Double) {
         let steps = Int(((value - volume) / 0.5).rounded())
         guard steps != 0 else { return }
@@ -116,28 +134,28 @@ final class GameSession {
         volume += Double(steps) * 0.5
     }
 
-    /// Shader sofort wechseln und für dieses System merken.
+    /// Switch shader immediately and remember it for this game.
     func setShader(_ preset: ShaderPreset) {
         shaderID = preset.id
         onSaveSystemSetting?(preset.id, nil)
         if let path = preset.fullPath() {
             link?.send("SET_SHADER \(path)")
         } else {
-            link?.send("SHADER_TOGGLE")   // ältere Versionen: Shader aus
+            link?.send("SHADER_TOGGLE")   // older versions: shader off
         }
         show("Shader: \(preset.name)")
     }
 
-    /// Interne Auflösung ändern – wirkt nach einem kurzen Neustart (Spielstand bleibt erhalten).
+    /// Change the internal resolution – takes effect after a quick restart (the game state is kept).
     func setFactor(_ value: Int) {
         guard value != factor else { return }
         factor = value
         onSaveSystemSetting?(nil, value)
-        show("Auflösung \(value)× – Spiel startet neu …")
+        show("Resolution \(value)× – restarting game …")
         onRestart()
     }
 
-    /// Cheat ein- oder ausschalten: Zeiger in RetroArch auf den Cheat bewegen, dann umschalten.
+    /// Toggle a cheat: move RetroArch's pointer to the cheat, then toggle.
     func toggleCheat(_ cheat: CheatEntry) {
         guard let link, cheats.indices.contains(cheat.index) else { return }
         let count = cheats.count
@@ -152,26 +170,26 @@ final class GameSession {
         link.send("CHEAT_TOGGLE")
         if enabledCheats.contains(cheat.index) {
             enabledCheats.remove(cheat.index)
-            show("Cheat aus: \(cheat.title)")
+            show("Cheat off: \(cheat.title)")
         } else {
             enabledCheats.insert(cheat.index)
-            show("Cheat an: \(cheat.title)")
+            show("Cheat on: \(cheat.title)")
         }
         onCheatsChanged?(enabledCheats)
     }
 
-    /// Beim Start gewählte Cheats einschalten (ohne die Auswahl erneut zu speichern).
+    /// Switch on the cheats chosen at launch (without saving the selection again).
     func applyStartCheats(_ indices: Set<Int>) {
         let callback = onCheatsChanged
         onCheatsChanged = nil
         for cheat in cheats where indices.contains(cheat.index) && !enabledCheats.contains(cheat.index) { toggleCheat(cheat) }
         onCheatsChanged = callback
-        show(indices.count == 1 ? "1 Cheat aktiv" : "\(indices.count) Cheats aktiv")
+        show(indices.count == 1 ? "1 cheat active" : "\(indices.count) cheats active")
     }
 
     func disableAllCheats() {
         for cheat in cheats where enabledCheats.contains(cheat.index) { toggleCheat(cheat) }
-        show("Alle Cheats aus")
+        show("All cheats off")
     }
 
     func quit() { onQuit() }
@@ -185,19 +203,20 @@ final class GameSession {
         }
     }
 
-    // MARK: Controller-Bedienung der Leiste
+    // MARK: Controller operation of the bar
 
-    /// Reihenfolge der Knöpfe für die Steuerung mit dem Gamepad.
+    /// Order of the buttons for gamepad control.
     var controllerActions: [(String, () -> Void)] {
         var list: [(String, () -> Void)] = []
         if canControl {
             list.append(("Pause", { [weak self] in self?.togglePause() }))
-            list.append(("Vorspulen", { [weak self] in self?.toggleFastForward() }))
-            list.append(("Speichern", { [weak self] in self?.saveState() }))
-            list.append(("Laden", { [weak self] in self?.loadState() }))
-            list.append(("Vollbild", { [weak self] in self?.toggleFullscreen() }))
+            if canRewind { list.append(("Rewind", { [weak self] in self?.rewind() })) }
+            list.append(("Fast forward", { [weak self] in self?.toggleFastForward() }))
+            list.append(("Save", { [weak self] in self?.saveState() }))
+            list.append(("Load", { [weak self] in self?.loadState() }))
+            list.append(("Fullscreen", { [weak self] in self?.toggleFullscreen() }))
         }
-        list.append(("Beenden", { [weak self] in self?.quit() }))
+        list.append(("Quit", { [weak self] in self?.quit() }))
         return list
     }
 

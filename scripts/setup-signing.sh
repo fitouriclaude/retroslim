@@ -1,11 +1,11 @@
 #!/bin/bash
-# Legt einmalig ein lokales, selbst signiertes Zertifikat „RetroLauncher Local“ zum Signieren an.
-# Es liegt nur im Anmelde-Schlüsselbund dieses Macs und wird nirgends als vertrauenswürdig eingetragen.
-# Nutzen: macOS erkennt neu gebaute Versionen als dieselbe App und fragt nicht jedes Mal nach Ordnerzugriff.
+# Creates a local, self-signed certificate “RetroLauncher Local” for signing, once.
+# It lives only in this Mac's login keychain and is not marked as trusted anywhere.
+# Purpose: macOS recognizes new builds as the same app and doesn't ask for folder access every time.
 set -euo pipefail
 NAME="RetroLauncher Local"
 if security find-certificate -c "$NAME" >/dev/null 2>&1; then
-  echo "Zertifikat „$NAME“ ist schon vorhanden."
+  echo "Certificate “$NAME” already exists."
   exit 0
 fi
 TMP=$(mktemp -d)
@@ -25,4 +25,4 @@ CNF
 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout "$TMP/key.pem" -out "$TMP/cert.pem" -config "$TMP/cert.cnf" >/dev/null 2>&1
 openssl pkcs12 -export -inkey "$TMP/key.pem" -in "$TMP/cert.pem" -out "$TMP/id.p12" -passout pass:retrolauncher -name "$NAME" >/dev/null 2>&1
 security import "$TMP/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P retrolauncher -T /usr/bin/codesign >/dev/null
-echo "Zertifikat „$NAME“ angelegt."
+echo "Certificate “$NAME” created."

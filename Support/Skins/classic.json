@@ -1,8 +1,8 @@
 {
   "id": "classic",
   "order": 1,
-  "name": "Klassisch",
-  "description": "Hell und ruhig wie apple.com – großes Titelbild, Regale, Kacheln.",
+  "name": "Classic",
+  "description": "Bright and calm like apple.com – big hero, shelves, tiles.",
   "appearance": "system",
   "font": "default",
   "cornerRadius": 18,

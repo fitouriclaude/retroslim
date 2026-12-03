@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Eigener Schriftzug „ARCADE“ im Stil der Spielhallen-Logos: kräftige Buchstaben mit einer feinen
-/// Innenlinie. Vektorgrafik – wird wie die übrigen Logos mit der Vordergrundfarbe eingefärbt.
+/// Custom “ARCADE” wordmark in the style of arcade logos: bold letters with a thin
+/// inner line. Vector graphic – tinted with the foreground color like the other logos.
 struct ArcadeWordmark: View {
-    /// Buchstaben als Polygone (x, y, Eckenradius) in einem Raster mit Höhe 100. Erste Kontur außen, weitere = Löcher.
+    /// Letters as polygons (x, y, corner radius) on a grid of height 100. First contour outside, others = holes.
     private typealias Vertex = (x: CGFloat, y: CGFloat, r: CGFloat)
     private static let glyphs: [Character: (width: CGFloat, contours: [[Vertex]])] = [
         "A": (92, [[(0, 100, 0), (34, 0, 12), (58, 0, 12), (92, 100, 0), (62, 100, 0), (57, 84, 0), (35, 84, 0), (30, 100, 0)],
@@ -18,7 +18,7 @@ struct ArcadeWordmark: View {
     ]
     private static let text = "ARCADE"
     private static let gap: CGFloat = 5
-    /// Abstand der Innenlinie vom Rand und ihre Stärke
+    /// Distance of the inner line from the edge, and its width
     private static let inset: CGFloat = 7
     private static let line: CGFloat = 3.2
 
@@ -53,7 +53,7 @@ struct ArcadeWordmark: View {
         .accessibilityLabel("Arcade")
     }
 
-    /// Geschlossene Konturen mit abgerundeten Ecken (Tangentenbögen).
+    /// Closed contours with rounded corners (tangent arcs).
     private static func path(_ contours: [[Vertex]]) -> Path {
         var path = Path()
         for vertices in contours where vertices.count > 2 {

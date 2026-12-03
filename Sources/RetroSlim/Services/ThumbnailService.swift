@@ -1,12 +1,12 @@
 import Foundation
 
-/// Findet Cover-Dateinamen im offiziellen libretro-thumbnails-Archiv auf GitHub.
-/// Lädt pro System einmal das Inhaltsverzeichnis (GitHub-API) und sucht tolerant:
-/// gleicher Titel trotz anderer Region, Version oder Zusatzangaben.
+/// Finds cover file names in the official libretro-thumbnails archive on GitHub.
+/// Loads the index once per system (GitHub API) and searches tolerantly:
+/// the same title despite another region, version or extra tags.
 actor ThumbnailService {
     static let shared = ThumbnailService()
 
-    private var indexes: [String: [String: [String]]] = [:]   // repo → Schlüssel → Dateinamen (ohne .png)
+    private var indexes: [String: [String: [String]]] = [:]   // repo → key → file names (without .png)
     private var loading: [String: Task<[String: [String]], Never>] = [:]
 
     /// "Nintendo - Super Nintendo Entertainment System" → "Nintendo_-_Super_Nintendo_Entertainment_System"
@@ -20,7 +20,7 @@ actor ThumbnailService {
         URL(string: "https://thumbnails.libretro.com/\(CoverService.encode(libretroName))/\(kind.rawValue)/\(CoverService.encode(name)).png")
     }
 
-    /// Vergleichsschlüssel: Titel ohne Klammern, Artikel und Sonderzeichen.
+    /// Comparison key: title without brackets, articles and special characters.
     static func key(_ name: String) -> String {
         var title = LibraryScanner.cleanTitle(name).lowercased()
         for prefix in ["the ", "a "] where title.hasPrefix(prefix) { title = String(title.dropFirst(prefix.count)) }
@@ -30,14 +30,14 @@ actor ThumbnailService {
 
     private static let regionOrder = ["(USA)", "(USA, Europe)", "(World)", "(Europe)", "(Germany)", "(Japan, USA)", "(Japan)"]
 
-    /// Beste Dateinamen-Kandidaten für ein Spiel (exakter Name zuerst, dann gleicher Titel nach Region sortiert).
+    /// Best file name candidates for a game (exact name first, then the same title sorted by region).
     func candidates(for stem: String, libretroName: String) async -> [String] {
         let lookup = await loadedIndex(for: libretroName)
         guard !lookup.isEmpty else { return [] }
         let exact = CoverService.libretroName(stem)
         let matches = lookup[Self.key(stem)] ?? []
         if matches.contains(exact) { return [exact] }
-        // Region aus dem ROM-Namen bevorzugen
+        // prefer the region from the ROM name
         let romRegions = Self.regionOrder.filter { stem.contains($0) }
         return matches.sorted { a, b in
             func score(_ name: String) -> Int {
@@ -61,7 +61,7 @@ actor ThumbnailService {
         return result
     }
 
-    /// Verzeichnisse verwerfen (für „Alles neu laden“).
+    /// Discard indexes (for “Reload everything”).
     func clearIndexes() {
         indexes = [:]
         try? FileManager.default.removeItem(at: AppPaths.caches.appendingPathComponent("thumbnail-index", isDirectory: true))
@@ -74,7 +74,7 @@ actor ThumbnailService {
     private static func loadIndex(repo: String) async -> [String: [String]] {
         let file = indexFile(repo)
         var names: [String] = []
-        // Einmal geladen, dauerhaft gespeichert – neu nur über „Alles neu laden“
+        // Loaded once, stored permanently – new only via “Reload everything”
         if let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String].self, from: data) {
             names = stored
         } else if let fetched = try? await fetchNames(repo: repo), !fetched.isEmpty {
@@ -109,7 +109,7 @@ actor ThumbnailService {
     }
 }
 
-/// Kurznamen von Arcade-ROMs (z. B. „sf2“) in echte Titel übersetzen – aus der offiziellen FBNeo-Datenbank.
+/// Translate arcade ROM short names (e.g. “sf2”) into real titles – from the official FBNeo database.
 enum ArcadeNames {
     static var file: URL { AppPaths.caches.appendingPathComponent("fbneo-names.json") }
     static let source = "https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalBurn%20Neo%20(ClrMame%20Pro%20XML%2C%20Arcade%20only).dat"
@@ -121,7 +121,7 @@ enum ArcadeNames {
 
     static var isAvailable: Bool { FileManager.default.fileExists(atPath: file.path) }
 
-    /// Lädt die Datenbank einmalig (ca. 3 MB) und speichert nur Kurzname → Titel.
+    /// Loads the database once (about 3 MB) and stores only short name → title.
     static func download() async -> Bool {
         guard let url = URL(string: source) else { return false }
         let data: Data

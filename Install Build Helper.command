@@ -1,18 +1,18 @@
 #!/bin/bash
-# Richtet den Bau-Helfer ein: Claude kann damit Builds auslösen und die build.log lesen.
-# Der Helfer baut ausschließlich in ~/RetroLauncherDev (macOS erlaubt Hintergrunddiensten keinen Zugriff auf den Schreibtisch).
+# Sets up the build helper: Claude can trigger builds with it and read build.log.
+# The helper only builds in ~/RetroLauncherDev (macOS doesn't give background services access to the Desktop).
 set -e
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEV="$HOME/RetroLauncherDev"
 PLIST="$HOME/Library/LaunchAgents/local.retrolauncher.buildhelper.plist"
 
-echo "Bau-Helfer wird eingerichtet …"
+echo "Setting up the build helper …"
 mkdir -p "$DEV/requests" "$HOME/Library/LaunchAgents"
 rsync -a --delete --exclude build --exclude build.log "$SRC/" "$DEV/project/"
 
 cat > "$DEV/auto-build.sh" <<'EOS'
 #!/bin/bash
-# Wird von launchd gestartet, sobald im Ordner requests eine Datei „build“ liegt.
+# Started by launchd as soon as a file named "build" appears in the requests folder.
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
 DEV="$HOME/RetroLauncherDev"
 [ -f "$DEV/requests/build" ] || exit 0
@@ -48,6 +48,6 @@ launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo "ready $(date '+%Y-%m-%d %H:%M:%S')" > "$DEV/build-status"
 echo
-echo "Fertig. Der Bau-Helfer ist aktiv (Arbeitsordner: $DEV)."
-echo "Entfernen: Doppelklick auf „Bau-Helfer entfernen.command“."
-read -n 1 -s -r -p "Taste drücken zum Schließen …"
+echo "Done. The build helper is active (working folder: $DEV)."
+echo "To remove it: double-click “Remove Build Helper.command”."
+read -n 1 -s -r -p "Press any key to close …"

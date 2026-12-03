@@ -1,8 +1,8 @@
 {
   "id": "glas",
   "order": 7,
-  "name": "Glas",
-  "description": "Hell und edel: gläserne Karten, Knöpfe und Seitenleiste auf ruhigem Lichtgrund, Apple-Blau.",
+  "name": "Glass",
+  "description": "Bright and refined: glass cards, buttons and sidebar on a calm light background, Apple blue.",
   "appearance": "light",
   "font": "default",
   "cornerRadius": 20,

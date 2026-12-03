@@ -6,7 +6,7 @@ struct LaunchError: Identifiable {
     let id = UUID()
     let title: String
     let message: String
-    /// Optional: Emulator, der fehlt (für den Button „Jetzt einrichten“).
+    /// Optional: emulator that's missing (for the “Set up now” button).
     var missingEmulator: String?
 }
 
@@ -16,7 +16,7 @@ struct RunningGame {
     let started: Date
 }
 
-/// Startet Emulatoren als Kindprozess, überwacht sie, zeigt die Spielleiste und beendet sauber.
+/// Launches emulators as child processes, monitors them, shows the game bar and quits cleanly.
 @MainActor @Observable
 final class EmulatorLauncher {
     var running: RunningGame?
@@ -24,11 +24,11 @@ final class EmulatorLauncher {
     var notice: String?
     var session: GameSession?
 
-    /// Wird nach jeder Sitzung aufgerufen (Spiel-ID, Dauer in Sekunden).
+    /// Called after every session (game ID, duration in seconds).
     @ObservationIgnored var onSessionEnd: ((String, TimeInterval) -> Void)?
-    /// Wird beim Start/Ende aufgerufen (für Controller-Überwachung im Hintergrund).
+    /// Called at start/end (for background controller monitoring).
     @ObservationIgnored var onRunningChanged: ((Bool) -> Void)?
-    /// Zugriff auf die Konfiguration (für Neustarts und gemerkte Einstellungen).
+    /// Access to the configuration (for restarts and remembered settings).
     @ObservationIgnored weak var store: ConfigStore?
     let gameBar = GameBarController()
 
@@ -40,7 +40,7 @@ final class EmulatorLauncher {
 
     func launch(_ game: Game, system: SystemConfig, config: AppConfig) {
         guard !preparing else { return }
-        // Cheats bei Bedarf einmalig aus der Datenbank holen (höchstens ein paar Sekunden warten)
+        // Fetch cheats from the database once if needed (wait a few seconds at most)
         if running == nil, CheatService.isSupported(system, config: config),
            CheatService.cached(for: game) == nil, !CheatService.knownMissing(game) {
             preparing = true
@@ -59,10 +59,12 @@ final class EmulatorLauncher {
         launchNow(game, system: system, config: config)
     }
 
-    private func launchNow(_ game: Game, system: SystemConfig, config: AppConfig) {
+    private func launchNow(_ game: Game, system baseSystem: SystemConfig, config: AppConfig) {
+        let system = GameOverrides.apply(to: baseSystem, game: game)
+        if SaveSync.enabled, let emu = config.emulators[system.emulator] { SaveSync.pull(game: game, system: system, emulator: emu) }
         guard running == nil else {
-            error = LaunchError(title: "Es läuft bereits ein Spiel",
-                                message: "Beende zuerst \(running?.game.title ?? "das laufende Spiel") (PS-Taste → Beenden oder Share + Options).")
+            error = LaunchError(title: "A game is already running",
+                                message: "Quit \(running?.game.title ?? "the running game") first (PS button → Quit, or Share + Options).")
             return
         }
         do {
@@ -74,8 +76,8 @@ final class EmulatorLauncher {
             var patches = plan.iniPatches
             var arguments = plan.arguments
             var hdNote: String?
-            // N64 mit installiertem HD-Texturpaket: GLideN64 (lädt HD-Texturen) mit OpenGL statt ParaLLEl-RDP.
-            // Der offizielle Core zeigt mit GLideN64 auf dem Mac nur Schwarz – deshalb der mitgelieferte, korrigierte Core.
+            // N64 with an installed HD texture pack: GLideN64 (loads HD textures) with OpenGL instead of ParaLLEl-RDP.
+            // The official core shows only black with GLideN64 on the Mac – hence the bundled, fixed core.
             if system.id == "n64", system.core == "mupen64plus_next",
                let hdCore = Self.n64HDCore,
                let coreIndex = arguments.firstIndex(where: { $0.hasSuffix("/mupen64plus_next_libretro.dylib") }),
@@ -83,8 +85,8 @@ final class EmulatorLauncher {
                 arguments[coreIndex] = hdCore.path
                 patches += Self.n64HDPatches(factor: config.factor(for: system))
                 hdNote = Self.n64HDCacheExists(game: game, config: config)
-                    ? "HD-Texturen aktiv"
-                    : "HD-Texturen werden beim ersten Start vorbereitet – das dauert einmalig etwas"
+                    ? "HD textures active"
+                    : "HD textures are prepared on first launch – this takes a moment once"
             }
             let warnings = plan.warnings + IniPatcher.apply(patches)
             var cheats: CheatFile?
@@ -134,27 +136,27 @@ final class EmulatorLauncher {
             if let hdNote { session?.show(hdNote) }
         } catch {
             let emulatorMissing = config.emulators[system.emulator].map { LaunchPlanner.executable(inApp: $0.path) == nil } ?? false
-            self.error = LaunchError(title: "Start nicht möglich", message: error.localizedDescription,
+            self.error = LaunchError(title: "Can’t launch", message: error.localizedDescription,
                                      missingEmulator: emulatorMissing ? system.emulator : nil)
         }
     }
 
-    /// Mitgelieferter N64-Core mit GLideN64-Fix für macOS (scripts/build-n64core.sh, libretro/mupen64plus-libretro-nx#664).
+    /// Bundled N64 core with the GLideN64 fix for macOS (scripts/build-n64core.sh, libretro/mupen64plus-libretro-nx#664).
     static var n64HDCore: URL? {
         guard let url = Bundle.main.resourceURL?.appendingPathComponent("cores/mupen64plus_next_hd_libretro.dylib"),
               FileManager.default.fileExists(atPath: url.path) else { return nil }
         return url
     }
 
-    /// Fertiger HD-Texturcache (.hts) vorhanden? Ohne ihn baut GLideN64 ihn beim ersten Start aus den PNG-Dateien.
+    /// Finished HD texture cache (.hts) present? Without it GLideN64 builds it from the PNG files on first launch.
     static func n64HDCacheExists(game: Game, config: AppConfig) -> Bool {
         let cache = URL(fileURLWithPath: config.biosDir.expandingTilde).appendingPathComponent("Mupen64plus/cache")
         let files = (try? FileManager.default.contentsOfDirectory(atPath: cache.path)) ?? []
         return files.contains { $0.lowercased().hasSuffix(".hts") }
     }
 
-    /// Einstellungen für N64-Spiele mit HD-Texturen: GLideN64 statt ParaLLEl-RDP, OpenGL-Treiber nur für den Core.
-    /// Die Grundeinstellungen des Systems (basePatches) stellen bei jedem normalen Start wieder ParaLLEl-RDP ein.
+    /// Settings for N64 games with HD textures: GLideN64 instead of ParaLLEl-RDP, OpenGL driver for the core only.
+    /// The system's base settings (basePatches) switch back to ParaLLEl-RDP on every normal launch.
     static func n64HDPatches(factor: Int) -> [IniPatch] {
         let dir = "~/Library/Application Support/RetroArch/config/Mupen64Plus-Next".expandingTilde
         let opt = dir + "/Mupen64Plus-Next.opt", cfg = dir + "/Mupen64Plus-Next.cfg"
@@ -163,7 +165,7 @@ final class EmulatorLauncher {
             ("mupen64plus-txHiresEnable", "True"),
             ("mupen64plus-txHiresFullAlphaChannel", "True"),
             ("mupen64plus-EnableTextureCache", "True"),
-            // Paket einmal in eine .hts-Datei umwandeln und danach bei Bedarf nachladen (statt 1 GB+ PNG bei jedem Start)
+            // Convert the pack into a .hts file once and load from it as needed (instead of 1 GB+ of PNGs on every launch)
             ("mupen64plus-EnableEnhancedHighResStorage", "True"),
             ("mupen64plus-txCacheCompression", "True"),
             ("mupen64plus-ThreadedRenderer", "False"),
@@ -173,7 +175,7 @@ final class EmulatorLauncher {
             + [IniPatch(file: cfg, section: "", key: "video_driver", value: "\"glcore\"", create: true, remove: nil)]
     }
 
-    /// Spielleiste mit Fernsteuerung (bei RetroArch) einrichten.
+    /// Set up the game bar with remote control (for RetroArch).
     private func startSession(game: Game, system: SystemConfig, config: AppConfig, emulatorName: String, cheats: CheatFile?) {
         let window = config.gameWindow
         let canControl = config.emulators[system.emulator]?.control == "retroarch"
@@ -183,8 +185,8 @@ final class EmulatorLauncher {
                                   fpsVisible: window.showFPS)
         if let cheats, link != nil {
             session.cheats = cheats.cheats
-            // Gewählte Cheats erst einschalten, wenn das Spiel läuft – beim Laden angewendet
-            // bleibt bei manchen Spielen das Bild schwarz.
+            // Switch on chosen cheats only once the game runs – applied while loading,
+            // some games stay black.
             let wanted = CheatService.enabled(for: game).filter { $0 < cheats.entries.count }
             if !wanted.isEmpty {
                 Task { @MainActor [weak session] in
@@ -196,18 +198,15 @@ final class EmulatorLauncher {
         }
         session.onQuit = { [weak self] in self?.stop() }
         session.onRestart = { [weak self] in self?.restart() }
-        let systemId = system.id
-        session.onSaveSystemSetting = { [weak self] shader, factor in
-            guard let store = self?.store, let index = store.config.systems.firstIndex(where: { $0.id == systemId }) else { return }
-            if let shader { store.config.systems[index].shader = shader }
-            if let factor { store.config.systems[index].factor = factor }
-            store.save()
-        }
+        // Changes in the game bar are remembered for this game only
+        let gameId = game.id
+        session.onSaveSystemSetting = { shader, factor in GameOverrides.set(gameId, shader: shader, factor: factor) }
+        session.canRewind = canControl && Rewind.systems.contains(system.id)
         self.session = session
         if window.showGameBar { gameBar.attach(session) }
     }
 
-    /// Fenstergröße für Spielfenster: 4:3, ca. 80 % der Bildschirmhöhe, mittig.
+    /// Window size for game windows: 4:3, about 80 % of the screen height, centered.
     static func windowGeometry() -> [String: String] {
         guard let screen = NSScreen.main else { return [:] }
         let visible = screen.visibleFrame
@@ -218,18 +217,18 @@ final class EmulatorLauncher {
             height = (width * 3 / 4).rounded()
         }
         let x = (visible.midX - width / 2).rounded()
-        // RetroArch zählt von oben
+        // RetroArch counts from the top
         let y = (screen.frame.maxY - (visible.midY + height / 2)).rounded()
         return ["winX": String(Int(x)), "winY": String(Int(y)), "winW": String(Int(width)), "winH": String(Int(height))]
     }
 
-    /// PS-Taste: Spielleiste öffnen/schließen.
+    /// PS button: open/close the game bar.
     func toggleGameBar() {
         guard session != nil else { return }
         gameBar.toggleFromController()
     }
 
-    /// Beendet das Spiel sauber, damit Spielstände gesichert werden. Notfalls hart.
+    /// Quits the game cleanly so saves are written. Forcefully if needed.
     func stop() {
         guard let p = process, p.isRunning else { return }
         stoppedByUser = true
@@ -251,7 +250,7 @@ final class EmulatorLauncher {
         }
     }
 
-    /// Spiel beenden und mit aktuellen Einstellungen neu starten (Spielstand wird automatisch fortgesetzt).
+    /// Quit the game and relaunch it with the current settings (the game state resumes automatically).
     func restart() {
         guard let running else { return }
         relaunch = (running.game, running.game.systemId)
@@ -267,6 +266,10 @@ final class EmulatorLauncher {
         session = nil
         onRunningChanged?(false)
         if runtime > 5 { onSessionEnd?(gameId, runtime) }
+        if SaveSync.enabled, let game = info?.game, let store, let system = store.system(game.systemId),
+           let emu = store.config.emulators[system.emulator] {
+            Task.detached(priority: .utility) { SaveSync.push(game: game, system: system, emulator: emu) }
+        }
 
         if let pending = relaunch {
             relaunch = nil
@@ -282,18 +285,18 @@ final class EmulatorLauncher {
 
         NSApp.activate(ignoringOtherApps: true)
         guard !stoppedByUser, status != 0 || crashed else { return }
-        // Bekannter harmloser Absturz von RetroArch (Vulkan/MoltenVK) beim Schließen des Fensters nach dem Spielen
+        // Known harmless RetroArch crash (Vulkan/MoltenVK) when closing the window after playing
         if runtime > 15, tail.contains("mutex lock failed") || tail.contains("Memory leaked in class allocator") { return }
 
-        var message = "Spiel: \(info?.game.title ?? "–")\n"
-        message += crashed ? "Der Emulator ist abgestürzt (Signal \(status)).\n" : "Exit-Code: \(status)\n"
-        if runtime < 3 { message += "Der Emulator hat sich sofort beendet – oft fehlen BIOS, Core oder das Spielformat wird nicht unterstützt.\n" }
-        if !tail.isEmpty { message += "\nLetzte Ausgabe:\n\(tail)" }
-        error = LaunchError(title: "\(info?.emulatorName ?? "Emulator") wurde mit Fehler beendet", message: message)
+        var message = "Game: \(info?.game.title ?? "–")\n"
+        message += crashed ? "The emulator crashed (signal \(status)).\n" : "Exit code: \(status)\n"
+        if runtime < 3 { message += "The emulator quit immediately – usually a BIOS or core is missing, or the game format is not supported.\n" }
+        if !tail.isEmpty { message += "\nLast output:\n\(tail)" }
+        error = LaunchError(title: "\(info?.emulatorName ?? "Emulator") exited with an error", message: message)
     }
 }
 
-/// Thread-sicherer Puffer für stderr (max. 64 KB).
+/// Thread-safe buffer for stderr (max. 64 KB).
 final class OutputBuffer: @unchecked Sendable {
     private var data = Data()
     private let lock = NSLock()

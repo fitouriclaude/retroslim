@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Zeigt die Spielleiste als schwebendes Fenster über dem Spiel – auch im Vollbild.
-/// Wie bei VLC: Sie erscheint, sobald sich die Maus bewegt, und verschwindet, wenn die Maus kurz ruht.
-/// Am Griff links lässt sie sich frei verschieben; die Position wird gemerkt.
+/// Shows the game bar as a floating window above the game – in fullscreen too.
+/// Like VLC: it appears when the mouse moves and hides when the mouse rests for a moment.
+/// It can be moved freely by the handle on the left; the position is remembered.
 @MainActor
 final class GameBarController {
     private var panel: NSPanel?
@@ -13,7 +13,7 @@ final class GameBarController {
     private var hideTask: Task<Void, Never>?
     private(set) var isVisible = false
     private var panelSize = NSSize(width: 1100, height: 150)
-    /// Sekunden ohne Mausbewegung, bis die Leiste verschwindet
+    /// Seconds without mouse movement until the bar hides
     private let idleDelay = 2.2
     private static let positionKey = "gameBarPosition"
 
@@ -36,7 +36,7 @@ final class GameBarController {
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
         let host = GameBarHostingView(rootView: GameBarView(session: session))
-        // Fenster so groß wie die Leiste (plus Platz für Hinweise darüber) – der Rest des Bildschirms bleibt klickbar
+        // Window as large as the bar (plus room for hints above) – the rest of the screen stays clickable
         let fitting = host.fittingSize
         panelSize = NSSize(width: max(420, fitting.width), height: max(150, fitting.height))
         host.frame = NSRect(origin: .zero, size: panelSize)
@@ -56,7 +56,7 @@ final class GameBarController {
             Task { @MainActor in self?.mouseMoved() }
             return event
         }) { monitors.append(local) }
-        // Beim Start kurz zeigen, damit man weiß, dass es sie gibt
+        // Show briefly at launch so you know it exists
         show(autoHideAfter: 4)
     }
 
@@ -72,7 +72,7 @@ final class GameBarController {
         isVisible = false
     }
 
-    /// PS-Taste: Leiste ein-/ausblenden (Spiel pausiert, solange sie per Controller offen ist).
+    /// PS button: show/hide the bar (game paused while it's open via controller).
     func toggleFromController() {
         guard let session else { return }
         if isVisible && session.focus != nil {
@@ -89,7 +89,7 @@ final class GameBarController {
     func show(autoHideAfter seconds: Double?) {
         guard let panel else { return }
         if !isVisible {
-            // Auf dem Bildschirm zeigen, auf dem gerade gespielt wird (dort ist die Maus)
+            // Show on the screen where the game is played (that's where the mouse is)
             let mouse = NSEvent.mouseLocation
             if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }), screen != panel.screen {
                 position(on: screen)
@@ -114,7 +114,7 @@ final class GameBarController {
         }
     }
 
-    /// Position zurücksetzen (unten mittig).
+    /// Reset the position (bottom center).
     func resetPosition() {
         UserDefaults.standard.removeObject(forKey: Self.positionKey)
         position()
@@ -126,7 +126,7 @@ final class GameBarController {
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, let self else { return }
-            // Nicht ausblenden, solange die Maus auf der Leiste ist, ein Menü offen ist oder der Controller sie bedient
+            // Don't hide while the mouse is on the bar, a menu is open or the controller is using it
             if self.session?.hovering == true || self.session?.focus != nil {
                 self.scheduleHide(after: 1.0)
             } else {
@@ -137,20 +137,20 @@ final class GameBarController {
 
     private func mouseMoved() {
         guard panel != nil else { return }
-        // Per Controller geöffnet: bleibt, bis der Controller sie schließt
+        // Opened via controller: stays until the controller closes it
         if session?.focus != nil { return }
         show(autoHideAfter: idleDelay)
         updateMouseThrough()
     }
 
-    /// Das Fenster ist größer als die Leiste (Platz für Hinweise und Schatten). Klicks nimmt es nur an,
-    /// wenn die Maus auf der Leiste ist – sonst gehen sie an die Fenster darunter
-    /// (z. B. an den „Beenden“-Knopf im Hauptfenster).
+    /// The window is larger than the bar (room for hints and shadow). It only takes clicks
+    /// when the mouse is on the bar – otherwise they go to the windows below
+    /// (e.g. the “Quit” button in the main window).
     private func updateMouseThrough() {
         guard let panel else { return }
         guard isVisible else { panel.ignoresMouseEvents = true; return }
         guard let content = session?.contentFrame, !content.isEmpty else { panel.ignoresMouseEvents = false; return }
-        // SwiftUI-Koordinaten haben den Ursprung oben links, Bildschirmkoordinaten unten links
+        // SwiftUI coordinates start top left, screen coordinates bottom left
         let rect = NSRect(x: panel.frame.minX + content.minX, y: panel.frame.maxY - content.maxY,
                           width: content.width, height: content.height).insetBy(dx: -2, dy: -2)
         panel.ignoresMouseEvents = !NSMouseInRect(NSEvent.mouseLocation, rect, false)
@@ -178,19 +178,19 @@ final class GameBarController {
             origin = NSPoint(x: frame.minX + CGFloat(saved[0]) * frame.width - panelSize.width / 2,
                              y: frame.minY + CGFloat(saved[1]) * frame.height)
         }
-        // immer vollständig sichtbar
+        // always fully visible
         origin.x = min(max(origin.x, frame.minX), frame.maxX - panelSize.width)
         origin.y = min(max(origin.y, frame.minY), frame.maxY - panelSize.height)
         panel.setFrame(NSRect(origin: origin, size: panelSize), display: true)
     }
 }
 
-/// Gastgeber der Spielleiste: Klicks wirken sofort, auch wenn RetroSlim gerade nicht aktiv ist.
+/// Host of the game bar: clicks act immediately, even when RetroSlim isn't active.
 final class GameBarHostingView: NSHostingView<GameBarView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// Fläche, an der man ein Fenster ziehen kann (Griff der Spielleiste).
+/// Area by which a window can be dragged (handle of the game bar).
 struct WindowDragHandle: NSViewRepresentable {
     final class HandleView: NSView {
         override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }

@@ -6,7 +6,7 @@ enum ArtKind: String, Sendable {
     case title = "Named_Titles"
 }
 
-/// Lädt Cover/Screenshots aus mehreren Quellen und cached sie unter ~/Library/Caches/RetroSlim.
+/// Loads covers/screenshots from several sources and caches them in ~/Library/Caches/RetroSlim.
 actor CoverService {
     static let shared = CoverService()
 
@@ -27,7 +27,7 @@ actor CoverService {
         }
     }
 
-    /// Screenshot oder Titelbild (libretro-Thumbnails).
+    /// Screenshot or title screen (libretro thumbnails).
     func artURL(for game: Game, system: SystemConfig, kind: ArtKind) async -> URL? {
         await cached(game: game, kind: kind) {
             do { return (try await Self.libretro(game: game, system: system, kind: kind), false) } catch { return (nil, true) }
@@ -50,7 +50,7 @@ actor CoverService {
             if let data, Self.isImage(data) {
                 do { try data.write(to: file, options: .atomic); return file } catch { return nil }
             }
-            // Nur als „nicht gefunden“ merken, wenn das Netz funktioniert hat
+            // Only remember as “not found” if the network worked
             if !networkFailed { fm.createFile(atPath: miss.path, contents: Data()) }
             return nil
         }
@@ -82,7 +82,7 @@ actor CoverService {
 
     // MARK: - Quellen
 
-    /// Bild mit gleichem Namen neben der ROM oder im Unterordner "covers"/"boxart".
+    /// Image with the same name next to the ROM or in the subfolder "covers"/"boxart".
     static func localCover(for game: Game) -> URL? {
         let dir = game.baseDir
         for folder in [dir, dir.appendingPathComponent("covers"), dir.appendingPathComponent("boxart")] {
@@ -131,7 +131,7 @@ actor CoverService {
 
     static func encode(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: pathAllowed) ?? s }
 
-    /// libretro-thumbnails verwendet No-Intro/Redump-Namen; &*/:`<>?\| werden zu _.
+    /// libretro-thumbnails uses No-Intro/Redump names; &*/:`<>?\| become _.
     static func libretroName(_ stem: String) -> String {
         var name = stem
         for ch in ["&", "*", "/", ":", "`", "<", ">", "?", "\\", "|"] { name = name.replacingOccurrences(of: ch, with: "_") }
@@ -140,12 +140,12 @@ actor CoverService {
 
     static func libretro(game: Game, system: SystemConfig, kind: ArtKind) async throws -> Data? {
         guard let repo = system.libretroName else { return nil }
-        // 1. Treffer aus dem Archiv-Verzeichnis (tolerant gegenüber Region/Version), auch über den Titel
+        // 1. Hit from the archive index (tolerant of region/version), also via the title
         var names = await ThumbnailService.shared.candidates(for: game.stem, libretroName: repo)
         if names.isEmpty, game.title != game.stem {
             names = await ThumbnailService.shared.candidates(for: game.title, libretroName: repo)
         }
-        // 2. Ohne Verzeichnis: naheliegende Dateinamen direkt probieren
+        // 2. Without an index: try obvious file names directly
         if names.isEmpty {
             let base = libretroName(game.stem)
             names = [base]
@@ -159,7 +159,7 @@ actor CoverService {
                 do {
                     let (data, code) = try await get(url)
                     if code == 200, isImage(data) { return data }
-                    if code == 200 || code == 404 { break } // Datei gibt es nicht – Ersatzserver nicht nötig
+                    if code == 200 || code == 404 { break } // the file doesn't exist – no fallback server needed
                 } catch {
                     networkError = error
                 }
@@ -169,7 +169,7 @@ actor CoverService {
         return nil
     }
 
-    /// Alte „nicht gefunden“-Markierungen löschen (z. B. nach Serverausfall), damit neu gesucht wird.
+    /// Delete old “not found” markers (e.g. after a server outage) so the search runs again.
     static func clearMisses() {
         let fm = FileManager.default
         guard let en = fm.enumerator(at: cacheRoot, includingPropertiesForKeys: nil) else { return }
@@ -212,7 +212,7 @@ actor CoverService {
               let jeu = response["jeu"] as? [String: Any],
               let medias = jeu["medias"] as? [[String: Any]] else { return nil }
         let boxes = medias.filter { ($0["type"] as? String) == "box-2D" }
-        let regionOrder = ["de", "eu", "wor", "us", "ss", "jp"]
+        let regionOrder = ["us", "wor", "eu", "ss", "de", "jp"]
         let best = boxes.min { a, b in
             (regionOrder.firstIndex(of: a["region"] as? String ?? "") ?? 99) < (regionOrder.firstIndex(of: b["region"] as? String ?? "") ?? 99)
         }
@@ -228,7 +228,7 @@ actor CoverService {
         if b[0] == 0xFF, b[1] == 0xD8 { return true }                                               // JPEG
         if b.count >= 12, b[0] == 0x52, b[1] == 0x49, b[8] == 0x57, b[9] == 0x45 { return true }   // WEBP
         if b[0] == 0x47, b[1] == 0x49, b[2] == 0x46 { return true }                                 // GIF
-        if b[0] == 0x42, b[1] == 0x4D { return true }                                               // BMP (Homebrew-Screenshots)
+        if b[0] == 0x42, b[1] == 0x4D { return true }                                               // BMP (homebrew screenshots)
         return false
     }
 }

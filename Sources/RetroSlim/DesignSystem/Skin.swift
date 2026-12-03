@@ -3,9 +3,9 @@ import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Ein Skin beschreibt Farben, Schrift und Formen des Launchers. Skins sind JSON-Dateien:
-/// eingebaute liegen in Support/Skins, eigene in Application Support/RetroSlim/Skins
-/// oder in einem Ordner „Skins“ neben dem ROM-Ordner.
+/// A skin describes the launcher's colors, font and shapes. Skins are JSON files:
+/// built-in ones live in Support/Skins, own ones in Application Support/RetroSlim/Skins
+/// or in a “Skins” folder next to the ROM folder.
 struct Skin: Codable, Identifiable, Equatable {
     var id: String
     var name: String
@@ -19,13 +19,13 @@ struct Skin: Codable, Identifiable, Equatable {
     var shadowOpacity: Double?
     var colors: SkinColors
     var order: Int?
-    /// Aufbau der Oberfläche: "classic" | "showcase" | "tv"
+    /// Layout of the interface: "classic" | "showcase" | "tv"
     var layout: String?
-    /// Hintergrund-Effekt: "none" | "vaporwave" | "aurora" | "meta" (Riffelglas, Glastropfen) | "frost" (helles Glas)
+    /// Background effect: "none" | "vaporwave" | "aurora" | "meta" (glass drops) | "frost" (light glass)
     var effect: String?
-    /// Großbuchstaben-Überschriften, Laufschrift-Kopf u. Ä. – siehe ThemeLayout
+    /// Upper-case headings, marquee header etc. – see ThemeLayout
     var headline: String?
-    /// Eigene Schrift nur für große Überschriften: "helvetica" (fett) | "serif" | "rounded" | "monospaced" (sonst wie `font`)
+    /// Own font for large headings only: "helvetica" (bold) | "serif" | "rounded" | "monospaced" (otherwise like `font`)
     var headlineFont: String?
 
     var themeLayout: ThemeLayout { ThemeLayout(rawValue: layout ?? "") ?? .classic }
@@ -59,12 +59,12 @@ struct Skin: Codable, Identifiable, Equatable {
     }
 }
 
-/// Grundaufbau der Oberfläche – ein Theme ist Aufbau + Farben + Effekt.
+/// Basic layout of the interface – a theme is layout + colors + effect.
 enum ThemeLayout: String, CaseIterable {
     case classic, showcase, tv
     var label: String {
         switch self {
-        case .classic: return "Klassisch"
+        case .classic: return "Classic"
         case .showcase: return "Showcase"
         case .tv: return "TV"
         }
@@ -82,11 +82,11 @@ struct SkinColors: Codable, Equatable {
     var text: SkinColor?
     var secondaryText: SkinColor
     var accent: SkinColor
-    /// Zweite Akzentfarbe für Effekte (Verläufe, Glühen)
+    /// Second accent color for effects (gradients, glow)
     var accent2: SkinColor?
 }
 
-/// Farbe als "#RRGGBB" oder { "light": "#…", "dark": "#…" }.
+/// Color as "#RRGGBB" or { "light": "#…", "dark": "#…" }.
 struct SkinColor: Codable, Equatable {
     var light: String
     var dark: String?
@@ -136,9 +136,9 @@ struct SkinColor: Codable, Equatable {
     }
 }
 
-/// Eingebaute Skins (aus Support/Skins, beim Bauen eingebettet).
+/// Built-in skins (from Support/Skins, embedded at build time).
 enum SkinCatalog {
-    static let fallback = Skin(id: "classic", name: "Klassisch", colors: SkinColors(
+    static let fallback = Skin(id: "classic", name: "Classic", colors: SkinColors(
         page: SkinColor(light: "#F5F5F7", dark: "#000000"), card: SkinColor(light: "#FFFFFF", dark: "#1C1C1E"),
         sidebar: nil, text: nil, secondaryText: SkinColor(light: "#6E6E73", dark: "#98989D"),
         accent: SkinColor(light: "#0071E3", dark: "#2997FF")))
@@ -146,19 +146,19 @@ enum SkinCatalog {
     static let builtIn: [Skin] = BuiltInSkins.json.compactMap { try? JSONDecoder().decode(Skin.self, from: Data($0.utf8)) }
 }
 
-/// Aktiver Skin – global lesbar für das Design-System (`Theme`).
+/// Active skin – globally readable for the design system (`Theme`).
 enum ActiveSkin {
     static var current: Skin = SkinCatalog.builtIn.first ?? SkinCatalog.fallback
-    /// Akzentfarbe des aktiven Themes
+    /// Accent color of the active theme
     static var accent: SkinColor { current.colors.accent }
 }
 
-/// Lädt eingebaute und eigene Skins, merkt sich die Auswahl.
+/// Loads built-in and own skins, remembers the choice.
 @MainActor @Observable
 final class SkinManager {
     var skins: [Skin] = []
     var current: Skin
-    /// Wird bei jedem Wechsel erhöht – die Oberfläche baut sich damit neu auf.
+    /// Increases with every switch – the interface rebuilds with it.
     var revision = 0
     var lastError: String?
 
@@ -168,13 +168,13 @@ final class SkinManager {
 
     init() {
         current = ActiveSkin.current
-        // Aufräumen (5.6.0): Liquid samt Farbregler gibt es nicht mehr – wer es nutzte, bekommt „Glas“.
+        // Cleanup (5.6.0): Liquid and its color slider are gone – whoever used it gets “Glass”.
         UserDefaults.standard.removeObject(forKey: "customAccent")
         if UserDefaults.standard.string(forKey: defaultsKey) == "liquid" { UserDefaults.standard.set("glas", forKey: defaultsKey) }
         reload(libraryFolders: [])
     }
 
-    /// Eingebaute Skins + JSON-Dateien aus dem Skin-Ordner und aus „Skins“ neben den ROM-Ordnern.
+    /// Built-in skins + JSON files from the skin folder and from “Skins” next to the ROM folders.
     func reload(libraryFolders: [String]) {
         var list = SkinCatalog.builtIn
         var folders = [Self.userFolder]
@@ -197,7 +197,7 @@ final class SkinManager {
             }
         }
         skins = list.sorted { ($0.order ?? 99, $0.name) < ($1.order ?? 99, $1.name) }
-        lastError = problems.isEmpty ? nil : "Nicht lesbar: \(problems.joined(separator: ", "))"
+        lastError = problems.isEmpty ? nil : "Unreadable: \(problems.joined(separator: ", "))"
         let wanted = UserDefaults.standard.string(forKey: defaultsKey) ?? "classic"
         apply(skins.first { $0.id == wanted } ?? skins.first ?? SkinCatalog.fallback, remember: false)
     }
@@ -212,13 +212,13 @@ final class SkinManager {
         revision += 1
     }
 
-    /// Skin-Datei auswählen und in den eigenen Skin-Ordner übernehmen.
+    /// Choose a skin file and copy it into the own skin folder.
     func importSkin() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = true
-        panel.prompt = "Importieren"
-        panel.message = "Skin-Dateien (.json) auswählen"
+        panel.prompt = "Import"
+        panel.message = "Choose skin files (.json)"
         guard panel.runModal() == .OK else { return }
         try? FileManager.default.createDirectory(at: Self.userFolder, withIntermediateDirectories: true)
         var imported: Skin?
@@ -230,7 +230,7 @@ final class SkinManager {
                 try FileManager.default.copyItem(at: url, to: target)
                 imported = skin
             } catch {
-                lastError = "\(url.lastPathComponent) ist kein gültiger Skin: \(error.localizedDescription)"
+                lastError = "\(url.lastPathComponent) is not a valid skin: \(error.localizedDescription)"
             }
         }
         let wanted = imported?.id

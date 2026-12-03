@@ -1,12 +1,12 @@
 {
-    "version": 14,
+    "version": 15,
     "hinweise": [
-        "RetroSlim-Konfiguration. Liegt unter ~/Library/Application Support/RetroSlim/config.json.",
-        "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
-        "Systemerkennung: Ordnername passt zu 'aliases' ODER die Dateiendung gehört eindeutig zu einem System.",
-        "Platzhalter: {rom} {romDir} {romName} {core} {coresDir} {bios} {factor} {shader} {w4x3} {h4x3} {appendconfig} {fullscreen} {Fullscreen} {winX} {winY} {winW} {winH} {port} {fps} {resume}; ganze Elemente {upscale}, {shaderArgs}, {fullscreenArgs} und {extra}.",
-        "Shader pro System: 'shader' mit einer ID (z. B. crt-guest, crt-royale, crt-geom, lcd-grid, scalefx, none).",
-        "Änderungen werden übernommen, sobald die App wieder im Vordergrund ist."
+        "RetroSlim configuration. Lives at ~/Library/Application Support/RetroSlim/config.json.",
+        "New systems: add an entry to 'systems' and point it to an emulator from 'emulators'. No code needed.",
+        "System detection: folder name matches 'aliases' OR the file extension belongs to exactly one system.",
+        "Placeholders: {rom} {romDir} {romName} {core} {coresDir} {bios} {factor} {shader} {w4x3} {h4x3} {appendconfig} {fullscreen} {Fullscreen} {winX} {winY} {winW} {winH} {port} {fps} {resume}; whole elements {upscale}, {shaderArgs}, {fullscreenArgs} and {extra}.",
+        "Shader per system: 'shader' with an ID (e.g. crt-guest, crt-royale, crt-geom, lcd-grid, scalefx, none).",
+        "Changes apply as soon as the app is back in the foreground."
     ],
     "libraryFolders": [],
     "ignoreFolders": [
@@ -66,7 +66,7 @@
     },
     "metadata": {
         "enabled": true,
-        "language": "de"
+        "language": "en"
     },
     "textures": {
         "enabled": true,
@@ -77,33 +77,45 @@
         "refreshHours": 6,
         "feeds": [
             {
-                "id": "cb-retrogaming",
-                "name": "ComputerBase Retro-Gaming",
-                "url": "https://www.computerbase.de/news/retro-gaming/index.atom",
+                "id": "timeextension",
+                "name": "Time Extension",
+                "url": "https://www.timeextension.com/feeds/latest",
                 "category": "retro"
             },
             {
-                "id": "commodore-info-de",
-                "name": "Commodore Info Page",
-                "url": "https://commodore-news.com/rss/rss-de.xml",
+                "id": "retrododo",
+                "name": "Retro Dodo",
+                "url": "https://retrododo.com/feed/",
+                "category": "retro"
+            },
+            {
+                "id": "retrorgb",
+                "name": "RetroRGB",
+                "url": "https://www.retrorgb.com/feed",
                 "category": "mods"
             },
             {
-                "id": "cb-commodore",
-                "name": "ComputerBase Commodore",
-                "url": "https://www.computerbase.de/news/commodore/index.atom",
+                "id": "hackaday-retro",
+                "name": "Hackaday Retro",
+                "url": "https://hackaday.com/category/retrocomputing/feed/",
                 "category": "mods"
             },
             {
-                "id": "wiidatabase",
-                "name": "WiiDatabase",
-                "url": "https://wiidatabase.de/feed/",
+                "id": "nicole-express",
+                "name": "Nicole Express",
+                "url": "https://nicole.express/feed.xml",
+                "category": "mods"
+            },
+            {
+                "id": "indieretronews",
+                "name": "Indie Retro News",
+                "url": "https://www.indieretronews.com/feeds/posts/default?alt=rss",
                 "category": "homebrew"
             },
             {
-                "id": "cb-retrogames",
-                "name": "ComputerBase Retro Games",
-                "url": "https://www.computerbase.de/news/retro-games/index.atom",
+                "id": "libretro",
+                "name": "Libretro",
+                "url": "https://www.libretro.com/index.php/feed/",
                 "category": "emulation"
             }
         ]
@@ -846,7 +858,7 @@
                 "{rom}"
             ],
             "experimental": true,
-            "warning": "PS3-Emulation auf Apple Silicon ist nur eingeschränkt nutzbar. Viele Spiele laufen langsam oder gar nicht. Die PS3-Firmware wird in RPCS3 selbst installiert.",
+            "warning": "PS3 emulation on Apple Silicon is limited. Many games run slowly or not at all. The PS3 firmware is installed inside RPCS3 itself.",
             "install": {
                 "type": "github",
                 "repo": "RPCS3/rpcs3-binaries-mac-arm64",
@@ -886,7 +898,7 @@
                 "{rom}"
             ],
             "experimental": true,
-            "warning": "xemu benötigt eigene BIOS- und Festplatten-Dateien, die in xemu selbst eingerichtet werden.",
+            "warning": "xemu needs its own BIOS and hard disk files, which are set up inside xemu itself.",
             "install": {
                 "type": "github",
                 "repo": "xemu-project/xemu",
@@ -909,7 +921,7 @@
                 "{rom}"
             ],
             "experimental": true,
-            "warning": "Cemu für macOS ist experimentell und läuft über Rosetta.",
+            "warning": "Cemu for macOS is experimental and runs via Rosetta.",
             "install": {
                 "type": "github",
                 "repo": "cemu-project/Cemu",
@@ -1110,7 +1122,7 @@
                     "core": "mgba"
                 },
                 {
-                    "label": "mGBA (eigenständig)",
+                    "label": "mGBA (standalone)",
                     "emulator": "mgba"
                 }
             ],
@@ -1150,7 +1162,7 @@
                     "core": "desmume"
                 },
                 {
-                    "label": "melonDS (eigenständig)",
+                    "label": "melonDS (standalone)",
                     "emulator": "melonds"
                 }
             ],
@@ -1457,7 +1469,7 @@
             "emulator": "ppsspp",
             "options": [
                 {
-                    "label": "PPSSPP (eigenständig)",
+                    "label": "PPSSPP (standalone)",
                     "emulator": "ppsspp"
                 },
                 {

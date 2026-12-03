@@ -1,9 +1,9 @@
 import Foundation
 
-/// Gesamte Konfiguration – wird aus config.json gelesen.
-/// Alles, was Pfade, Systeme, Emulatoren und Controller betrifft, steht dort und nicht im Code.
+/// Complete configuration – read from config.json.
+/// Everything about paths, systems, emulators and controllers lives there, not in code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 14
+    static let currentVersion = 15
 
     var version: Int
     var hinweise: [String]?
@@ -11,17 +11,17 @@ struct AppConfig: Codable, Equatable {
     var ignoreFolders: [String]
     var biosDir: String
     var appearance: String          // "light" | "dark" | "system"
-    var resume: Bool                // Spielstand beim Beenden sichern und beim Start fortsetzen
+    var resume: Bool                // save state on quit and resume on launch
     var upscaling: UpscalingConfig
-    /// Spielfenster, Shader, Spielleiste (optional für ältere Konfigurationen).
+    /// Game window, shader, game bar (optional for older configurations).
     var game: GameWindowConfig?
     var controller: ControllerConfig
     var covers: CoverConfig
     var metadata: MetadataConfig
     var textures: TextureConfig
-    /// Retronews (optional für ältere Konfigurationen)
+    /// Retro news (optional for older configurations)
     var news: NewsConfig?
-    /// Homebrew-Bereich (freie Spiele aus Homebrew Hub)
+    /// Homebrew section (free games from Homebrew Hub)
     var homebrew: HomebrewConfig?
     var emulators: [String: EmulatorConfig]
     var systems: [SystemConfig]
@@ -29,31 +29,31 @@ struct AppConfig: Codable, Equatable {
 
 struct EmulatorConfig: Codable, Equatable {
     var name: String
-    /// Pfad zur .app oder direkt zur ausführbaren Datei. Wird automatisch gesucht, wenn er nicht stimmt.
+    /// Path to the .app or straight to the executable. Searched automatically if it's wrong.
     var path: String
-    /// Mögliche App-Namen für die Suche (Spotlight), Platzhalter * erlaubt.
+    /// Possible app names for the search (Spotlight), wildcard * allowed.
     var appNames: [String]?
     var bundleIds: [String]?
     var args: [String]
     var coresDir: String?
-    /// Download-Vorlage für RetroArch-Cores, {core} = Core-Name.
+    /// Download template for RetroArch cores, {core} = core name.
     var coreUrlTemplate: String?
     var upscaleArgs: [String]?
-    /// Eingefügt bei {shaderArgs}, wenn ein Shader gewählt ist ({shader} = Pfad zur Shader-Datei)
+    /// Inserted at {shaderArgs} when a shader is chosen ({shader} = path to the shader file)
     var shaderArgs: [String]?
-    /// Eingefügt bei {fullscreenArgs}, wenn im Vollbild gestartet wird
+    /// Inserted at {fullscreenArgs} when launching in fullscreen
     var fullscreenArgs: [String]?
-    /// "retroarch" = Steuerung über Netzwerkbefehle (Pause, Speichern, Shader …)
+    /// "retroarch" = control via network commands (pause, save, shader …)
     var control: String?
-    /// Nur bei aktivem Upscaling.
+    /// Only with upscaling on.
     var iniPatches: [IniPatch]?
-    /// Immer beim Start (z. B. BIOS-Ordner, Bestätigungsdialoge aus).
+    /// Always at launch (e.g. BIOS folder, confirmation dialogs off).
     var basePatches: [IniPatch]?
-    /// Pro Controller-Profil (z. B. "ps4").
+    /// Per controller profile (e.g. "ps4").
     var controllerPatches: [String: [IniPatch]]?
-    /// Wird als Datei erzeugt und über {appendconfig} übergeben (RetroArch-Format: key = "value").
+    /// Written as a file and passed via {appendconfig} (RetroArch format: key = "value").
     var appendConfig: [String: String]?
-    /// Zusatzdateien (Zip), die bei Bedarf in einen Ordner entpackt werden.
+    /// Extra files (zip) that are extracted into a folder when needed.
     var assets: [EmulatorAsset]?
     var env: [String: String]?
     var experimental: Bool?
@@ -67,7 +67,7 @@ struct EmulatorAsset: Codable, Equatable, Hashable {
     var targetDir: String
 }
 
-/// Woher der Installer die aktuelle Version lädt.
+/// Where the installer downloads the latest version from.
 struct InstallSpec: Codable, Equatable {
     /// "github" | "page" | "versioned" | "url"
     var type: String
@@ -81,15 +81,15 @@ struct InstallSpec: Codable, Equatable {
     var fallbackUrl: String?
 }
 
-/// Setzt beim Start einen Wert in einer INI-/CFG-Datei des Emulators.
+/// Sets a value in an emulator's INI/CFG file at launch.
 struct IniPatch: Codable, Equatable, Hashable {
     var file: String
-    var section: String   // "" = ohne Abschnitt (z. B. RetroArch-.opt-Dateien)
+    var section: String   // "" = no section (e.g. RetroArch .opt files)
     var key: String
     var value: String
-    /// Datei anlegen, wenn sie fehlt.
+    /// Create the file if it's missing.
     var create: Bool?
-    /// Schlüssel entfernen statt setzen (frühere Einstellung zurücknehmen)
+    /// Remove the key instead of setting it (revert an earlier setting)
     var remove: Bool?
 }
 
@@ -100,15 +100,15 @@ struct UpscalingConfig: Codable, Equatable {
 }
 
 struct GameWindowConfig: Codable, Equatable {
-    /// "window" = normales Fenster mit Rahmen (Vollbild über die Spielleiste), "fullscreen" = direkt Vollbild
+    /// "window" = normal framed window (fullscreen via the game bar), "fullscreen" = straight to fullscreen
     var mode: String
-    /// Schwebende Spielleiste mit Pause, Speichern, Shader … anzeigen
+    /// Show the floating game bar with pause, save, shader …
     var showGameBar: Bool
-    /// Standard-Shader, wenn das System keinen eigenen hat (ID aus `ShaderPreset`)
+    /// Default shader when the system has none of its own (ID from `ShaderPreset`)
     var defaultShader: String
-    /// Bildfrequenz anzeigen
+    /// Show frame rate
     var showFPS: Bool
-    /// Netzwerk-Port für die RetroArch-Steuerung
+    /// Network port for RetroArch control
     var retroarchPort: Int
 
     static let standard = GameWindowConfig(mode: "window", showGameBar: true, defaultShader: "crt-guest", showFPS: false, retroarchPort: 55355)
@@ -126,7 +126,7 @@ struct ControllerConfig: Codable, Equatable {
 }
 
 struct CoverConfig: Codable, Equatable {
-    /// Reihenfolge der Quellen: "local", "libretro", "steamgriddb", "screenscraper"
+    /// Order of sources: "local", "libretro", "steamgriddb", "screenscraper"
     var sources: [String]
     var steamGridDBKey: String
     var screenScraper: ScreenScraperConfig
@@ -141,12 +141,12 @@ struct ScreenScraperConfig: Codable, Equatable {
 
 struct HomebrewConfig: Codable, Equatable {
     var enabled: Bool
-    /// Such-Schnittstelle von Homebrew Hub
+    /// Homebrew Hub search API
     var api: String
     var pageSize: Int
-    /// Plattform aus Homebrew Hub → System-ID der App
+    /// Homebrew Hub platform → app system ID
     var platforms: [String: String]
-    /// Handverlesene Höhepunkte (Slugs)
+    /// Hand-picked highlights (slugs)
     var highlights: [String]
 }
 
@@ -179,11 +179,11 @@ struct SystemConfig: Codable, Equatable, Hashable, Identifiable {
     var name: String
     var symbol: String
     var accent: String?
-    /// Kurzname für Symbole, z. B. „SNES“
+    /// Short name for symbols, e.g. “SNES”
     var short: String?
-    /// Standard-Unterordner (für „Ordner anlegen“).
+    /// Default subfolder (for “Create folder”).
     var folder: String
-    /// Ordnernamen, an denen das System erkannt wird (Groß-/Kleinschreibung und Sonderzeichen egal).
+    /// Folder names that identify the system (case and special characters don't matter).
     var aliases: [String]?
     var extensions: [String]
     var emulator: String
@@ -193,23 +193,23 @@ struct SystemConfig: Codable, Equatable, Hashable, Identifiable {
     var screenScraperId: Int?
     var wikiTitle: String?
     var wikidataPlatform: String?
-    /// Eigene Logo-Dateien auf Wikimedia Commons (der Reihe nach versucht), sonst Wikidata-Logo
+    /// Own logo files on Wikimedia Commons (tried in order), otherwise the Wikidata logo
     var logoFiles: [String]?
-    /// Optische Größe des Logos angleichen (1 = normal)
+    /// Adjust the logo's visual size (1 = normal)
     var logoScale: Double?
     var enabled: Bool
-    /// BIOS-Prüfung (nur Warnung). "a|b" = eine der Dateien, Endung "/" = Ordner darf nicht leer sein.
+    /// BIOS check (warning only). "a|b" = one of the files, trailing "/" = folder must not be empty.
     var bios: [String]?
     var extraArgs: [String]?
-    /// Ordner gilt als Spiel, wenn diese Datei darin liegt (z. B. PS3: PS3_GAME/USRDIR/EBOOT.BIN).
+    /// A folder counts as a game if this file is inside (e.g. PS3: PS3_GAME/USRDIR/EBOOT.BIN).
     var directoryMarker: String?
     var upscale: Bool?
     var iniPatches: [IniPatch]?
-    /// Immer beim Start (z. B. Grafiktreiber für Cores, die OpenGL brauchen)
+    /// Always at launch (e.g. video driver for cores that need OpenGL)
     var basePatches: [IniPatch]?
-    /// Shader dieses Systems (ID aus `ShaderPreset`), sonst Standard aus `game.defaultShader`
+    /// This system's shader (ID from `ShaderPreset`), otherwise the default from `game.defaultShader`
     var shader: String?
-    /// Interne Auflösung dieses Systems, sonst `upscaling.factor`
+    /// This system's internal resolution, otherwise `upscaling.factor`
     var factor: Int?
 
     var shortName: String { short ?? String(name.prefix(4)).uppercased() }
@@ -218,7 +218,7 @@ struct SystemConfig: Codable, Equatable, Hashable, Identifiable {
 extension String {
     var expandingTilde: String { (self as NSString).expandingTildeInPath }
     var abbreviatingTilde: String { (self as NSString).abbreviatingWithTildeInPath }
-    /// Kleinbuchstaben, nur Buchstaben und Ziffern – für tolerante Vergleiche.
+    /// Lower case, letters and digits only – for tolerant comparisons.
     var normalizedKey: String {
         String(lowercased().folding(options: .diacriticInsensitive, locale: nil).unicodeScalars
             .filter { CharacterSet.alphanumerics.contains($0) }.map { Character($0) })
@@ -243,8 +243,8 @@ enum AppPaths {
             .appendingPathComponent("RetroSlim", isDirectory: true)
     }
 
-    /// Einmalig: Daten aus der Zeit als „RetroLauncher“ übernehmen. Der alte Ordner wird verschoben und
-    /// durch einen Verweis ersetzt, damit gespeicherte Pfade (z. B. in config.json) weiter stimmen.
+    /// Once: take over data from the “RetroLauncher” days. The old folder is moved and
+    /// replaced by a link so stored paths (e.g. in config.json) keep working.
     private static let migrated: Void = {
         let fm = FileManager.default
         for base in [fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],

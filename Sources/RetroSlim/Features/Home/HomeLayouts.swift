@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Showcase: Cover-Karussell wie eine Bühne
+// MARK: - Showcase: cover carousel like a stage
 
 struct ShowcaseHome: View {
     @Environment(ConfigStore.self) private var store
@@ -12,7 +12,7 @@ struct ShowcaseHome: View {
     private var games: [Game] { data.carousel }
 
     var body: some View {
-        ScrollView {
+        FocusScroll {
             VStack(alignment: .leading, spacing: 50) {
                 if games.isEmpty {
                     if data.hasScanned { EmptyLibraryCard() }
@@ -23,11 +23,11 @@ struct ShowcaseHome: View {
                     SetupHint()
                     ForEach(sections) { section in
                         switch section {
-                        case .recent: if !data.recent.isEmpty { Shelf(title: Theme.title("Weiterspielen"), games: data.recent) }
+                        case .recent: if !data.recent.isEmpty { Shelf(title: Theme.title("Continue playing"), games: data.recent) }
                         case .top100: TopTeaser()
                         case .systems: if !data.systems.isEmpty { SystemLogoStrip(systems: data.systems, counts: data.counts) }
-                        case .favorites: if !data.favorites.isEmpty { Shelf(title: Theme.title("Favoriten"), games: data.favorites) }
-                        case .discover: if data.discover.count > 4 { Shelf(title: Theme.title("Entdecken"), subtitle: "Jeden Tag eine neue Auswahl.", games: data.discover) }
+                        case .favorites: if !data.favorites.isEmpty { Shelf(title: Theme.title("Favorites"), games: data.favorites) }
+                        case .discover: if data.discover.count > 4 { Shelf(title: Theme.title("Discover"), subtitle: "A new pick every day.", games: data.discover) }
                         case .homebrew: HomebrewTeaser()
                         case .news: NewsTeaser()
                         }
@@ -88,7 +88,7 @@ struct ShowcaseHome: View {
                     Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 18) }
                         .buttonStyle(PillButtonStyle(prominent: false, large: true))
                         .disabled(index == 0)
-                    Button { actions.play(game) } label: { Label("Spielen", systemImage: "play.fill") }
+                    Button { actions.play(game) } label: { Label("Play", systemImage: "play.fill") }
                         .buttonStyle(PillButtonStyle(large: true))
                     Button { actions.details(game) } label: { Text("Details") }
                         .buttonStyle(PillButtonStyle(prominent: false, large: true))
@@ -103,7 +103,7 @@ struct ShowcaseHome: View {
         .padding(.top, 36)
         .padding(.bottom, 10)
         .background {
-            // Lichtschein in der Farbe des Covers
+            // Glow in the cover's color
             CoverArt(game: game, style: .glow)
                 .opacity(0.45)
                 .scaleEffect(1.2)
@@ -150,7 +150,7 @@ private struct CarouselCover: View {
     var body: some View {
         CoverArt(game: game, style: .card, cardRadius: max(Theme.cornerRadius - 4, 3))
             .shadow(color: focusGlow, radius: focused ? 30 : 0, y: 12)
-            // Spiegelung auf dem Boden
+            // Reflection on the floor
             .background(alignment: .bottom) {
                 CoverArt(game: game, style: .card, cardRadius: max(Theme.cornerRadius - 4, 3))
                     .scaleEffect(x: 1, y: -1)
@@ -162,7 +162,7 @@ private struct CarouselCover: View {
     }
 }
 
-// MARK: - Logo-Leiste der Systeme (Showcase)
+// MARK: - Logo strip of the systems (Showcase)
 
 struct SystemLogoStrip: View {
     @Environment(\.gameActions) private var actions
@@ -171,7 +171,7 @@ struct SystemLogoStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: Theme.title("Systeme"))
+            SectionHeader(title: Theme.title("Systems"))
             PagedRow(items: systems, spacing: 18, itemWidth: 190) { system in
                 LogoTile(system: system, count: counts[system.id] ?? 0) { actions.openSystem(system.id) }
             }
@@ -192,7 +192,7 @@ private struct LogoTile: View {
                 SystemLogoPanel(system: system, radius: max(Theme.cornerRadius - 6, 3), padding: 16)
                     .frame(width: 190, height: 100)
                     .shadow(color: hovering ? Theme.accent.opacity(0.45) : Theme.shadow, radius: hovering ? 18 : 8, y: 5)
-                Text("\(count) Spiele").font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
+                Text("\(count) games").font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
             }
             .scaleEffect(hovering ? 1.04 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)

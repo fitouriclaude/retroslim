@@ -1,8 +1,8 @@
 import Foundation
 import Network
 
-/// Steuert ein laufendes RetroArch über dessen Netzwerkbefehle (UDP, nur lokal).
-/// Voraussetzung: network_cmd_enable = true (setzt der Launcher beim Start).
+/// Controls a running RetroArch via its network commands (UDP, local only).
+/// Requirement: network_cmd_enable = true (set by the launcher at launch).
 final class RetroArchLink: @unchecked Sendable {
     private let connection: NWConnection
 
@@ -12,7 +12,7 @@ final class RetroArchLink: @unchecked Sendable {
         connection.start(queue: DispatchQueue(label: "retrolauncher.retroarch-link"))
     }
 
-    /// Befehle laut RetroArch-Dokumentation, z. B. PAUSE_TOGGLE, SAVE_STATE, SET_SHADER <Pfad>, QUIT.
+    /// Commands as in the RetroArch documentation, e.g. PAUSE_TOGGLE, SAVE_STATE, SET_SHADER <path>, QUIT.
     func send(_ command: String) {
         connection.send(content: Data(command.utf8), completion: .contentProcessed { _ in })
     }

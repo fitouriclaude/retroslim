@@ -7,12 +7,12 @@ struct LaunchPlan {
     var arguments: [String]
     var environment: [String: String]
     var iniPatches: [IniPatch]
-    /// Datei, die vor dem Start geschrieben wird (z. B. RetroArch --appendconfig).
+    /// File written before launch (e.g. RetroArch --appendconfig).
     var generatedFile: (url: URL, content: String)?
     var warnings: [String]
 }
 
-/// Baut aus Konfiguration + Spiel den konkreten Kommandozeilenaufruf. Rein funktional, daher testbar.
+/// Builds the concrete command line from configuration + game. Purely functional, hence testable.
 enum LaunchPlanner {
     // MARK: Emulator finden
 
@@ -26,11 +26,11 @@ enum LaunchPlanner {
         return FileManager.default.isExecutableFile(atPath: expanded) ? URL(fileURLWithPath: expanded) : nil
     }
 
-    /// Kompatibilität: prüft nur den konfigurierten Pfad.
+    /// Compatibility: checks the configured path only.
     static func resolveExecutable(_ path: String) -> URL? { executable(inApp: path) }
 
-    /// Sucht einen Emulator: konfigurierter Pfad → /Applications, ~/Applications → Bundle-ID → Spotlight.
-    /// Gibt den Pfad der .app (bzw. Binary) zurück.
+    /// Finds an emulator: configured path → /Applications, ~/Applications → bundle ID → Spotlight.
+    /// Returns the path of the .app (or binary).
     static func locate(_ emu: EmulatorConfig) -> String? {
         if executable(inApp: emu.path) != nil { return emu.path }
         let fm = FileManager.default
@@ -71,8 +71,8 @@ enum LaunchPlanner {
 
     // MARK: Startaufruf
 
-    /// BIOS-Hauptordner: der eingestellte Ordner, sonst ein Ordner „BIOS“ in oder neben einem ROM-Ordner
-    /// bzw. im Projektordner „Retro-Emulator“. Zählt nur echte BIOS-Dateien – Texturen, Hinweise o. Ä. nicht.
+    /// Main BIOS folder: the configured folder, otherwise a “BIOS” folder in or next to a ROM folder
+    /// or in the project folder “Retro-Emulator”. Only real BIOS files count – not textures, notes etc.
     static func biosRoot(config: AppConfig) -> String {
         let configured = config.biosDir.expandingTilde
         var candidates = [configured]
@@ -88,13 +88,13 @@ enum LaunchPlanner {
         return candidates.first(where: containsBIOS) ?? configured
     }
 
-    /// Im Selbsttest aus, damit echte Ordner des Nutzers die Prüfung nicht beeinflussen.
+    /// Off in the self-test so the user's real folders don't affect the check.
     static var includeProjectFolder = true
 
-    /// Ordner, die beim Prüfen auf BIOS-Dateien nicht zählen (von Emulatoren angelegt oder Hinweise).
+    /// Folders that don't count when checking for BIOS files (created by emulators, or notes).
     private static let nonBIOSNames: Set<String> = ["mupen64plus", "hires_texture", "lies mich.txt", "readme.txt", "desktop.ini", "thumbs.db"]
 
-    /// Enthält der Ordner (oder ein direkter Unterordner) mindestens eine BIOS-Datei?
+    /// Does the folder (or a direct subfolder) contain at least one BIOS file?
     static func containsBIOS(_ path: String) -> Bool {
         let fm = FileManager.default
         func entries(_ dir: String) -> [String] {
@@ -114,7 +114,7 @@ enum LaunchPlanner {
         return false
     }
 
-    /// BIOS-Ordner eines Systems: Unterordner mit der System-ID (z. B. BIOS/ps2), falls vorhanden, sonst der Hauptordner.
+    /// A system's BIOS folder: subfolder with the system ID (e.g. BIOS/ps2) if present, otherwise the main folder.
     static func biosDir(for system: SystemConfig, config: AppConfig) -> String {
         let root = biosRoot(config: config)
         let sub = (root as NSString).appendingPathComponent(system.id)
@@ -143,13 +143,13 @@ enum LaunchPlanner {
 
     static func plan(game: Game, system: SystemConfig, config: AppConfig, extra: [String: String] = [:]) throws -> LaunchPlan {
         guard let emu = config.emulators[system.emulator] else {
-            throw SimpleError("Emulator „\(system.emulator)“ ist in config.json nicht definiert.")
+            throw SimpleError("Emulator “\(system.emulator)” is not defined in config.json.")
         }
         guard let exe = executable(inApp: emu.path) else {
-            throw SimpleError("\(emu.name) ist nicht installiert.\n\nTipp: Einstellungen → Emulatoren → „Installieren“ – oder auf der Systemseite „\(emu.name) installieren“ klicken.")
+            throw SimpleError("\(emu.name) is not installed.\n\nTip: Settings → Emulators → “Install” – or click “Install \(emu.name)” on the system page.")
         }
         guard FileManager.default.fileExists(atPath: game.url.path) else {
-            throw SimpleError("Die Spieldatei existiert nicht mehr:\n\(game.url.path)")
+            throw SimpleError("The game file no longer exists:\n\(game.url.path)")
         }
 
         var vars = variables(for: system, config: config).merging(extra) { _, new in new }
@@ -165,7 +165,7 @@ enum LaunchPlanner {
         for (key, fallback) in [("winX", "120"), ("winY", "80"), ("winW", "1280"), ("winH", "960")] where vars[key] == nil {
             vars[key] = fallback
         }
-        // Fenstergröße für Qt-Programme (PCSX2): gespeicherte Fenstergeometrie im Qt-Format
+        // Window size for Qt programs (PCSX2): stored window geometry in Qt format
         vars["qtGeometry"] = IniPatcher.qtGeometry(x: Int(vars["winX"] ?? "") ?? 120, y: Int(vars["winY"] ?? "") ?? 80,
                                         width: Int(vars["winW"] ?? "") ?? 1280, height: Int(vars["winH"] ?? "") ?? 960)
         vars["romDir"] = game.url.deletingLastPathComponent().path
@@ -176,7 +176,7 @@ enum LaunchPlanner {
             let coresDir = (emu.coresDir ?? "").expandingTilde
             let corePath = core.hasSuffix(".dylib") ? core.expandingTilde : "\(coresDir)/\(core)_libretro.dylib"
             guard FileManager.default.fileExists(atPath: corePath) else {
-                throw SimpleError("Der RetroArch-Core „\(core)“ fehlt.\n\nEinstellungen → Emulatoren → RetroArch → „Cores laden“ installiert ihn automatisch.")
+                throw SimpleError("The RetroArch core “\(core)” is missing.\n\nSettings → Emulators → RetroArch → “Download cores” installs it automatically.")
             }
             vars["core"] = corePath
             vars["coresDir"] = coresDir
@@ -189,14 +189,14 @@ enum LaunchPlanner {
             patches += (emu.iniPatches ?? []) + (system.iniPatches ?? [])
         }
 
-        // Shader (nur Emulatoren mit shaderArgs, z. B. RetroArch)
+        // Shader (only emulators with shaderArgs, e.g. RetroArch)
         var shaderArgs: [String] = []
         if let args = emu.shaderArgs, let preset = ShaderPreset.find(config.shaderID(for: system)), let path = preset.fullPath() {
             if FileManager.default.fileExists(atPath: path) {
                 vars["shader"] = path
                 shaderArgs = args
             } else {
-                warnings.append("Shader „\(preset.name)“ ist noch nicht installiert – Start ohne Shader. (Einstellungen → Emulatoren → RetroArch → „Zusatzdateien laden“)")
+                warnings.append("Shader “\(preset.name)” is not installed yet – starting without shader. (Settings → Emulators → RetroArch → “Download assets”)")
             }
         }
         let fullscreenArgs = fullscreen ? (emu.fullscreenArgs ?? []) : []
@@ -216,17 +216,21 @@ enum LaunchPlanner {
                 if value.hasPrefix("~") { value = value.expandingTilde }
                 return "\(key) = \"\(value)\""
             }
-            // Cheats: RetroArch lädt beim Start <Ordner>/<Core>/<ROM>.cht (legt CheatService ab, alle aus); eingeschaltet wird im Spiel
+            // Cheats: at launch RetroArch loads <folder>/<core>/<ROM>.cht (put there by CheatService, all off); they're switched on in game
             if emu.control == "retroarch" {
                 lines += ["cheat_database_path = \"\(CheatService.activeFolder.path)\"",
                           "apply_cheats_after_load = \"false\"",
-                          "apply_cheats_after_toggle = \"true\""]
+                          "apply_cheats_after_toggle = \"true\"",
+                          "savestate_thumbnail_enable = \"true\""]
+                if Rewind.systems.contains(system.id) {
+                    lines += ["rewind_enable = \"true\"", "rewind_granularity = \"2\"", "rewind_buffer_size = \"40\""]
+                }
             }
             generated = (url, lines.joined(separator: "\n") + "\n")
             vars["appendconfig"] = url.path
         }
 
-        // {rom} zuletzt ersetzen, damit Sonderzeichen im Dateinamen nichts verändern
+        // Replace {rom} last so special characters in the file name change nothing
         func expandAll(_ s: String) -> String { expand(s, vars).replacingOccurrences(of: "{rom}", with: game.url.path) }
 
         var args: [String] = []
@@ -271,15 +275,15 @@ enum LaunchPlanner {
             }
             if !ok {
                 let names = options.map { ($0 as NSString).lastPathComponent }.filter { !$0.isEmpty }
-                let hint = names.isEmpty ? "BIOS-Dateien" : names.joined(separator: " oder ")
-                warnings.append("BIOS für \(system.name) fehlt: \(hint). Eigene BIOS-Datei in den BIOS-Ordner legen (Einstellungen → Allgemein).")
+                let hint = names.isEmpty ? "BIOS files" : names.joined(separator: " or ")
+                warnings.append("BIOS for \(system.name) is missing: \(hint). Put your BIOS file in the BIOS folder (Settings → General).")
             }
         }
         return warnings
     }
 }
 
-/// Setzt Schlüssel in INI-Dateien (ändert nur die betroffenen Zeilen).
+/// Sets keys in INI files (changes only the affected lines).
 enum IniPatcher {
     @discardableResult
     static func apply(_ patches: [IniPatch]) -> [String] {
@@ -295,7 +299,7 @@ enum IniPatcher {
             let filePatches = byFile[file] ?? []
             let exists = fm.fileExists(atPath: file)
             if !exists && !filePatches.contains(where: { $0.create == true }) {
-                warnings.append("Upscaling: \((file as NSString).lastPathComponent) existiert noch nicht. Den Emulator einmal starten, danach greift die Einstellung.")
+                warnings.append("Upscaling: \((file as NSString).lastPathComponent) doesn’t exist yet. Launch the emulator once, then the setting applies.")
                 continue
             }
             do {
@@ -315,15 +319,15 @@ enum IniPatcher {
                 if !text.hasSuffix("\n") { text += "\n" }
                 try text.write(toFile: file, atomically: true, encoding: .utf8)
             } catch {
-                warnings.append("\((file as NSString).lastPathComponent) konnte nicht geändert werden (\(error.localizedDescription)).")
+                warnings.append("\((file as NSString).lastPathComponent) could not be changed (\(error.localizedDescription)).")
             }
         }
         return warnings
     }
 
-    /// Gibt true zurück, wenn sich etwas geändert hat.
-    /// Fenstergeometrie wie QWidget::saveGeometry (Qt 6, Version 3.0), Base64 – so merkt sich PCSX2 die Fenstergröße.
-    /// x/y = linke obere Ecke des Fensters (inkl. Titelleiste), von oben gezählt.
+    /// Returns true if something changed.
+    /// Window geometry like QWidget::saveGeometry (Qt 6, version 3.0), Base64 – that's how PCSX2 remembers its window size.
+    /// x/y = top left corner of the window (incl. title bar), counted from the top.
     static func qtGeometry(x: Int, y: Int, width: Int, height: Int, titleBar: Int = 28) -> String {
         var data = Data()
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.bigEndian) { data.append(contentsOf: $0) } }
@@ -333,15 +337,15 @@ enum IniPatcher {
         u32(0x01D9D0CB)
         u16(3); u16(0)
         rect(x, y, width, height + titleBar)          // Rahmen
-        rect(x, y + titleBar, width, height)          // normale Geometrie
-        i32(0)                                        // Bildschirm
-        data.append(0); data.append(0)                // nicht maximiert, kein Vollbild
+        rect(x, y + titleBar, width, height)          // normal geometry
+        i32(0)                                        // screen
+        data.append(0); data.append(0)                // not maximized, not fullscreen
         i32(Int(NSScreen.main?.frame.width ?? 1920))
         rect(x, y + titleBar, width, height)          // Geometrie
         return data.base64EncodedString()
     }
 
-    /// Entfernt einen Schlüssel (z. B. eine frühere Einstellung, die zurückgenommen wird).
+    /// Removes a key (e.g. an earlier setting that's being reverted).
     static func remove(_ lines: inout [String], section: String, key: String) -> Bool {
         var inSection = section.isEmpty
         for i in lines.indices {

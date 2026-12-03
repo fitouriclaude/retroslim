@@ -1,17 +1,17 @@
-name: Bauen und testen
+name: Build and test
 
 on:
   push:
   workflow_dispatch:
 
-# Bei einem neuen Stand alte, noch wartende Läufe abbrechen
+# Cancel older, still waiting runs when a new state arrives
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    # Apple-Silicon-Macs sind bei GitHub oft knapp – Intel-Mac läuft parallel als schneller Gegencheck
+    # Apple Silicon Macs are often scarce on GitHub – an Intel Mac runs in parallel as a quick cross-check
     strategy:
       fail-fast: false
       matrix:
@@ -26,16 +26,16 @@ jobs:
       ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
-      - name: Swift-Version
+      - name: Swift version
         run: xcrun swiftc --version
-      - name: App bauen
+      - name: Build app
         run: ./scripts/build-app.sh
-      - name: Selbsttest
+      - name: Self-test
         run: ./build/RetroSlim.app/Contents/MacOS/RetroSlim --selftest
-      - name: DMG erstellen
+      - name: Create DMG
         if: matrix.arch == 'arm64'
         run: ./scripts/make-dmg.sh
-      - name: DMG bereitstellen
+      - name: Upload DMG
         if: matrix.arch == 'arm64'
         uses: actions/upload-artifact@v4
         with:

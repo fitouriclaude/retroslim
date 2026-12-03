@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verpackt build/RetroSlim.app als DMG mit hdiutil.
+# Packs build/RetroSlim.app as a DMG with hdiutil.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
@@ -10,11 +10,11 @@ STAGE=build/dmg
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-cp "Support/Erst lesen.txt" "$STAGE/"
+cp "Support/Read Me First.txt" "$STAGE/"
 
 DMG="build/RetroSlim-$VERSION.dmg"
 rm -f "$DMG"
 hdiutil create -volname "RetroSlim" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 hdiutil verify "$DMG"
 rm -rf "$STAGE"
-echo "DMG erstellt: $DMG"
+echo "DMG created: $DMG"

@@ -2,9 +2,9 @@ import AppKit
 import Foundation
 import ImageIO
 
-/// Bilder für die Spieldetails: bis zu fünf, vor allem Szenen aus dem Spiel, ohne Doppelte (Bild-Hash).
-/// Quellen: libretro-Thumbnails (Snaps aller Fassungen), Wikimedia Commons (Wikidata-Bild, Suche),
-/// SteamGridDB (Artwork). Titel- und Boxbild nur, wenn sonst nichts da ist. Einmal geladen, dauerhaft gecacht.
+/// Images for the game details: up to five, mainly in-game scenes, without duplicates (image hash).
+/// Sources: libretro thumbnails (snaps of all versions), Wikimedia Commons (Wikidata image, search),
+/// SteamGridDB (artwork). Title and box image only if nothing else exists. Loaded once, permanently cached.
 actor GalleryService {
     static let shared = GalleryService()
     static let limit = 5
@@ -13,7 +13,7 @@ actor GalleryService {
 
     static var root: URL { AppPaths.caches.appendingPathComponent("gallery-v3", isDirectory: true) }
 
-    /// Alte Sammlungen einmal löschen (gallery-v2 enthielt Wikipedia-Bilder, die nicht gewünscht sind).
+    /// Delete old collections once (gallery-v2 contained unwanted Wikipedia images).
     private static let removeOld: Void = {
         try? FileManager.default.removeItem(at: AppPaths.caches.appendingPathComponent("gallery", isDirectory: true))
         try? FileManager.default.removeItem(at: AppPaths.caches.appendingPathComponent("gallery-v2", isDirectory: true))
@@ -24,7 +24,7 @@ actor GalleryService {
         return root.appendingPathComponent(game.systemId, isDirectory: true).appendingPathComponent(safe, isDirectory: true)
     }
 
-    /// Gespeicherte Bilder (ohne Netz) – `nil`, wenn noch nie gesucht wurde.
+    /// Stored images (no network) – `nil` if never searched.
     static func stored(for game: Game) -> [URL]? {
         let index = folder(for: game).appendingPathComponent("index.json")
         guard let data = try? Data(contentsOf: index), let names = try? JSONDecoder().decode([String].self, from: data) else { return nil }
@@ -62,7 +62,7 @@ actor GalleryService {
             return true
         }
 
-        // 1. Szenen aus dem Spiel: libretro-Snaps (auch anderer Fassungen/Regionen – oft andere Szenen)
+        // 1. In-game scenes: libretro snaps (other versions/regions too – often different scenes)
         if let repo = system.libretroName {
             var names = await ThumbnailService.shared.candidates(for: game.stem, libretroName: repo)
             if names.isEmpty, game.title != game.stem {
@@ -77,7 +77,7 @@ actor GalleryService {
                 }
             }
         }
-        // 2. Wikimedia Commons: Bild des Wikidata-Eintrags, dann Screenshots per Suche
+        // 2. Wikimedia Commons: image of the Wikidata entry, then screenshots via search
         if kept.count < limit, let id = wikidataId, let data = await wikidataImage(id) {
             networkOK = true
             _ = add(data)
@@ -88,14 +88,14 @@ actor GalleryService {
                 _ = add(data)
             }
         }
-        // 3. SteamGridDB-Artwork (breite Motive)
+        // 3. SteamGridDB artwork (wide motifs)
         if kept.count < limit, !sgdbKey.isEmpty {
             for data in await steamGridHeroes(title: game.title, key: sgdbKey) where kept.count < limit {
                 networkOK = true
                 _ = add(data)
             }
         }
-        // 4. Nur wenn sonst nichts da ist: Titel- und Boxbild
+        // 4. Only if nothing else exists: title and box image
         if kept.isEmpty {
             if let url = await CoverService.shared.artURL(for: game, system: system, kind: .title) { _ = add(try? Data(contentsOf: url)) }
             let box = CoverService.cacheFile(for: game)
@@ -109,7 +109,7 @@ actor GalleryService {
             let name = "bild-\(i + 1).img"
             if (try? item.data.write(to: dir.appendingPathComponent(name), options: .atomic)) != nil { names.append(name) }
         }
-        // Ohne Netz nichts dauerhaft merken – dann wird beim nächsten Öffnen erneut gesucht
+        // Without network remember nothing permanently – then it searches again next time
         if networkOK || !names.isEmpty, let json = try? JSONEncoder().encode(names) {
             try? json.write(to: dir.appendingPathComponent("index.json"), options: .atomic)
         }
@@ -121,7 +121,7 @@ actor GalleryService {
         return (try? JSONSerialization.jsonObject(with: response.0)) as? [String: Any]
     }
 
-    /// Bild (P18) des Wikidata-Eintrags über Commons, verkleinert auf 1280 px.
+    /// Image (P18) of the Wikidata entry via Commons, scaled down to 1280 px.
     private static func wikidataImage(_ id: String) async -> Data? {
         var comps = URLComponents(string: "https://www.wikidata.org/w/api.php")
         comps?.queryItems = [.init(name: "action", value: "wbgetclaims"), .init(name: "entity", value: id),
@@ -135,7 +135,7 @@ actor GalleryService {
         return response.0
     }
 
-    /// Screenshots auf Commons, deren Dateiname den Spieltitel enthält.
+    /// Screenshots on Commons whose file name contains the game title.
     private static func commonsScreenshots(title: String, max: Int) async -> [Data] {
         let key = title.normalizedKey
         guard key.count >= 3 else { return [] }
@@ -166,7 +166,7 @@ actor GalleryService {
     private struct SGDBSearch: Decodable { let data: [Item]; struct Item: Decodable { let id: Int } }
     private struct SGDBImages: Decodable { let data: [Item]; struct Item: Decodable { let url: String; let thumb: String? } }
 
-    /// Breite Artwork-Motive („Heroes“) von SteamGridDB – höchstens zwei.
+    /// Wide artwork motifs (“heroes”) from SteamGridDB – at most two.
     private static func steamGridHeroes(title: String, key: String) async -> [Data] {
         let auth = ["Authorization": "Bearer \(key)"]
         guard let searchURL = URL(string: "https://www.steamgriddb.com/api/v2/search/autocomplete/\(CoverService.encode(title))"),
@@ -183,9 +183,9 @@ actor GalleryService {
         return result
     }
 
-    // MARK: Bild-Hash
+    // MARK: Image hash
 
-    /// Differenz-Hash (9×8 Graustufen): ähnliche Bilder (auch andere Größe/Kompression) ergeben fast gleiche Werte.
+    /// Difference hash (9×8 grayscale): similar images (other size/compression too) give almost the same values.
     static func dHash(_ data: Data) -> UInt64? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
@@ -212,7 +212,7 @@ actor GalleryService {
 
     static func hamming(_ a: UInt64, _ b: UInt64) -> Int { (a ^ b).nonzeroBitCount }
 
-    /// Graustufen-Testbild mit kräftigem Verlauf (Selbsttest)
+    /// Grayscale test image with a strong gradient (self-test)
     static func testPattern(width: Int, height: Int) -> CGImage? {
         var pixels = [UInt8](repeating: 0, count: width * height)
         for y in 0..<height {
@@ -227,7 +227,7 @@ actor GalleryService {
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    /// PNG-Daten eines Bildes (Selbsttest)
+    /// PNG data of an image (self-test)
     static func pngData(_ image: CGImage, jpeg: Bool = false) -> Data? {
         let rep = NSBitmapImageRep(cgImage: image)
         return jpeg ? rep.representation(using: .jpeg, properties: [.compressionFactor: 0.5]) : rep.representation(using: .png, properties: [:])

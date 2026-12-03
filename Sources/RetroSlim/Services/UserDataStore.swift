@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Favoriten, zuletzt gespielt, Spielzeit – gespeichert in Application Support/RetroSlim/userdata.json.
+/// Favorites, recently played, playtime – stored in Application Support/RetroSlim/userdata.json.
 @MainActor @Observable
 final class UserDataStore {
     var stats: [String: GameStats] = [:]
@@ -34,7 +34,7 @@ final class UserDataStore {
         save()
     }
 
-    /// Spielzeit und Favoriten früherer Einzeldateien auf den zusammengefassten Eintrag übertragen.
+    /// Transfer playtime and favorites of former single files to the merged entry.
     func merge(primaryOf: [String: String]) {
         var changed = false
         for (fileId, primary) in primaryOf where fileId != primary {
@@ -62,6 +62,8 @@ final class UserDataStore {
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    func persist() { save() }
+
     private func save() {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -71,9 +73,9 @@ final class UserDataStore {
 
     static func formatPlaytime(_ seconds: Double) -> String {
         let minutes = Int(seconds / 60)
-        if minutes < 1 { return "unter 1 Min." }
-        if minutes < 60 { return "\(minutes) Min." }
+        if minutes < 1 { return "under 1 min" }
+        if minutes < 60 { return "\(minutes) min" }
         let hours = Double(minutes) / 60
-        return String(format: "%.1f Std.", hours).replacingOccurrences(of: ".", with: ",", range: nil)
+        return String(format: "%.1f h", hours)
     }
 }

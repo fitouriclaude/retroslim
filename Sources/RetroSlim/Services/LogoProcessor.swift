@@ -3,9 +3,9 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Macht aus einem farbigen Konsolen-Logo eine einfarbige, freigestellte Fassung.
-/// Farbige und dunkle Flächen werden zur „Tinte“, Weiß und Hintergrund werden durchsichtig.
-/// Ergebnis: weiße Pixel, deren Deckkraft die Tinte trägt – eingefärbt wird beim Anzeigen.
+/// Turns a colored console logo into a monochrome, cut-out version.
+/// Colored and dark areas become “ink”, white and background become transparent.
+/// Result: white pixels whose opacity carries the ink – tinted when displayed.
 enum LogoProcessor {
     enum Mode { case darkInk, lightInk, alphaOnly }
 
@@ -26,7 +26,7 @@ enum LogoProcessor {
         let space = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedLast.rawValue
         let count = width * height * 4
-        // Speicher gehört dem Kontext (data: nil) – so bleibt der Zeiger gültig, solange wir ihn brauchen
+        // The memory belongs to the context (data: nil) – that keeps the pointer valid as long as we need it
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: width * 4, space: space, bitmapInfo: info) else { return nil }
         context.clear(CGRect(x: 0, y: 0, width: width, height: height))
@@ -41,7 +41,7 @@ enum LogoProcessor {
         }
         func luminance(_ p: (r: Double, g: Double, b: Double, a: Double)) -> Double { 0.299 * p.r + 0.587 * p.g + 0.114 * p.b }
 
-        // Hintergrund bestimmen: alle Randpixel ansehen (Ecken allein täuschen bei eng beschnittenen Logos)
+        // Determine the background: look at all edge pixels (corners alone mislead with tightly cropped logos)
         var edge: [(r: Double, g: Double, b: Double, a: Double)] = []
         let stepX = max(1, width / 200), stepY = max(1, height / 200)
         for x in stride(from: 0, to: width, by: stepX) {
@@ -55,17 +55,17 @@ enum LogoProcessor {
         var mode = Mode.darkInk
         var backgroundLum = 1.0
         if transparent {
-            // Helles Logo auf durchsichtigem Grund (z. B. weißer Schriftzug): Form allein zählt
+            // Light logo on a transparent background (e.g. white lettering): the shape alone counts
             var sum = 0.0, weight = 0.0
             var i = 0
             while i < count {
                 let p = rgba(i)
                 if p.a > 0.5 { sum += luminance(p); weight += 1 }
-                i += 16 // jedes vierte Pixel genügt
+                i += 16 // every fourth pixel is enough
             }
             if weight > 0 && sum / weight > 0.82 { mode = .alphaOnly }
         } else {
-            // Helligkeit des Hintergrunds = Median der deckenden Randpixel
+            // Background brightness = median of the opaque edge pixels
             let lums = edge.filter { $0.a >= 0.1 }.map(luminance).sorted()
             backgroundLum = lums.isEmpty ? 1 : lums[lums.count / 2]
             if backgroundLum < 0.35 { mode = .lightInk }
@@ -98,16 +98,16 @@ enum LogoProcessor {
             }
         }
         guard maxX >= minX, maxY >= minY else { return nil }
-        // Blasse Logos (z. B. halbtransparente Farbe) auf volle Deckkraft bringen:
-        // Der kräftigste Teil der Tinte (95. Perzentil) soll ganz deckend sein.
+        // Bring pale logos (e.g. semi-transparent color) to full opacity:
+        // the strongest part of the ink (95th percentile) should be fully opaque.
         let inked = histogram[26...].reduce(0, +)
         var seen = 0, strong = 255
         for level in stride(from: 255, through: 26, by: -1) {
             seen += histogram[level]
             if seen * 20 >= inked { strong = level; break }
         }
-        // Danach Verläufe und Halbtöne glätten: alles ab etwa halber Deckkraft wird voll deckend,
-        // nur die Kanten bleiben weich – das Logo wirkt einheitlich in einer Farbe.
+        // Then smooth gradients and halftones: everything from about half opacity becomes fully opaque,
+        // only the edges stay soft – the logo looks uniform in one color.
         let gain = strong < 230 ? min(2.5, 255.0 / Double(max(strong, 1))) : 1
         var i = 0
         while i < count {
@@ -118,7 +118,7 @@ enum LogoProcessor {
             i += 4
         }
         guard let full = context.makeImage() else { return nil }
-        // Ränder beschneiden, damit alle Logos gleich groß wirken (CGImage-Ursprung oben links)
+        // Trim the edges so all logos look the same size (CGImage origin top left)
         let pad = 2
         let crop = CGRect(x: max(0, minX - pad), y: max(0, minY - pad),
                           width: min(width, maxX + pad + 1) - max(0, minX - pad),

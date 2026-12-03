@@ -1,17 +1,17 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Aktionen, die überall gebraucht werden
+// MARK: - Actions needed everywhere
 
 struct GameActions {
     var play: (Game) -> Void = { _ in }
     var details: (Game) -> Void = { _ in }
     var openSystem: (String) -> Void = { _ in }
     var openTop: () -> Void = {}
-    /// Retronews öffnen, optional direkt mit einem Artikel
+    /// Open retro news, optionally straight with an article
     var openNews: (NewsItem?) -> Void = { _ in }
     var openHomebrew: () -> Void = {}
-    /// News-Seite mit einer Kategorie öffnen (z. B. Homebrew)
+    /// Open the news page with a category (e.g. homebrew)
     var openNewsCategory: (NewsCategory) -> Void = { _ in }
 }
 
@@ -81,8 +81,8 @@ struct CoverPlaceholder: View {
 // MARK: - Cover
 
 struct CoverArt: View {
-    /// tile: Kachel; plain: füllend (nur für Hintergründe); glow: weicher Farbschein – ohne teuren Weichzeichner;
-    /// card: ganzes Cover im echten Seitenverhältnis, Ecken, Lichtkante und Schatten direkt am Bild (nie beschnitten)
+    /// tile: tile; plain: filling (backgrounds only); glow: soft color glow – without an expensive blur;
+    /// card: whole cover in its real aspect ratio, corners, light edge and shadow right on the image (never cropped)
     enum Style { case tile, plain, glow, card }
 
     @Environment(ConfigStore.self) private var store
@@ -91,7 +91,7 @@ struct CoverArt: View {
     let game: Game
     var style: Style = .tile
     var compact = false
-    /// Nur `.card`: Eckenradius und Ausrichtung im verfügbaren Rahmen
+    /// `.card` only: corner radius and alignment within the available frame
     var cardRadius: CGFloat = 14
     var cardAlignment: Alignment = .bottom
     @State private var url: URL?
@@ -104,7 +104,7 @@ struct CoverArt: View {
         if style == .card { card } else { flat }
     }
 
-    /// Cover vollständig zeigen: Die Karte schmiegt sich an das Seitenverhältnis an, statt das Bild zu beschneiden.
+    /// Show the whole cover: the card hugs the aspect ratio instead of cropping the image.
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
         return ZStack {
@@ -138,7 +138,7 @@ struct CoverArt: View {
                 case .tile:
                     ZStack {
                         Color.black
-                        // Farbschein aus einem winzigen, weich hochskalierten Bild statt blur()
+                        // Color glow from a tiny, softly upscaled image instead of blur()
                         AsyncFileImage(url: url, maxPixel: 12, contentMode: .fill, smooth: true)
                             .opacity(0.7)
                             .scaleEffect(1.2)
@@ -153,7 +153,7 @@ struct CoverArt: View {
                     AsyncFileImage(url: url, maxPixel: 10, contentMode: .fill, smooth: true)
                         .transition(.opacity)
                 case .card:
-                    EmptyView()   // eigene Darstellung in `card`
+                    EmptyView()   // own rendering in `card`
                 }
             }
         }
@@ -165,7 +165,7 @@ struct CoverArt: View {
     }
 
     private func load() async {
-        // Neues Spiel in derselben Ansicht (z. B. Titelbild) oder Neu-Laden: altes Cover verwerfen
+        // New game in the same view (e.g. hero) or reload: drop the old cover
         if token != library.coverReloadToken || loadedFor != game.id {
             token = library.coverReloadToken
             loadedFor = game.id
@@ -181,7 +181,7 @@ struct CoverArt: View {
     }
 }
 
-/// Screenshot/Titelbild eines Spiels (Pixel bleiben scharf). Meldet, ob ein Bild gefunden wurde.
+/// Screenshot/title screen of a game (pixels stay sharp). Reports whether an image was found.
 struct GameArt: View {
     @Environment(ConfigStore.self) private var store
     let game: Game
@@ -214,8 +214,8 @@ struct GameArt: View {
     }
 }
 
-/// Offizielles Logo eines Systems – einfarbig und freigestellt: hell auf dunklem Grund, dunkel auf hellem Grund.
-/// Ohne Logo: gesetzter Schriftzug in derselben Farbe.
+/// Official logo of a system – monochrome and cut out: light on dark, dark on light.
+/// Without a logo: typeset wordmark in the same color.
 struct SystemLogo: View {
     @Environment(\.colorScheme) private var colorScheme
     let system: SystemConfig
@@ -228,7 +228,7 @@ struct SystemLogo: View {
     var body: some View {
         ZStack {
             if system.id == "arcade" {
-                // Eigener Schriftzug (es gibt kein offizielles Logo für „Arcade“)
+                // Own wordmark (there's no official logo for “Arcade”)
                 ArcadeWordmark()
                     .foregroundStyle(ink)
                     .scaleEffect(system.logoScale ?? 0.92)
@@ -260,7 +260,7 @@ struct SystemLogo: View {
     }
 }
 
-/// Ruhige Fläche für Logos – leicht abgesetzt vom Hintergrund, passend zum Erscheinungsbild.
+/// Calm surface for logos – slightly set off from the background, matching the appearance.
 struct SystemLogoPanel: View {
     @Environment(\.colorScheme) private var colorScheme
     let system: SystemConfig
@@ -275,13 +275,15 @@ struct SystemLogoPanel: View {
     }
 }
 
-// MARK: - Spielkachel
+// MARK: - Game tile
 
 struct GameTile: View {
     @Environment(UserDataStore.self) private var userData
     @Environment(\.gameActions) private var actions
+    @Environment(ControllerManager.self) private var controller
     let game: Game
-    var isSelected = false
+    var selected = false
+    private var isSelected: Bool { selected || controller.focusedID == game.id }
     var subtitle: String?
     @State private var hovering = false
 
@@ -350,14 +352,14 @@ struct GameContextMenu: View {
     let game: Game
 
     var body: some View {
-        Button { actions.play(game) } label: { Label("Spielen", systemImage: "play.fill") }
+        Button { actions.play(game) } label: { Label("Play", systemImage: "play.fill") }
         Button { actions.details(game) } label: { Label("Details", systemImage: "info.circle") }
         Button { userData.toggleFavorite(game.id) } label: {
-            Label(userData.isFavorite(game.id) ? "Aus Favoriten entfernen" : "Zu Favoriten", systemImage: "heart")
+            Label(userData.isFavorite(game.id) ? "Remove from favorites" : "Add to favorites", systemImage: "heart")
         }
         Divider()
         Button { NSWorkspace.shared.activateFileViewerSelecting([game.url]) } label: {
-            Label("Im Finder zeigen", systemImage: "folder")
+            Label("Show in Finder", systemImage: "folder")
         }
         Button {
             Task {
@@ -366,7 +368,7 @@ struct GameContextMenu: View {
                 await SpeedrunService.shared.invalidate(game)
                 ImageLoader.shared.removeAll()
                 library.coverReloadToken += 1
-                // gleich wieder befüllen (nur dieses Spiel)
+                // refill right away (this game only)
                 if let system = store.system(game.systemId) {
                     _ = await CoverService.shared.coverURL(for: game, system: system, covers: store.config.covers)
                     _ = await MetadataService.shared.info(for: game, system: system, language: store.config.metadata.language)
@@ -375,12 +377,12 @@ struct GameContextMenu: View {
                 }
             }
         } label: {
-            Label("Alle Daten dieses Spiels aktualisieren", systemImage: "arrow.triangle.2.circlepath")
+            Label("Refresh all data for this game", systemImage: "arrow.triangle.2.circlepath")
         }
     }
 }
 
-// MARK: - Raster mit Tastatur-/Controller-Auswahl
+// MARK: - Grid with keyboard/controller selection
 
 struct GameGrid: View {
     @Environment(UserDataStore.self) private var userData
@@ -402,7 +404,7 @@ struct GameGrid: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: minTile, maximum: minTile + 52), spacing: spacing, alignment: .top)],
                   alignment: .leading, spacing: 34) {
             ForEach(games) { game in
-                GameTile(game: game, isSelected: game.id == selection, subtitle: subtitle(for: game))
+                GameTile(game: game, selected: game.id == selection, subtitle: subtitle(for: game))
                     .id(game.id)
             }
         }
@@ -434,7 +436,7 @@ struct GameGrid: View {
     }
 }
 
-// MARK: - Überschrift einer Sektion
+// MARK: - Section heading
 
 struct SectionHeader<Accessory: View>: View {
     let title: String
@@ -479,7 +481,7 @@ struct Shelf: View {
     }
 }
 
-// MARK: - Runder Play-Knopf mit Hover-Reaktion
+// MARK: - Round play button with hover reaction
 
 struct PlayCircleButton: View {
     var size: CGFloat = 38
@@ -503,11 +505,11 @@ struct PlayCircleButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Spielen")
+        .help("Play")
     }
 }
 
-// MARK: - Fließ-Layout (z. B. Filter-Chips, die umbrechen)
+// MARK: - Flow layout (e.g. filter chips that wrap)
 
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
@@ -551,13 +553,13 @@ struct FlowLayout: Layout {
     }
 }
 
-// MARK: - Reihe mit Pfeilen (seitenweise blättern)
+// MARK: - Row with arrows (page by page)
 
-/// Horizontale Reihe, die sich mit Pfeilknöpfen links/rechts seitenweise blättern lässt (wie im App Store).
+/// Horizontal row that pages left/right with arrow buttons (like the App Store).
 struct PagedRow<Item: Identifiable, Content: View>: View {
     let items: [Item]
     var spacing: CGFloat = 22
-    /// Ungefähre Breite eines Eintrags – bestimmt, wie weit ein Pfeil blättert
+    /// Approximate width of an item – decides how far an arrow pages
     var itemWidth: CGFloat = 170
     var alignment: VerticalAlignment = .top
     var inset: CGFloat = 4
@@ -565,9 +567,19 @@ struct PagedRow<Item: Identifiable, Content: View>: View {
     @State private var position: Item.ID?
     @State private var width: CGFloat = 800
     @State private var hovering = false
+    @Environment(ControllerManager.self) private var controller
 
     private var pageSize: Int { max(1, Int((width - inset * 2) / (itemWidth + spacing)) - 1) }
     private var index: Int { items.firstIndex { $0.id == position } ?? 0 }
+
+    /// Scrolls so the tile with the controller focus is visible.
+    private func followFocus(_ id: String?) {
+        guard let id, let i = items.firstIndex(where: { String(describing: $0.id) == id }) else { return }
+        let first: Int = index
+        let target: Int
+        if i < first { target = i } else if i > first + pageSize { target = i - pageSize } else { return }
+        withAnimation(.easeInOut(duration: 0.25)) { position = items[max(0, target)].id }
+    }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -581,6 +593,7 @@ struct PagedRow<Item: Identifiable, Content: View>: View {
             .padding(.horizontal, inset)
         }
         .scrollPosition(id: $position, anchor: .leading)
+        .onChange(of: controller.focusedID) { _, id in followFocus(id) }
         .background {
             GeometryReader { geo in
                 Color.clear
@@ -605,7 +618,7 @@ struct PagedRow<Item: Identifiable, Content: View>: View {
     }
 }
 
-/// Runder Pfeilknopf am Rand einer Reihe oder eines Titelbilds.
+/// Round arrow button at the edge of a row or hero.
 struct RowArrow: View {
     let direction: Int
     var visible = true
@@ -629,7 +642,24 @@ struct RowArrow: View {
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
         .padding(.horizontal, 6)
-        .help(direction < 0 ? "Zurück" : "Weiter")
+        .help(direction < 0 ? "Back" : "Next")
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
+    }
+}
+
+// MARK: - Vertical scroll view that follows the controller focus
+
+struct FocusScroll<Content: View>: View {
+    @Environment(ControllerManager.self) private var controller
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView { content() }
+                .onChange(of: controller.focusedID) { _, id in
+                    guard let id else { return }
+                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
+                }
+        }
     }
 }

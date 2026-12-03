@@ -1,18 +1,18 @@
 import Foundation
 
 struct Game: Identifiable, Hashable, Sendable {
-    let id: String          // absoluter Pfad
+    let id: String          // absolute path
     let url: URL
     let title: String
     let fileName: String
-    let stem: String        // Dateiname ohne Endung (für Cover-Suche)
+    let stem: String        // file name without extension (for the cover search)
     let systemId: String
     let size: Int64
-    /// Ordner, in dem das Spiel (Datei oder Spielordner) liegt.
+    /// Folder that contains the game (file or game folder).
     let baseDir: URL
 }
 
-/// Infos zu einem Spiel (aus Wikidata/Wikipedia), lokal gespeichert.
+/// Info about a game (from Wikidata/Wikipedia), stored locally.
 struct GameInfo: Codable, Equatable, Sendable {
     var title: String?
     var summary: String?
@@ -22,12 +22,12 @@ struct GameInfo: Codable, Equatable, Sendable {
     var genre: String?
     var players: String?
     var wikipediaURL: String?
-    /// Wissenswertes aus Wikipedia (Entwicklung, Rezeption, Nachwirkung …)
+    /// Trivia from Wikipedia (development, reception, legacy …)
     var facts: [String]?
-    /// Weitere Angaben aus Wikidata, z. B. Komponist, Regie, Reihe
+    /// More details from Wikidata, e.g. composer, director, series
     var credits: [GameCredit]?
     var wikidataId: String?
-    /// Version des Datensatzes – ältere werden automatisch ergänzt
+    /// Version of the record – older ones are completed automatically
     var schema: Int?
 }
 
@@ -36,7 +36,7 @@ struct GameCredit: Codable, Equatable, Sendable, Hashable {
     var value: String
 }
 
-/// Weltrekorde von speedrun.com
+/// World records from speedrun.com
 struct SpeedrunInfo: Codable, Equatable, Sendable {
     var gameName: String
     var link: String?
@@ -51,7 +51,7 @@ struct SpeedrunRecord: Codable, Equatable, Sendable, Hashable {
     var link: String?
 }
 
-/// Persönliche Daten pro Spiel.
+/// Personal data per game.
 struct GameStats: Codable, Equatable {
     var favorite = false
     var lastPlayed: Date?
@@ -59,7 +59,7 @@ struct GameStats: Codable, Equatable {
     var playSeconds: Double = 0
 }
 
-/// Ergebnis eines Bibliotheks-Scans.
+/// Result of a library scan.
 struct ScanResult: Sendable {
     var games: [String: [Game]] = [:]
     var unassigned = 0

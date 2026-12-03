@@ -2,12 +2,12 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Fenster-interne Popups (statt Sheets): Ein Klick neben das Popup schließt es,
-/// oben rechts sitzt ein dezentes X. Angezeigt werden sie von `RootView` über dem ganzen Fenster.
+/// In-window popups (instead of sheets): a click next to the popup closes it,
+/// a subtle X sits top right. `RootView` shows them above the whole window.
 @MainActor @Observable
 final class PopupCenter {
     private(set) var content: AnyView?
-    /// Wechselt mit jedem neuen Popup (für Übergänge)
+    /// Changes with every new popup (for transitions)
     private(set) var token = UUID()
     @ObservationIgnored private var onClose: (() -> Void)?
     @ObservationIgnored private var owner: UUID?
@@ -25,7 +25,7 @@ final class PopupCenter {
         token = UUID()
     }
 
-    /// Schließt nur, wenn das offene Popup diesem Besitzer gehört.
+    /// Closes only if the open popup belongs to this owner.
     func close(owner: UUID) {
         if self.owner == owner { close() }
     }
@@ -45,7 +45,7 @@ private struct ClosePopupKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Schließt das Popup, in dem die Ansicht gerade steht.
+    /// Closes the popup the view is currently in.
     var closePopup: () -> Void {
         get { self[ClosePopupKey.self] }
         set { self[ClosePopupKey.self] = newValue }
@@ -53,7 +53,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Wie `.sheet(item:)`, aber als Popup über dem ganzen Fenster.
+    /// Like `.sheet(item:)`, but as a popup above the whole window.
     func popup<Item: Identifiable, Popup: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Popup) -> some View {
         modifier(PopupItemModifier(item: item, makeContent: content))
     }
@@ -68,7 +68,7 @@ private struct PopupItemModifier<Item: Identifiable, Popup: View>: ViewModifier 
     func body(content: Content) -> some View {
         content
             .onChange(of: item?.id) { update() }
-            // Schon gesetzt, bevor die Seite erscheint (z. B. Artikel aus dem Teaser auf der Startseite)
+            // Already set before the page appears (e.g. article from the teaser on the home page)
             .onAppear { if item != nil { update() } }
     }
 
@@ -82,7 +82,7 @@ private struct PopupItemModifier<Item: Identifiable, Popup: View>: ViewModifier 
     }
 }
 
-/// Abgedunkelter Hintergrund + Popup in der Mitte. Klick daneben oder Esc schließt.
+/// Dimmed background + popup in the middle. Click next to it or Esc closes.
 struct PopupContainer<Content: View>: View {
     let close: () -> Void
     @ViewBuilder var content: Content
@@ -90,7 +90,7 @@ struct PopupContainer<Content: View>: View {
 
     var body: some View {
         ZStack {
-            // AppKit-Fläche: zuverlässig sichtbar und klickbar über der ganzen Fensterfläche
+            // AppKit surface: reliably visible and clickable above the whole window
             PopupBackdrop(onClick: close)
                 .ignoresSafeArea()
             content
@@ -100,7 +100,7 @@ struct PopupContainer<Content: View>: View {
                     PopupCloseButton(action: close).padding(14)
                 }
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
-                // Unsichtbare AppKit-Fläche genau unter dem Popup: daran wird „innen/außen“ exakt geprüft
+                // Invisible AppKit surface exactly below the popup: “inside/outside” is checked against it
                 .background(PopupFrameAnchor(watcher: watcher))
                 .shadow(color: .black.opacity(0.35), radius: 40, y: 18)
                 .padding(28)
@@ -111,11 +111,11 @@ struct PopupContainer<Content: View>: View {
     }
 }
 
-/// Fängt Klicks neben dem Popup ab (die SwiftUI-Fläche über der NavigationSplitView bekommt sie nicht zuverlässig):
-/// Klick außerhalb des Popup-Rahmens schließt und wird verschluckt. Titelleiste und andere Fenster bleiben unberührt.
+/// Catches clicks next to the popup (the SwiftUI surface above the NavigationSplitView doesn't get them reliably):
+/// a click outside the popup frame closes it and is swallowed. Title bar and other windows stay untouched.
 @MainActor
 final class OutsideClickWatcher {
-    /// AppKit-Ansicht mit genau dem Rahmen des Popups
+    /// AppKit view with exactly the popup's frame
     weak var anchor: NSView?
     private var monitor: Any?
 
@@ -125,9 +125,9 @@ final class OutsideClickWatcher {
             MainActor.assumeIsolated { () -> NSEvent? in
                 guard let self, let anchor = self.anchor, let window = anchor.window,
                       event.window === window else { return event }
-                // Titelleiste (Ampel, Werkzeugleiste) nicht anfassen
+                // Don't touch the title bar (traffic lights, toolbar)
                 if event.locationInWindow.y > window.contentLayoutRect.maxY { return event }
-                // Klick im Popup: normal weiterreichen
+                // Click inside the popup: pass it on normally
                 let point = anchor.convert(event.locationInWindow, from: nil)
                 if anchor.bounds.contains(point) { return event }
                 close()
@@ -142,7 +142,7 @@ final class OutsideClickWatcher {
     }
 }
 
-/// Merkt sich seine NSView beim Wächter; nimmt selbst keine Klicks an.
+/// Registers its NSView with the watcher; takes no clicks itself.
 private struct PopupFrameAnchor: NSViewRepresentable {
     let watcher: OutsideClickWatcher
 
@@ -159,7 +159,7 @@ private struct PopupFrameAnchor: NSViewRepresentable {
     func updateNSView(_ view: AnchorView, context: Context) { watcher.anchor = view }
 }
 
-/// Dezentes Schließen-X: halbtransparenter Kreis, beim Darüberfahren kräftiger.
+/// Subtle close X: semi-transparent circle, stronger on hover.
 struct PopupCloseButton: View {
     let action: () -> Void
     @State private var hovering = false
@@ -179,11 +179,11 @@ struct PopupCloseButton: View {
         .buttonStyle(.plain)
         .keyboardShortcut(.cancelAction)
         .onHover { hovering = $0 }
-        .help("Schließen (Esc)")
+        .help("Close (Esc)")
     }
 }
 
-/// Abgedunkelte Fläche hinter einem Popup – fängt Klicks ab, damit die Seite dahinter nichts auslöst.
+/// Dimmed surface behind a popup – catches clicks so the page behind triggers nothing.
 private struct PopupBackdrop: NSViewRepresentable {
     let onClick: () -> Void
 
@@ -192,7 +192,7 @@ private struct PopupBackdrop: NSViewRepresentable {
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
-            // Seite dahinter weich verschwimmen lassen und deutlich abdunkeln – der Blick geht aufs Popup
+            // Blur the page behind softly and darken it clearly – the focus is on the popup
             let blur = NSVisualEffectView(frame: bounds)
             blur.autoresizingMask = [.width, .height]
             blur.blendingMode = .withinWindow
@@ -206,9 +206,9 @@ private struct PopupBackdrop: NSViewRepresentable {
             shade.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.42).cgColor
             addSubview(shade)
         }
-        required init?(coder: NSCoder) { fatalError("init(coder:) wird nicht verwendet") }
-        // Klicks nur abfangen (nichts dahinter auslösen). Geschlossen wird über OutsideClickWatcher –
-        // so schließt ein Klick auf eine Bildfläche im Popup, die selbst keine Klicks annimmt, das Popup nicht.
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+        // Only catch clicks (trigger nothing behind). Closing goes through OutsideClickWatcher –
+        // so a click on an image area in the popup that takes no clicks itself doesn't close the popup.
         override func mouseDown(with event: NSEvent) {}
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }

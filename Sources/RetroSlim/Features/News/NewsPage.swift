@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Bild einer Meldung – einmal geladen, dauerhaft im Cache.
-/// Große Bilder füllen die Fläche; kleine werden nicht hochgezogen, sondern in Originalgröße
-/// auf einem ruhigen Farbgrund aus demselben Bild gezeigt.
+/// Image of a story – loaded once, permanently cached.
+/// Large images fill the area; small ones aren't stretched but shown at original size
+/// on a calm color background made from the same image.
 struct NewsImage: View {
     let url: String?
     var maxPixel = 1000
@@ -63,7 +63,7 @@ struct NewsImage: View {
         }
     }
 
-    /// Füllt das Bild die Fläche ohne sichtbares Hochskalieren? (Bildgröße in Pixeln, Fläche in Punkten)
+    /// Does the image fill the area without visible upscaling? (image size in pixels, area in points)
     static func fills(_ image: NSImage, _ size: CGSize) -> Bool {
         guard image.size.width > 0, image.size.height > 0 else { return false }
         let scale = max(size.width / image.size.width, size.height / image.size.height)
@@ -74,7 +74,7 @@ struct NewsImage: View {
 enum NewsImageCache {
     static var folder: URL { AppPaths.caches.appendingPathComponent("news-images", isDirectory: true) }
 
-    /// Erst die größere Fassung des Bildes versuchen, dann das Original.
+    /// Try the larger version of the image first, then the original.
     static func candidates(_ url: String) -> [String] {
         let larger = HTMLText.largerImage(url)
         return larger == url ? [url] : [larger, url]
@@ -118,7 +118,7 @@ extension NewsItem {
     var categoryLabel: String { NewsCategory(rawValue: category)?.label ?? "" }
 }
 
-// MARK: - Retronews-Seite
+// MARK: - Retro news page
 
 struct NewsPage: View {
     @Environment(NewsService.self) private var news
@@ -136,14 +136,14 @@ struct NewsPage: View {
                     empty
                 } else {
                     let order: [String] = PageSectionOrder.visible(.news, sectionOrder)
-                    // Ohne Top-Meldungen erscheinen alle Meldungen als Karten
+                    // Without top stories all stories appear as cards
                     let skip: Int = order.contains("top") ? 3 : 0
                     ForEach(order, id: \.self) { id in
                         if id == "top" {
                             topStories(Array(items.prefix(3)))
                         } else if id == "latest", items.count > skip {
                             VStack(alignment: .leading, spacing: 18) {
-                                SectionHeader(title: Theme.title("Neueste Meldungen"))
+                                SectionHeader(title: Theme.title("Latest stories"))
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 290, maximum: 420), spacing: 26, alignment: .top)], spacing: 30) {
                                     ForEach(items.dropFirst(skip)) { item in
                                         NewsCard(item: item) { openArticle = item }
@@ -169,25 +169,25 @@ struct NewsPage: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Theme.title("Retronews")).font(Theme.hero(54)).tracking(-1)
-                    Text("Szene, Mods, Homebrew und Emulation – das Neueste aus der Retro-Welt.")
+                    Text("Scene, mods, homebrew and emulation – the latest from the retro world.")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 5) {
                     Button { news.refresh(config: store.config.news) } label: {
-                        Label(news.isLoading ? "Prüfe …" : "Aktualisieren", systemImage: "arrow.clockwise")
+                        Label(news.isLoading ? "Checking …" : "Refresh", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(PillButtonStyle(prominent: false))
                     .disabled(news.isLoading)
-                    .help("Nach neuen Meldungen suchen")
+                    .help("Check for new stories")
                     Group {
                         if news.isLoading {
-                            Text("Suche nach neuen Meldungen …")
+                            Text("Checking for new stories …")
                         } else if let result = news.lastResult {
                             Text(result)
                         } else if let last = news.lastUpdate {
-                            Text("Stand: \(last.formatted(.relative(presentation: .named)))")
+                            Text("Updated \(last.formatted(.relative(presentation: .named)))")
                         }
                     }
                     .font(.caption)
@@ -202,7 +202,7 @@ struct NewsPage: View {
                 }
                 Spacer()
                 if !news.failedFeeds.isEmpty {
-                    Label("Nicht erreichbar: \(news.failedFeeds.joined(separator: ", "))", systemImage: "wifi.exclamationmark")
+                    Label("Unreachable: \(news.failedFeeds.joined(separator: ", "))", systemImage: "wifi.exclamationmark")
                         .font(.caption).foregroundStyle(.orange).lineLimit(1)
                 }
             }
@@ -231,7 +231,7 @@ struct NewsPage: View {
 
     private var footer: some View {
         let names = (store.config.news?.feeds ?? []).filter { $0.enabled ?? true }.map(\.name)
-        return Text("Quellen: \(names.joined(separator: ", ")). Ein Klick öffnet die Meldung, der ganze Artikel liegt beim Herausgeber.")
+        return Text("Sources: \(names.joined(separator: ", ")). Click a story to open it; the full article lives on the publisher’s site.")
             .font(.caption)
             .foregroundStyle(Theme.secondaryText)
     }
@@ -240,11 +240,11 @@ struct NewsPage: View {
         VStack(spacing: 14) {
             if news.isLoading {
                 ProgressView()
-                Text("Meldungen werden geladen …").foregroundStyle(Theme.secondaryText)
+                Text("Loading stories …").foregroundStyle(Theme.secondaryText)
             } else {
                 Image(systemName: "newspaper").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.secondaryText)
-                Text("Noch keine Meldungen").font(.system(size: 22, weight: .bold))
-                Text(store.config.news?.enabled == false ? "Retronews sind in den Einstellungen ausgeschaltet." : "Keine Verbindung zu den Quellen. Später erneut versuchen.")
+                Text("No stories yet").font(.system(size: 22, weight: .bold))
+                Text(store.config.news?.enabled == false ? "Retro news is turned off in Settings." : "Can’t reach the sources. Try again later.")
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -283,7 +283,7 @@ private struct CategoryPill: View {
     }
 }
 
-/// Große Aufmacher-Geschichte mit Bild und Titel darüber.
+/// Large lead story with image and title above.
 private struct LeadStory: View {
     let item: NewsItem
     @State private var hovering = false
@@ -389,7 +389,7 @@ struct NewsCard: View {
     }
 }
 
-/// Farbiges Rubrik-Etikett („Szene“, „Hardware & Mods“ …).
+/// Colored category label (“Scene”, “Hardware & mods” …).
 struct CategoryBadge: View {
     let item: NewsItem
 
@@ -427,7 +427,7 @@ struct ArticleView: View {
     let item: NewsItem
 
     private var videos: [String] { Array((item.videos ?? []).prefix(4)) }
-    /// Weitere Bilder aus dem Beitrag (ohne das Titelbild)
+    /// More images from the post (without the title image)
     private var extraImages: [String] {
         let lead: String = HTMLText.largerImage(item.image ?? "")
         return Array((item.images ?? []).filter { $0 != lead && HTMLText.largerImage($0) != lead }.prefix(10))
@@ -449,7 +449,7 @@ struct ArticleView: View {
                             .tracking(-0.4)
                             .fixedSize(horizontal: false, vertical: true)
                         if let author = item.author {
-                            Text("von \(author)").font(.callout).foregroundStyle(Theme.secondaryText)
+                            Text("by \(author)").font(.callout).foregroundStyle(Theme.secondaryText)
                         }
                         Divider()
                         Text(item.body.isEmpty ? item.summary : item.body)
@@ -472,7 +472,7 @@ struct ArticleView: View {
                 Text(item.sourceName).font(.callout).foregroundStyle(Theme.secondaryText)
                 Spacer()
                 if let url = URL(string: item.link) {
-                    Button { NSWorkspace.shared.open(url) } label: { Label("Ganzen Artikel lesen", systemImage: "safari") }
+                    Button { NSWorkspace.shared.open(url) } label: { Label("Read full article", systemImage: "safari") }
                         .buttonStyle(PillButtonStyle())
                         .keyboardShortcut(.defaultAction)
                 }
@@ -486,16 +486,16 @@ struct ArticleView: View {
     }
 }
 
-// MARK: - Retronews auf der Startseite
+// MARK: - Retro news on the home page
 
-/// Die neuesten Meldungen als ruhige Reihe – mit Sprung zur Retronews-Seite.
+/// The latest stories as a calm row – with a jump to the retro news page.
 struct NewsTeaser: View {
     @Environment(NewsService.self) private var news
     @Environment(ConfigStore.self) private var store
     @Environment(\.gameActions) private var actions
     var title = "Retronews"
-    var subtitle = "Szene, Mods und Homebrew – das Neueste aus der Retro-Welt."
-    /// Nur Meldungen aus der Homebrew-Szene
+    var subtitle = "Scene, mods and homebrew – the latest from the retro world."
+    /// Nur Stories from the homebrew scene
     var homebrewOnly = false
 
     private var items: [NewsItem] { homebrewOnly ? news.homebrewItems : news.items }
@@ -504,7 +504,7 @@ struct NewsTeaser: View {
         if store.config.news?.enabled ?? false, !items.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
                 SectionHeader(title: Theme.title(title), subtitle: subtitle) {
-                    Button { homebrewOnly ? actions.openNewsCategory(.homebrew) : actions.openNews(nil) } label: { Text("Alle Meldungen") }
+                    Button { homebrewOnly ? actions.openNewsCategory(.homebrew) : actions.openNews(nil) } label: { Text("All stories") }
                         .buttonStyle(PillButtonStyle(prominent: false))
                 }
                 PagedRow(items: Array(items.prefix(12)), spacing: 22, itemWidth: 310) { item in

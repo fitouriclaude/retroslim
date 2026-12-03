@@ -2,18 +2,18 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
-/// Spielstände (Speicherdaten und Savestates) von RetroArch-Spielen finden, exportieren und importieren.
-/// RetroArch legt sie als „<ROM-Name>.srm“ bzw. „<ROM-Name>.state1“ … ab – je nach Einstellung
-/// direkt im Saves-Ordner, in einem Unterordner pro Core oder neben dem Spiel.
+/// Saves (save data and save states) of RetroArch games: find, export and import.
+/// RetroArch stores them as “<ROM name>.srm” or “<ROM name>.state1” … – depending on the settings
+/// right in the saves folder, in a subfolder per core or next to the game.
 enum SaveStateService {
     struct Found: Hashable {
         let url: URL
-        /// Endung nach dem ROM-Namen, z. B. „srm“, „state1“, „state.auto“
+        /// Suffix after the ROM name, e.g. “srm”, “state1”, “state.auto”
         let suffix: String
         var isState: Bool { suffix.hasPrefix("state") }
     }
 
-    /// Endungen, die zu einem Spiel gehören (Speicherdaten und Savestates samt Vorschaubild)
+    /// Suffixes that belong to a game (save data and save states including the preview image)
     private static let pattern = try? NSRegularExpression(
         pattern: #"\.((srm|sav|rtc|eep|mpk|fla|sra|bkr|bcr|smpc|ldci)|state[0-9]*(\.auto)?(\.png)?)$"#, options: [.caseInsensitive])
 
@@ -24,7 +24,7 @@ enum SaveStateService {
         return String(fileName[r].dropFirst()).lowercased()
     }
 
-    // MARK: RetroArch-Einstellungen
+    // MARK: RetroArch settings
 
     private static var retroArchConfig: [String: String] {
         let file = URL(fileURLWithPath: "~/Library/Application Support/RetroArch/config/retroarch.cfg".expandingTilde)
@@ -38,7 +38,7 @@ enum SaveStateService {
         return values
     }
 
-    /// Ordner, in den RetroArch für dieses Spiel schreibt (Speicherdaten bzw. Savestates).
+    /// Folder RetroArch writes to for this game (save data or save states).
     static func targetFolder(for game: Game, system: SystemConfig, emulator: EmulatorConfig, states: Bool) -> URL {
         let cfg = retroArchConfig
         let key = states ? "savestate_directory" : "savefile_directory"
@@ -56,7 +56,7 @@ enum SaveStateService {
         return folder
     }
 
-    /// Alle Spielstände eines Spiels.
+    /// All saves of a game.
     static func find(for game: Game, system: SystemConfig, emulator: EmulatorConfig) -> [Found] {
         let fm = FileManager.default
         let stem = game.url.deletingPathExtension().lastPathComponent
@@ -64,7 +64,7 @@ enum SaveStateService {
         for states in [false, true] {
             let target = targetFolder(for: game, system: system, emulator: emulator, states: states)
             folders.append(target)
-            // auch ohne Sortierung bzw. mit anderer Sortierung suchen
+            // also search without sorting or with another sorting
             let base = URL(fileURLWithPath: (retroArchConfig[states ? "savestate_directory" : "savefile_directory"]
                 ?? (states ? "~/Library/Application Support/RetroArch/states" : "~/Library/Application Support/RetroArch/saves")).expandingTilde, isDirectory: true)
             folders.append(base)
@@ -89,14 +89,14 @@ enum SaveStateService {
 
     // MARK: Export
 
-    /// Spielstände als ZIP sichern (Ordner „saves“ und „states“).
+    /// Back up saves as ZIP (folders “saves” and “states”).
     @MainActor
     static func export(_ found: [Found], game: Game) -> String? {
-        guard !found.isEmpty else { return "Keine Spielstände vorhanden." }
+        guard !found.isEmpty else { return "No saves yet." }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(game.title) – Spielstände.zip".replacingOccurrences(of: "/", with: "-")
+        panel.nameFieldStringValue = "\(game.title) – Saves.zip".replacingOccurrences(of: "/", with: "-")
         panel.allowedContentTypes = [.zip]
-        panel.message = "Spielstände von „\(game.title)“ exportieren"
+        panel.message = "Export saves of “\(game.title)”"
         guard panel.runModal() == .OK, let destination = panel.url else { return nil }
         let fm = FileManager.default
         let temp = fm.temporaryDirectory.appendingPathComponent("retroslim-export-\(UUID().uuidString)", isDirectory: true)
@@ -111,23 +111,23 @@ enum SaveStateService {
             }
             if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
             try run("/usr/bin/ditto", ["-c", "-k", "--keepParent", root.path, destination.path])
-            return "\(found.count) Dateien exportiert."
+            return "\(found.count) files exported."
         } catch {
-            return "Export fehlgeschlagen: \(error.localizedDescription)"
+            return "Export failed: \(error.localizedDescription)"
         }
     }
 
     // MARK: Import
 
-    /// Spielstände aus einer ZIP-Datei oder einzelnen Dateien übernehmen. Die Dateien bekommen den ROM-Namen
-    /// dieses Spiels und landen dort, wo RetroArch sie sucht. Vorhandene werden nach Rückfrage ersetzt.
+    /// Take over saves from a ZIP file or single files. The files get this game's ROM name
+    /// and land where RetroArch looks for them. Existing ones are replaced after confirmation.
     @MainActor
     static func importFiles(for game: Game, system: SystemConfig, emulator: EmulatorConfig) -> String? {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.message = "ZIP-Datei oder Spielstände (.srm, .sav, .state …) für „\(game.title)“ auswählen"
-        panel.prompt = "Importieren"
+        panel.message = "Choose a ZIP file or saves (.srm, .sav, .state …) for “\(game.title)”"
+        panel.prompt = "Import"
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return nil }
         let fm = FileManager.default
         let temp = fm.temporaryDirectory.appendingPathComponent("retroslim-import-\(UUID().uuidString)", isDirectory: true)
@@ -149,13 +149,13 @@ enum SaveStateService {
                 }
             }
         } catch {
-            return "Datei konnte nicht gelesen werden: \(error.localizedDescription)"
+            return "Could not read file: \(error.localizedDescription)"
         }
         let usable = files.compactMap { file -> (URL, String)? in
             guard let suffix = suffix(of: file.lastPathComponent) else { return nil }
             return (file, suffix)
         }
-        guard !usable.isEmpty else { return "Keine passenden Spielstände gefunden (.srm, .sav, .state …)." }
+        guard !usable.isEmpty else { return "No matching saves found (.srm, .sav, .state …)." }
 
         let stem = game.url.deletingPathExtension().lastPathComponent
         let existing = find(for: game, system: system, emulator: emulator)
@@ -171,10 +171,10 @@ enum SaveStateService {
         let replacing = plan.filter { fm.fileExists(atPath: $0.1.path) }.count
         if replacing > 0 {
             let alert = NSAlert()
-            alert.messageText = "Vorhandene Spielstände ersetzen?"
-            alert.informativeText = "\(replacing) vorhandene Datei\(replacing == 1 ? "" : "en") von „\(game.title)“ werden durch die importierten ersetzt."
-            alert.addButton(withTitle: "Ersetzen")
-            alert.addButton(withTitle: "Abbrechen")
+            alert.messageText = "Replace existing saves?"
+            alert.informativeText = "\(replacing) existing file\(replacing == 1 ? "" : "s") of “\(game.title)” will be replaced by the imported ones."
+            alert.addButton(withTitle: "Replace")
+            alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         }
         do {
@@ -183,9 +183,9 @@ enum SaveStateService {
                 if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
                 try fm.copyItem(at: source, to: target)
             }
-            return "\(plan.count) Datei\(plan.count == 1 ? "" : "en") importiert."
+            return "\(plan.count) file\(plan.count == 1 ? "" : "s") imported."
         } catch {
-            return "Import fehlgeschlagen: \(error.localizedDescription)"
+            return "Import failed: \(error.localizedDescription)"
         }
     }
 
@@ -197,10 +197,10 @@ enum SaveStateService {
         p.standardError = FileHandle.nullDevice
         try p.run()
         p.waitUntilExit()
-        guard p.terminationStatus == 0 else { throw SimpleError("\(URL(fileURLWithPath: tool).lastPathComponent) meldet Fehler \(p.terminationStatus)") }
+        guard p.terminationStatus == 0 else { throw SimpleError("\(URL(fileURLWithPath: tool).lastPathComponent) reports error \(p.terminationStatus)") }
     }
 
-    /// Suche nach Spielständen im Netz (GameFAQs sammelt Spielstände vieler Spiele).
+    /// Search for saves online (GameFAQs collects saves for many games).
     static func onlineSearchURL(for game: Game) -> URL? {
         var components = URLComponents(string: "https://gamefaqs.gamespot.com/search")
         components?.queryItems = [URLQueryItem(name: "game", value: game.title)]
