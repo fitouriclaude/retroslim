@@ -1,12 +1,51 @@
 # RetroSlim – Übergabe für neue Chats
 
-Stand: 3. Dezember 2026, 21:25 Uhr, Version 6.1.3 (gebaut, Selbsttests grün; GitHub-Stand 6.1.1), Konfiguration v15.
+## Arbeitsregeln für Claude (immer zuerst lesen)
+
+### Bildschirm (fest, Nutzer 5.12.)
+- UI-Tests und App-Fenster **nur auf dem Retina-Display**. Der DELL gehört dem Nutzer – dort nichts öffnen, verschieben oder anklicken.
+- Test-Starts immer mit `scripts/test-launch.sh [App-Pfad]` (beendet RetroSlim, startet mit `RETROSLIM_SCREEN=builtin` → Fenster auf dem eingebauten Display, und `RETROSLIM_FRAMELOG=1` → 3D-Box-Framezeiten in `$TMPDIR/retroslim-frames.log`). Normale Starts des Nutzers behalten die gemerkte Position.
+- Bildschirmfotos für den Nutzer: `screencapture` hat keine Freigabe → `computer_batch` zoom mit `save_to_disk` (vorher `app_release`).
+
+### Token-Effizienz
+- Ein Chat = ein Aufgabenpaket. Ist das Paket fertig: PROJEKT.md aktualisieren und mir sagen: „Paket erledigt – bitte neuen Chat starten.“
+- Wird ein Chat lang (ca. 40+ Schritte, viele Screenshots oder ein Themenwechsel), melde dich: „Chat wird lang – Übergabe vorbereiten?“ Dann den Stand in PROJEKT.md schreiben.
+- Screenshots nur, wenn wirklich nötig.
+- Dateien gezielt lesen, nicht das ganze Projekt.
+
+### Modellwahl
+Prüfe zu Beginn jedes Pakets, ob das Modell passt, und sag es mir in einem Satz:
+- Sonnet: kleine Fixes, CSS, Texte, Abstände, Farben, einfache Bugs.
+- Opus: neue Features, Architektur, Logik über mehrere Dateien, knifflige Bugs.
+
+### Logik mitdenken
+- Jedes Feature komplett bauen, inklusive Logik (Speichern, Anzeigen, Leerzustände, Fehlerfälle).
+- Erledigte Punkte immer mit ✅/⬜ abhaken.
+
+### Diese Datei schlank halten
+- Nur aktueller Stand, Entscheidungen, Struktur und offene Punkte. Kein Verlauf.
+- Am Ende jedes Pakets Erledigtes zu einer Zeile kürzen.
+
+### Aufgaben
+- Offene Aufgaben stehen in AUFGABEN.md. Abgeschlossene Pakete dort mit ✅ abhaken.
+
+
+Stand: 6. Dezember 2026, Version 6.20.0 + Gesamtprüfung (Bericht: `PRUEFUNG.md`), Konfiguration v22. GitHub-Stand 6.1.3 – Push nur nach Rückfrage.
+Verlauf (alte „Neu in …“-Abschnitte) liegt in den Backups (`Backups/src-*.tgz`, PROJEKT.md bis 6.12.2026 01:43).
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
+
+## Quelle der Wahrheit
+- **Nur `~/Desktop/Retro-Emulator/RetroSlim`.** `~/RetroLauncherDev/project` ist nur Bauordner (enthält eine veraltete PROJEKT.md-Kopie bis zum nächsten Einspielen): nie dort bearbeiten, vor jedem Bau neu aus dem Desktop-Ordner per tar einspielen. Neue Chats: Ordner `~/Desktop/Retro-Emulator` anfragen, nicht RetroLauncherDev zuerst.
+
+
+## Fahrplan
+- Reihenfolge und offene Pakete: `AUFGABEN.md` (Paket 8 „DOS & eXo-Import“ ✅ → Fundament ✅ (7.12., Details `FUNDAMENT.md`) → GitHub-Push nach Rückfrage).
+- Aufräum-Empfehlungen aus der Architektur-Prüfung: `PRUEFUNG.md` Abschnitt 4.
 
 ## Arbeitsweise des Nutzers
 - Selbstständig arbeiten, kurze Antworten, keine Optionslisten. Bei echten Entscheidungen alles vorbereiten und nur fragen: „So würde ich es machen – umsetzen, ja oder nein?“
 - Sauber und geordnet arbeiten, „mach keine Fehler“. Vor Abschluss bauen und testen.
-- **Alte Projektdaten immer löschen, keine Backups.**
+- **Kurze Backups (Wunsch 4.12.):** vor jedem größeren Umbau und nach jedem Paket **nur** `scripts/backup.sh` ausführen. Es rotiert selbst: ab 5 Backups wird das älteste umbenannt und überschrieben, es wird nie gelöscht. Deshalb braucht es keine Löschfreigabe (Wunsch des Nutzers 5.12.: keine Freigaben dafür). Sonst gilt: alte Projektdaten löschen.
 - **SteamGridDB-Schlüssel nie ausgeben oder committen.** Er steht nur in `Support/local-secrets.json` (gitignored), daraus wird `Core/LocalSecrets.swift` erzeugt (ebenfalls gitignored).
 - **Keine ROMs, BIOS oder Keys kopieren** (auch nicht aus dem Ordner „ryu“). Die App liest die vom Nutzer gewählten Ordner direkt.
 - **Effizient arbeiten** (Wunsch des Nutzers): wenig Fehler, sparsam mit Tokens, trotzdem Qualität. Konkret:
@@ -14,41 +53,49 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
   - Vor dem Bauen Code gründlich prüfen (exhaustive switch, Optional-Bindings), damit ein Bau reicht.
   - **Compiler-Bremse vermeiden** (5.4.0 kostete das 14 statt 2 Minuten): keine mehrdeutigen Ausdrücke wie `[.white.opacity(…), .clear]` oder lange Modifier-Ketten mit Verläufen; Farben als `Color.white.opacity(…)`, Verläufe als typisierte `static let` (siehe `enum Glass`), große Ansichten in kleine Unteransichten mit typisierten `let` zerlegen. `build-app.sh` bricht nach 40 s pro Ausdruck ab und warnt ab 1,5 s – ein Bau dauert normal ~2:10 Min. Nie das Projekt während eines laufenden Baus austauschen (Absturz/hängende Prozesse).
   - Beim Ändern von Skripten per sed: danach `chmod +x` prüfen (sed -i entfernt das Ausführungsrecht).
-  - Vor UI-Tests auf dem MacBook-Display kurz im Chat um Erlaubnis fragen.
-  - Bauen: Am besten direkt auf dem Mac arbeiten (device_bash in `~/mnt/Retro-Emulator/RetroSlim`, neue Dateien per device_commit_files). Dann `tar czf ~/mnt/RetroLauncherDev/src.tgz --exclude=build --exclude=.DS_Store .`, in `~/mnt/RetroLauncherDev` die Schritte aus `redeploy.sh` von Hand ausführen (redeploy.sh selbst scheitert in der VM an /tmp; local-secrets.json über `$HOME` sichern), `touch requests/build`, ~160 s warten, `build-status`/`build.log` lesen.
+  - UI-Tests auf dem Retina-Display sind grundsätzlich erlaubt (Nutzer, 4.12.) – nicht mehr im Chat nachfragen. Nur die Mac-Freigabe der Apps pro Sitzung bleibt.
   - Den Bau-Helfer (`auto-build.sh`, LaunchAgent) und `build-app.sh` nicht für beliebige Befehle erweitern – das wird blockiert. Zusätzliche Bau-Schritte auf dem Mac als `.command` vorbereiten und den Nutzer bitten, sie per Doppelklick auszuführen.
   - UI-Tests sparsam: Screenshots mit scale 0.4–0.5, Aktionen bündeln (computer_batch). Das App-Fenster liegt oft auf dem Retina-Display. Spielleiste bei hängendem RetroArch per Accessibility (app_click mit element_index im Leisten-Fenster) bedienen. Das RetroArch-Menü reagiert träge auf Tasten – möglichst vermeiden.
   - Antworten kurz, keine Zwischenberichte.
+- **Modellwahl**: Vor jedem Paket kurz empfehlen, welches Modell passt (Opus für Umbauten/Fehlersuche/Design, Sonnet für normale Funktionen, Haiku für Notizen, kleine Edits, Warten auf Baus). Umstellen macht der Nutzer selbst (/model).
+- **Arbeiten in Paketen**: Liste in Gruppen von 3–5 zusammenhängenden Punkten abarbeiten, je Gruppe ein Bau + ein Test am Ende (Bildschirm nur am Anfang und Ende). Optik-Änderungen in einer Gruppe bündeln und dem Nutzer einmal zeigen.
+- **Logik hinter Aufgaben mitdenken** (Wunsch des Nutzers): zu jeder Funktion auch das Drumherum bauen, z. B. gespeicherte Artikel brauchen eine Anzeige („Saved“-Filter/-Reihe), Zähler, Entfernen, Speichern über Neustarts.
 - Commit-Nachrichten enden mit den Zeilen `Co-Authored-By:` und `Claude-Session:` (aus der jeweiligen Sitzung).
 
-## Neue Richtung (3.12.2026, Entscheidung des Nutzers)
-- App komplett auf **Englisch** umstellen (ersetzt „nur Deutsch“): UI-Texte, Spielinfos aus en.wikipedia, englische Retronews-Quellen.
-- Alle Vorschläge der Konkurrenzanalyse umsetzen (Konkurrenz: OpenEmu/OpenEmu-Silicon, RetroArch, ES-DE, RetroVault): 1. Einrichtungs-Assistent (Emulatoren erkennen/über Homebrew installieren, BIOS per MD5 prüfen), 2. komplette Controller-Bedienung der UI (mit Controller-Verwaltung), 3. RetroAchievements (Schlüssel folgen), 4. Spielstände über iCloud-Drive-Ordner synchronisieren, 5. Import aus OpenEmu und ES-DE (gamelists, Favoriten, Spielzeit), 6. Rewind/Vorspulen/Quicksave mit Vorschau, Einstellungen pro Spiel, 7. Stabilität/Performance vor neuen Rubriken, 8. Reddit-Veröffentlichung: KI-Mitarbeit offen nennen, Installationsanleitung (Gatekeeper), Homebrew-Cask.
+## Wording-Stil (Nutzer 5.12., gilt für alle UI-Texte, Englisch)
+- Ton: wie ein guter Freund, der sich mit Spielen auskennt – sympathisch, direkt, kurz, ab und zu ein trockener Seitenhieb. Nie albern, nie Memes, keine Wortspiele, die man erklären muss.
+- Seitenhiebe gegen Backlog, Sammelwut, BIOS-Ärger, andere Launcher – nie gegen den Geschmack des Nutzers. Höchstens ein Witz pro Ansicht.
+- Persönlichkeit gehört in Leerzustände, Laden, Erfolgsmeldungen, Hinweise, Tooltips, Einrichtung. Knöpfe und Menüs bleiben schlicht und klar (Play, Get, Save).
+- Fehler: erst was passiert ist, dann was hilft (am besten ein Klick); höchstens ein leichter Ton, nie Schuld zuweisen.
+- Form: Kurzformen ok (you’re, it’s), typografische Zeichen ’ “ ” –, Auslassung „ …“, kaum Ausrufezeichen, keine Emojis (außer 🏆 bei Erfolgen).
+- Beispiele: „Still up?“ (Gruß nachts), „That backlog won’t play itself.“, „No cheats for this one. Looks like you’ll have to get good.“, „Wikipedia has nothing on this one. A true deep cut.“
 
 ## Zugänge / API-Schlüssel (nur kostenlos, schnelle Registrierung)
 - Alle Schlüssel nur in `Support/local-secrets.json` (gitignored) → `Core/LocalSecrets.swift` (`SECRET_KEYS` in `gen-resources.py`). Nie ausgeben oder committen.
 - Vorhanden: `steamGridDBKey`.
 - Platzhalter (leer, Nutzer trägt selbst ein): `igdbClientId`/`igdbClientSecret` (IGDB über Twitch: dev.twitch.tv/console/apps, 2FA nötig; Screenshots, Artworks, Videos-IDs), `retroAchievementsUser`/`retroAchievementsKey` (retroachievements.org/settings → Keys; Erfolge pro Spiel).
-- Bewusst NICHT: ScreenScraper (API braucht Entwickler-Zugang per Forum-Anfrage), MobyGames (kostenpflichtig).
+- Bewusst NICHT: ScreenScraper (API braucht Entwickler-Zugang per Forum-Anfrage).
+- MobyGames: API inzwischen kostenpflichtig (Nutzer 5.12.) → nicht verwenden.
 - Schlüsselfrei, selbst einbaubar: libretro-thumbnails, Wikidata/Commons, dt. Wikipedia, Homebrew Hub, LaunchBox Games DB (`Metadata.zip`, Screenshots/Fanart).
 - Neue Funktionen mit Schlüssel nur aktivieren, wenn der Schlüssel nicht leer ist.
 
+
 ## Orte
-- Repo: GitHub `fitouriclaude/retroslim` (öffentlich), Branch `main`. Im Cloud-Container unter `/home/claude/retroslim`.
 - Projekt auf dem Mac: `~/Desktop/Retro-Emulator/RetroSlim` (Quellen + `build/RetroSlim.app` + DMG).
 - Weitere Ordner: `~/Desktop/Retro-Emulator/BIOS/<system>` (dreamcast, gba, pcengine, ps2, psp, psx, saturn), `Keys`, `ROMs`, `Skins` (eigene Themes, z. B. ozean.json).
 - Spielesammlung des Nutzers: liegt außerhalb von Retro-Emulator (z. B. `~/Desktop/Spielesammlung`), über die Einstellungen gewählt.
 - Monitore: MacBook (Retina) und DELL S2721HSX; die App öffnet meist auf dem DELL.
 
-## Bauen und Testen (Bau-Helfer)
-- LaunchAgent `local.retrolauncher.buildhelper` beobachtet `~/RetroLauncherDev/requests`.
-- Ablauf: Projekt als tar.gz nach `~/RetroLauncherDev/` legen, nach `~/RetroLauncherDev/project` entpacken (vorher `Support/local-secrets.json` sichern und danach zurücklegen), dann `touch ~/RetroLauncherDev/requests/build`. Nach ca. 2–3 Minuten stehen in `build-status` „success/failed …“ und in `build.log` die Selbsttests (✔︎/✘).
-- Danach `build/RetroSlim.app` und das DMG nach `~/Desktop/Retro-Emulator/RetroSlim/build` kopieren (alte Version vorher löschen). Die App vorher über das Menü „RetroSlim beenden“ schließen (bei offenem Sheet greift das nicht).
-- Löschen in verbundenen Ordnern braucht pro Sitzung `device_request_delete_permission` (Desktop und `~/RetroLauncherDev`).
-- Bauen: `scripts/build-app.sh` (direkt mit swiftc, weil SwiftPM in den CLT des Nutzers defekt ist), `scripts/gen-resources.py` bettet Konfiguration, Skins, Texturkatalog und LocalSecrets ein, `scripts/make-dmg.sh`, Selbsttest mit `RetroSlim --selftest`.
-- Signatur: lokales Zertifikat „RetroLauncher Local“ (`scripts/setup-signing.sh`, vom Nutzer freigegeben). Dadurch fragt macOS nach Neubauten nicht erneut nach Ordnerzugriff.
-- GitHub Actions (`.github/workflows/build.yml`): macOS-Runner sind oft nicht verfügbar, deshalb ist der Bau-Helfer der Hauptweg.
-- UI-Tests über Computer use (RetroSlim, RetroArch, PCSX2-v2.9.162 freigeben). Systemfenster (UserNotificationCenter) muss der Nutzer selbst beantworten. Kein Zugriff auf `~/Library/Application Support` (von macOS gesperrt).
+
+## Bauen und Testen
+- Claude arbeitet direkt auf dem Mac (Bash). Bau: `tar czf ~/RetroLauncherDev/src.tgz --exclude=build --exclude=.DS_Store .` im Projektordner, dann `~/RetroLauncherDev/redeploy.sh` (spielt ein, sichert local-secrets.json, startet den Bau-Helfer). Ergebnis nach ~3 Min. in `~/RetroLauncherDev/build-status` und `build.log` (Selbsttests ✔︎/✘). Warten per Hintergrund-Befehl (`until grep … build-status`), nie das Projekt austauschen, solange „running“.
+- Schneller Vorab-Check ohne Bau: `swiftc -typecheck` mit denselben Flags wie `scripts/build-app.sh` (plus `-D PRIVATE_FEATURES`), ~1 Min.
+- Bau-Helfer: LaunchAgent `local.retrolauncher.buildhelper` beobachtet `~/RetroLauncherDev/requests` (`auto-build.sh`: build-app.sh → `--selftest` → make-dmg.sh). Nicht für beliebige Befehle erweitern.
+- `scripts/build-app.sh` baut direkt mit swiftc (SwiftPM ist in den CLT des Nutzers defekt), bricht nach 40 s pro Ausdruck ab. `scripts/gen-resources.py` bettet Konfiguration, Skins, Texturkatalog und LocalSecrets ein. `scripts/make-dmg.sh` packt das DMG (Hintergrund `Support/dmg-background.png` aus `scripts/make-dmg-background.swift`, Layout `Support/dmg-DS_Store` einmalig über „DMG-Fenster einrichten.command“).
+- App-Icon: `Support/AppIcon-1024.png` (finales Kassetten-Icon „RS“) → `Support/AppIcon.iconset` (per sips), `build-app.sh` macht daraus die .icns.
+- Signatur: lokales Zertifikat „RetroLauncher Local“ (`scripts/setup-signing.sh`), dadurch keine erneuten Ordnerfreigaben nach Neubauten.
+- Test-Start: `scripts/test-launch.sh [App]` – alle App-Fenster (auch Einstellungen, Spielleiste, Spielfenster) landen auf dem Retina (`BuiltInScreenPin`).
+- GitHub Actions (`.github/workflows/build.yml`): macOS-Runner oft nicht verfügbar, Bau-Helfer ist der Hauptweg.
 
 ## Technik in Kürze
 - SwiftUI, macOS 14+, Apple Silicon, `@Observable` mit `@MainActor`, Abhängigkeiten über die Environment.
@@ -59,77 +106,36 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - Fenstergröße: RetroArch über appendconfig, PCSX2 über `[UI] DisplayWindowGeometry` (Qt-Format), Dolphin über `RenderWindow*`, PPSSPP über `Window*`.
 - Daten werden einmal geladen und dauerhaft gecacht (Cover, Infos, News, Homebrew). Jedes Spiel wird nur einmal automatisch versucht (`enrichment-attempted.json`), ein laufender Durchgang wird nach einem Scan nicht neu gestartet. Speedruns erst beim Öffnen der Details. Neu laden nur auf Wunsch („Fehlendes ergänzen“, „Alles neu laden“), News automatisch, wenn älter als 6 Stunden oder eine Quelle neu ist.
 - Flüssiges Scrollen (5.1.0): keine `blur()`-Filter in Listen und Titelbildern (stattdessen winzige, weich hochskalierte Bilder, `CoverArt`-Stil `.glow`), Kachel-Schatten nur bei Hover, Platzhalter nur ohne Cover, Polarlicht ruhend, Startseite als `LazyVStack`, fehlende Infos im Speicher gemerkt.
+- **Persistenz (Fundament 7.12.)**: alle JSON-Dateien über `Core/JSONFileStore<T>` (`.support(name)`/`.cache(name)`, Schreiben off-main über `BackgroundWriter`, `flush()` vor Restore/Reset/Beenden). Spiel-Einstellungen (Shader-Overrides, ROM-Sprache, Adventure-Sprache) in `game-settings.json` (`Services/GameSettingsStore`), einmalige Migration aus UserDefaults – alte Keys werden erst nach erfolgreichem Zurücklesen gelöscht. UserDefaults nur noch für UI-Vorlieben.
+- **Routing/Start**: `Features/Library/AppRouter` (Route, Auswahl, Suche, Detail, Controller-Ereignisse) und `Features/Launch/LaunchCoordinator` (Play, Surprise/Bonus Round, Start-Verdrahtung). `RootView` ist nur noch Fenster + Layout.
+- **Themes**: Format 2 (eine JSON-Datei: Farben, `fonts`, `shape`, `layout`, `effects`, `assets`), Format 1 wird weiter gelesen. Spezifikation für ein späteres KI-Theme-Kit: `THEME-FORMAT.md`. Assets werden importiert, aber noch nicht gezeichnet.
+- **Kataloge**: `Support/Catalogs/*.json` (news-feeds, top-games, shaders, free-curated) mit Version; `Core/CatalogStore` nimmt eine neuere, gültige Kopie aus `Application Support/RetroSlim/Catalogs/` (Grundlage für Updates ohne neue App). Eingebettet von `scripts/gen-resources.py` → `Core/BuiltInCatalogs.swift`.
+- **Emulator-Verlauf**: `emulator-history.json` (`Services/EmulatorHistory`, letzte 10 Installationen je Emulator) – Grundlage für späteren Rollback.
+- Leerlauf: Dauer-Animationen (Vaporwave-Gitter, Header-Pager, Auto-Wechsel, Home-3D-Box) pausieren, wenn die App nicht vorn ist (`AppActivity.shared.live`) oder eine Seite darüber liegt (Environment `pageCovered`). Gemessen 0 % CPU im Hintergrund.
 
-## Funktionen (Stand)
-- **Themes** (`Support/Skins/*.json`: layout classic/showcase/tv, effect none/vaporwave/aurora/meta, `headlineFont`): Klassisch, Showcase, TV-Modus, Vaporwave, Mitternacht, Darkmeta.
-- **Sprachfassungen** (5.5.0, `Services/RomLanguage.swift`): `RomLanguage.detect` (No-Intro, GoodTools, [T+Ger]), `GroupedLibrary.build` fasst je System + bereinigtem Titel zusammen (Discs getrennt), Haupteintrag = beste Datei in bevorzugter Sprache (`quality`: [!], Rev, Beta/Proto/Hack abgewertet). `LibraryStore.games` enthält nur Haupteinträge; `variants(for:)`, `chosenLanguage`, `choose(language:)` (UserDefaults `romLanguages`), `effective(_:)` = gestartete Datei. Spielzeit zählt auf den Haupteintrag (`primaryId`), alte Einzel-Statistiken werden beim Scan übertragen (`UserDataStore.merge`). Detail-Popup: `LanguagePicker` unter dem Titel; Cheats/Spielstände gelten für die gewählte Fassung.
-- **Glas** (5.6.0, ersetzt Liquid samt Farbregler): helles Theme `glas.json`, `effect: frost`, `Theme.frost`. Gläserne Karten (`FrostCardShape`), Knöpfe (`FrostPill`, echtes `glassEffect` ab macOS 26), Seitenleiste systemtransparent (kein `sidebar`), ruhiger fester Lichtgrund (`FrostBackdrop`), Apple-Blau. Wer Liquid nutzte, wird beim Start auf „glas“ umgestellt; `customAccent` wird gelöscht.
-- **Nur Deutsch** (5.6.0): keine Sprachauswahl für Spielinfos mehr, `metadata.language` ist immer "de". Beschreibung und Wissenswertes nur aus der deutschen Wikipedia (kein englischer Ersatz; alte englische Texte blendet `MetadataService.germanOnly` aus).
-- **Wissenswertes** (5.6.0): `FactsList` – eine Karte, Punkte mit Trennlinien, erst 3, Rest aufklappbar.
-- **Retronews deutsch** (5.6.0): ComputerBase Retro-Gaming (Szene), Commodore Info Page de + ComputerBase Commodore (Hardware & Mods), WiiDatabase (Homebrew), ComputerBase Retro Games (Emulation). Artikel zeigen alle Inhaltsbilder (`HTMLText.contentImages`, ohne Zählpixel/Werbung via `isAdOrTracker`) und Videos (`HTMLText.videos` → `ArticleVideo`: Vorschau, Klick spielt youtube-nocookie/Vimeo dnt in `WKWebView` ohne Datenspeicher mit Inhaltsblocker `VideoAdBlock`).
-- **Seiten-Rubriken** (5.6.0, `Features/Settings/PageSections.swift`): Einstellungen → Reiter „Seiten“ (Seite wählen, Drag & Drop + Schalter). `SectionPage` (home, homebrew, news, top100, system, detail), gespeichert in UserDefaults `pageSections.<seite>` (Startseite weiter `homeSections`).
-- **Bilder in Spieldetails** (5.6.0, `Services/GalleryService.swift`): bis 5 Bilder, Doppelte per dHash (Hamming ≤ 6) raus. Anzeige wie früher (4:3, zwei nebeneinander), weitere seitlich scrollbar. Wikipedia-Artikelbilder bewusst NICHT (lieferten Personen-/Gerätefotos). Reihenfolge: libretro-Snaps aller Fassungen, Wikidata-P18, Commons-Suche (Dateiname enthält Titel), SteamGridDB-Heroes; Titel/Box nur ohne andere Treffer. Cache `Caches/RetroSlim/gallery-v3/<system>/<rom>/`.
-- **Cover nie beschnitten** (5.5.0): `CoverArt(style: .card)` – Karte schmiegt sich ans Seitenverhältnis (Titelbild, Details, Showcase-Karussell, Galerie). `.plain` nur noch für Hintergründe. Spielekärtchen (GameTile, TV-Poster, Top 100) bleiben bewusst wie vorher (`.tile`, feste Kachel, Cover muss nicht hineinpassen) – Wunsch des Nutzers; vollständig erst im Detail-Fenster.
-- **Popup-Hintergrund** (5.5.0): `NSVisualEffectView` (withinWindow) + 42 % Schwarz.
-- **App-Icon** (5.5.0): `Support/AppIcon.svg` (fette kursive Helvetica „Retro“/„Slim“, Schwarz-Weiß) → `AppIcon.iconset` (mit rsvg-convert erzeugt).
-- **Titelbild (Klassisch)** pausiert den Auto-Wechsel, solange die Maus darauf ist. **Cheats** werden erst per Klick oder Suche aufgeklappt.
-- **Darkmeta** (überarbeitet 5.6.0, Referenz `Referenzen/darkmeta-glas-referenz.png`): Schwarz/Grau/Weiß, Überschriften fette Helvetica Neue (`headlineFont: helvetica`), Hintergrund schlicht (nur Seitenfarbe, Riffelglas auf Wunsch entfernt). Flächen/Knöpfe als Glastropfen (`GlassCardShape`, `DropPill`: Lichtpunkt innen, helle Oberkante `dropEdge`, tiefe Schatten; Hauptknopf perlweiß; ab macOS 26 echtes Glas bei Nebenknöpfen). Punktkugeln und Serifen entfernt.
-- **TV-Modus** (`Features/Home/TVHome.swift`): Kinobühne (68 % der Fensterhöhe) mit Screenshot rechts (pixelgenau, langsamer Kamerazoom), Konsolenlogo, Titel, Info-Chips, Spielen/Details/Favorit, Seitenpunkte, Auto-Wechsel alle 9 s. Reihen: Weiterspielen als breite Screenshot-Karten, Hochformat-Kacheln mit tvOS-Fokus und Lichtreflex, Konsolen-Kacheln, je System eine Reihe.
-- **Startseiten-Rubriken** (`Features/Home/HomeSections.swift`): Reihenfolge/Sichtbarkeit in UserDefaults `homeSections` („recent,-top100,…“), Einstellungen → Startseite mit Drag & Drop (List.onMove) und Schaltern. Gilt für alle drei Aufbauten.
-- Überall System-Logos statt Gerätefotos (Wikidata P154), einfarbig freigestellt (`Services/LogoProcessor.swift`, Cache `logo-<system>-mono6.png`, Verläufe werden voll deckend): hell auf dunklem, dunkel auf hellem Erscheinungsbild. Pro System in der Konfiguration: `logoFiles` (eigene Dateien, über en.wikipedia `Special:FilePath`, z. B. PlayStation-Schriftzug 1994–2009) und `logoScale` (32X: 0.78). Konfiguration v12. Seitenleiste ohne Symbole vor den Konsolen. Nintendo DS standardmäßig aus.
-- Pfeil-Navigation (`PagedRow`, `RowArrow`) für alle Reihen und Titelbilder.
-- Spielfenster mit Rahmen. Die Spielleiste (NSPanel, ohne Konsolenlogo, „Beenden“ in Weiß) erscheint bei Mausbewegung, verschwindet nach ca. 2 Sekunden Ruhe, lässt sich am Griff verschieben (Position gemerkt) und erscheint auf dem Bildschirm unter der Maus.
-- **Retronews** (früher Gaming-News): nur Retro-Quellen – Szene (Time Extension, Retro Dodo), Hardware & Mods (RetroRGB, Hackaday Retro, Nicole Express), Homebrew (Indie Retro News), Emulation (Libretro). `HTMLText.largerImage` holt größere Bildfassungen (Hookshot small→large, WordPress -WxH, Ghost size/wN, Blogger s1600); `NewsImage` zieht kleine Bilder nicht hoch (Originalgröße auf Farbgrund). Alte Quellen werden aus dem Cache entfernt. „Aktualisieren“ meldet neue Meldungen.
-- **Aktualisieren-Knöpfe**: Bilder mit `.fill` haben `.contentShape(Rectangle())` bzw. `allowsHitTesting(false)` (vorher fing das überstehende Titelbild auf der Homebrew-Seite die Klicks auf „Aktualisieren“ ab). Homebrew prüft mit Fortschritt, meldet „x neue Spiele“/„Alles aktuell“, Reihe „Neu hinzugekommen“, holt dabei auch die Homebrew-News.
-- **Homebrew**: Seite mit Spielen aus Homebrew Hub (API `hh3.gbdev.io/api/search`, Dateien über raw.githubusercontent der gbdev- und nesdev-Datenbanken) für GB, GBC, GBA und NES. Highlights in der Konfiguration (`homebrew.highlights`). „Holen“ legt das Spiel unter `<ROM-Ordner>/<system>/Homebrew` ab. Darunter Homebrew-News (u. a. Indie Retro News).
-- **N64-HD-Texturen funktionieren** (5.3.0, getestet mit SM64 Reloaded, 60 FPS): Ursache für Schwarzbild war ein GLideN64-Fehler im offiziellen Core auf macOS (PR libretro/mupen64plus-libretro-nx#664, offen). Der Nutzer hat den Core mit „N64-Core bauen.command“ gebaut → `~/RetroLauncherDev/n64core/mupen64plus_next_hd_libretro.dylib`; `build-app.sh` legt ihn nach `Contents/Resources/cores/`. `EmulatorLauncher` startet N64 mit installiertem Paket mit diesem Core (`-L` ersetzt), GLideN64, glcore, `EnableEnhancedHighResStorage` (einmalige .hts-Umwandlung, ~1 Min., danach sofort). Normale Starts stellen über basePatches wieder ParaLLEl-RDP ein.
-- **HD-Texturen** (`Support/textures.json`, 12 Pakete): Spiel-ID aus der ISO (SYSTEM.CNF, UMD_DATA.BIN), sonst aus der Region im Dateinamen. Download mit Fortschritt, MediaFire-Links werden aufgelöst, Entpacken mit ditto/bsdtar (zip, 7z, rar, tar), danach Rechte setzen. Ablage im richtigen Zielordner, Textur-Laden im Emulator wird eingeschaltet.
-  - Getestet: WipEout Fusion (SLUS-20462) und GTA San Andreas (SLUS-20946) für PCSX2.
-- **Erster Klick** (5.0.1): `App/FirstMouse.swift` lässt Klicks in inaktive Fenster sofort wirken. Das Fenster der Spielleiste ist größer als die Leiste (Hinweise, Schatten) und nimmt Klicks nur an, wenn die Maus auf der Leiste ist (`updateMouseThrough`), damit der „Beenden“-Knopf darunter erreichbar bleibt. Getestet mit 720° (NES).
-- **Umbenennung (5.2.0)**: RetroSlim; Bundle-ID `local.retrolauncher.app`, Zertifikat „RetroLauncher Local“, LaunchAgent und `~/RetroLauncherDev` bewusst unverändert. Daten wandern beim Start von `Application Support/RetroLauncher` nach `…/RetroSlim` (Symlink am alten Ort).
-- **Popups statt Sheets** (`DesignSystem/Popup.swift`): X oben rechts, Esc, Klick daneben schließt. `OutsideClickWatcher` (NSEvent-Monitor) prüft innen/außen an einer unsichtbaren AppKit-Fläche unter dem Popup (`PopupFrameAnchor`), Titelleiste ausgenommen. Die dunkle Fläche dahinter fängt Klicks nur ab und schließt nicht selbst (sonst schlossen Bildflächen im Popup es).
-- **Cheats** (`Services/CheatService.swift`, libretro-database): Rubriken per Stichwort (`CheatCategory`: Leben & Energie, Items & Waffen, Geld & Punkte, Aussehen & Figuren, Level & Freischalten, Spielwerte, Master-Codes, Sonstiges). Detailseite: Suche, Filter-Chips mit Anzahl, „Aktiv“, Liste mit fester Höhe (LazyVStack, angeheftete Rubrik-Köpfe), Laden im Hintergrund – flüssig auch bei 1.700+ Cheats (SM64). Spielleiste: aktive oben, Rest in Untermenüs je Rubrik. Übersicht mit Häkchen, Spielleiste „Cheats“, Umschalten per CHEAT_INDEX_PLUS/MINUS + CHEAT_TOGGLE, eingeschaltet ~6 s nach Start. Datei pro Start in `Application Support/RetroSlim/cheats-active/<Core>/<ROM>.cht`.
-- **Spielleiste** gruppiert (Spiel / Spielstand / Cheats / Bild / Ton / „Mehr“).
-- **Spielstände** importieren/exportieren (`Services/SaveStateService.swift`) für RetroArch-Systeme; PS2/Dolphin: Hinweis auf Memory-Card-Manager.
-- Arcade-Schriftzug als Vektor (`DesignSystem/ArcadeWordmark.swift`).
-- Weitere Funktionen: Top 100, Favoriten, Zufallsspiel (Würfel), Detailseite mit Wissenswertem, Speedruns und Bildern, Shader (CRT), Controller (PS4 voreingestellt).
+## Funktionen & Code-Landkarte (Stand 6.20.0)
+- **DOS & eXo** (Paket 8, Plan/Stand in `PAKET8.md`): `Services/DOS/` – eXo-Sammlungen werden beim Scan erkannt und an Ort und Stelle gelesen (Layout als Daten in `systems[].exo`), Spiele beim ersten Play entpackt, eXo-Konfigs für DOSBox Staging übersetzt (`DOSConfig`). Nie eXo-Downloads; Gratis-DOS-Spiele nur als Links (`systems[].freeElsewhere`).
+- **Bibliothek**: `LibraryScanner` (Systeme über Ordnernamen/Endungen, Sprachfassungen `RomLanguage`, Sofortstart per Snapshot), Seiten in `Features/Library` (`RootView` = Fenster/Layout, `AppRouter` = Routing/Controller, `Features/Launch/LaunchCoordinator` = Start), Alphabet-Leiste ab 40 Spielen.
+- **Start/Emulatoren**: `LaunchPlanner` (Platzhalter, INI-Patches), `EmulatorLauncher` (Sitzung, Spielzeit), `EmulatorInstaller` (Downloads aus offiziellen Quellen nach ~/Applications), `BiosFallback` (BIOS-frei wo möglich), `ScummVMDetect`, Spielleiste `Features/GameBar` (NSPanel, RetroArch-Steuerung über UDP 55355, Rewind über `RetroArchHold`).
+- **N64**: Mupen64Plus-Next mit Vulkan (parallel); für HD-Texturen mitgelieferter GLideN64-Core aus „Build N64 Core.command“ (PR #664) in `~/RetroLauncherDev/n64core` – entfällt, wenn der PR offiziell landet.
+- **Spielseite** (`Features/Detail`): 3D-Box (`BoxArt3D.swift`, SceneKit, Box-Persönlichkeit, pausiert bei inaktivem Fenster), Sterne (`RatingService`: Wikidata → LaunchBox), Backstory/Trivia, Cheats (`CheatService`, libretro-database), Save States, Erfolge (`AchievementService`), Speedruns, CRT-Header.
+- **Box-Rückseite ohne Scan** (`BoxTextures.back`, Regel des Nutzers): Boxfarbe, Ingame-Bild oben wie aufgedruckt, darunter Kurztext 3–4 Sätze (Wikipedia bzw. Homebrew-Beschreibung), Systemname klein unten. Ohne Text kein Bild (Rückseite nur mit Farbe + Systemname). Bild bei Homebrew: das zweitbeste Screenshot (`HomebrewCoverMaker.shots`). Bilder, die die Box nutzt, müssen auch im Overview der Spielseite erscheinen (gilt für alle heruntergeladenen Spiele).
+- **Cover & Infos**: `ArtworkProvider`-Kette (manuelles Cover → libretro → LaunchBox → Hasheous), `MetadataService` (en.wikipedia/Wikidata), `EnrichmentService` (einmal pro Spiel), Texte immer Englisch (`EnglishText`).
+- **Home** (`Features/Home`): LayLow v3 mit `BoxHero` (Kopf mit 3D-Box + Pager), Rubriken per Einstellungen → Seiten; weitere Layouts Classic/Showcase/TV.
+- **Free games** (`Features/Homebrew`, `Services/FreeCatalog`): ein Katalog über Homebrew Hub, SMS Power!, Retrobrews, ScummVM-Adventures, kuratiertes Internet Archive; nur legal freigegebene Spiele. Privat (gitignored): `Sources/RetroSlim/Private/` mit `-D PRIVATE_FEATURES`.
+- **Retronews** (`Features/News`, `NewsService.builtInFeeds`, 19 Feeds): kompakte Liste, Artikel-Popup mit Medienbühne, Speichern per Herz (`saved-news.json`). Quellen werden nur unter Einstellungen → About genannt.
+- **Bonus Round** (`RandomReveal.swift` + `BonusGames.swift`): Hütchenspiel, Türen, Karten (mit „was in den anderen war“) und Mini-Spiele Schere-Stein-Papier, Tic Tac Toe, Trickmünze, Erkennst-du-das-Spiel (verpixelter Screenshot aus Top 100, im Hintergrund vorbereitet), Glücksrad, Würfelduell, Memory, Fake-Absturz. Verlieren = schlechtestbewertetes Spiel (E.T. Atari, falls vorhanden). Überspringen nur mit Esc/Controller-Zurück.
+- **Controller**: `ControllerManager` + `HIDGamepads`, räumlicher Fokus `FocusEngine`, Controller-Modus, Bildschirmtastatur.
+- **Einstellungen** (`Features/Settings`, 11 Reiter inkl. Backup und About), Ersteinrichtung `OnboardingView`/`AutoSetup`, Themes `Support/Skins/*.json`.
+- **Selbsttests**: `App/SelfTest.swift` (`RetroSlim --selftest`, 210 Prüfungen; Fundament-Tests in `App/SelfTestFoundation.swift`).
 
 ## Offen
-- API-Schlüssel IGDB + RetroAchievements trägt der Nutzer später selbst in `local-secrets.json` ein (nicht nachfragen; erst danach diese Quellen einbauen).
-- GTA San Andreas: HD-Texturen im eigentlichen Spiel mit dem PS4-Controller prüfen (der Nutzer).
-- Wenn PR #664 im offiziellen Core landet, kann der mitgelieferte N64-Core entfallen.
-
-## Aktueller Arbeitsstand (3.12.2026, 16:35 Uhr)
-6.1.0 fertig gebaut (Selbsttests grün), App + DMG in `build/`, UI getestet (Spielseite, Reiter, Cheats, Achievements, Esc zurück, Steam/Nostalgi, Hover). Noch nicht gepusht.
-
-Hauptkonkurrent: **NostalgiApp** (nostalgi.app, SwiftUI, €29,99). Deren Ideen übernehmen und besser machen.
-
-Neu in 6.1.0:
-- **Spielseite statt Popup** (`GameDetailView` als Überlagerung im Detailbereich von `RootView`, Seite darunter bleibt erhalten → Scrollposition). Zurück: „‹ Back“ (sitzt in der angehefteten Reiterleiste), Esc, ⌘[, Maus-Zurück-Taste (NSEvent-Monitor), Kreis. Steam-artige Leiste (Play, zuletzt gespielt, Spielzeit, Erfolge, Favorit, Finder). Reiter (`DetailTab`): Overview (links Abschnitte, rechts Details-Tabelle), Achievements, Cheats (volle Fläche: Rubriken links, Liste rechts, `CheatSection(fullPage:)`), Save States, Images, Trivia, Speedruns. Play schließt die Seite nicht mehr.
-- **Controller/Tastatur auf der Spielseite** (`DetailNav` in der Environment): L1/R1 bzw. ←/→ Reiter (in Cheats: Rubrik), ↑/↓ Zeilen (`row-<i>`-IDs, ScrollViewReader), ✕ spielt bzw. schaltet fokussierten Cheat, ◻ Favorit, ◯ zurück. Top 100: ↑/↓ um 1.
-- **Hover**: GameTile 1.1 (Anker unten, zIndex, Schatten), TV-Poster 1.13, breite Karten 1.09, Systemkacheln stärker. `PagedRow` Innenabstand 28/14.
-- **Themes**: `steam` (classic, effect steam: grüner Play-Verlauf `ThemeStyles.steamPlay`, Steam-Hintergrund), `steam-bigpicture` (TV-Layout), sechs `nostalgi-*` (purple, synthwave, ocean, forest, ember, midnight; effect nostalgi: „lebender Hintergrund“ aus dem Cover des zuletzt überfahrenen Spiels, `AmbientArt`, Verlaufsknöpfe accent→accent2, Karten halbtransparent). `Theme.tileRadius`.
-- **RetroAchievements** (`Services/AchievementService.swift`, `Features/Achievements/AchievementViews.swift`): Web-API mit `retroAchievementsUser/Key` aus local-secrets (Konto „retroslim“, eingetragen). Zuordnung per ROM-Hash wie rcheevos (NES ohne Header, SNES ohne Copier-Header, N64 Big Endian, Arcade = MD5 des Dateinamens, zip über unzip) sonst per Titel; Spiellisten je Konsole 7 Tage gecacht, Zuordnungen in `Caches/RetroSlim/retroachievements/matches.json`. Reiter mit Filter/Sortierung (Seltenheit, Punkte), Abzeichen x/y auf Kacheln, Startseiten-Rubrik „Achievements“, Meldung neuer Erfolge nach dem Spielen, Einstellungen → Achievements (Profilkarte, RetroArch-Login: Passwort nur einmal an RA, gespeichert wird nur das Token in UserDefaults `raToken`/`raUser`, Hardcore-Schalter `raHardcore` → kein Rewind). RetroArch bekommt `cheevos_*` über appendconfig.
-
-- **Controller-Eingabe neu** (nach Test des Nutzers: Stick schwammig, „hoch ging nach links“): Steuerkreuz und linker Stick werden zu EINER gehaltenen Richtung zusammengeführt (`ControllerManager.direction`: Totzone 0,5/0,55, Hysterese 0,3, dominante Achse ×1,3 beim Stick → Diagonalen springen nicht seitwärts), eigene Wiederholung (0,38 s, dann 0,13 s, später 0,075 s). Fokus in der Seitenleiste (`sidebarFocus`, Ring): ← am linken Rand → Seitenleiste, ↑/↓ wechselt Seiten sofort, →/✕ zurück in den Inhalt. ↑ in der obersten Reihe scrollt nach oben. Seiten ohne Kacheln (News, Homebrew) scrollen mit ↑/↓ (`PageScroller`, NSScrollView). Zeilenwechsel behält die Spalte.
-- **Räumlicher Controller-Fokus** (ersetzt die Reihen-/Seitenleisten-Logik, nach erneutem Test des Nutzers „nicht intuitiv“): `DesignSystem/FocusEngine.swift`. Jedes bedienbare Element meldet seinen Rahmen (`.controllerFocusable()`, GeometryReader, nur im Hauptfenster `controllerFocusEnabled`), die Richtung wählt das nächste Element in dieser Richtung (wie tvOS/Steam Big Picture). Ebenen (`focusLayer`): Seite 0, Spielseite 1, Popups 2 – nur die oberste ist erreichbar. Automatisch fokussierbar: alle Pill-Knöpfe (`PillButtonStyle`, `WhitePillStyle`, `TVPressStyle`, feste ID per `focusIDOverride`), alle `.buttonStyle(.plain)`-Knöpfe in Seiten (News, Top 100, Home, Cheats, Reiter …), Kacheln (GameTile/TVPoster/TVWideCard: ✕ Spielseite, △ spielen, ◻ Favorit), Seitenleisten-Einträge (✕ öffnet). ✕ ohne eigene Aktion = Klick in die Mitte (`PageScroller.click`, NSEvent an das Fenster). ◯: Popup/Spielseite schließen, sonst Fokus auf die Seitenleiste. L1/R1: Seiten bzw. Reiter. Sichtbar wird der Fokus erst bei Controller-/Pfeiltasten-Nutzung (Maus/Scrollrad blendet ihn aus), Tastenhilfe unten rechts (`ControllerHintBar`). Scrollen: `PageScroller.reveal` (alle NSScrollViews um das Element), `nudge` wenn in der Richtung nichts sichtbar ist (lädt Lazy-Inhalte, dann neuer Versuch). Spielseite startet auf „Play“, Zurück stellt den vorherigen Fokus wieder her.
-- **Controller-Modus** (nur sichtbar mit verbundenem Controller, `Features/Controller/ControllerMode.swift`): Seitenleiste bekommt „Search“ (oben) und „Settings“ (unten, `Route.settings`). **Bildschirmtastatur** (`ControllerKeyboard`, Ebene 3): QWERTY, Live-Treffer über den Tasten (✕ öffnet, △ spielt), ✕ tippt (Wortanfang groß), ◻ löscht, △ Leerzeichen, ◯/Options/Esc schließt; Options-Taste öffnet sie überall (`NavEvent.search`, vorher Options = ✕). **Einstellungsseite** `ControllerSettingsPage`: Themes als Kacheln, Spielen (Vollbild, Spielleiste, FPS, Hardcore), Controller (PS-Taste/Share+Options beendet), Startseiten-Rubriken an/aus, Bibliothek neu scannen, „Open all settings“. Das Einstellungsfenster (⌘,) bleibt für Maus/Tastatur.
-- **Controller-Verwaltung** (`Services/ControllerManager.swift` neu, `Services/HIDGamepads.swift`, `Features/Controller/ControllerViews.swift`): alle Controller, die macOS kennt (PS4/PS5, Xbox One/Series, Switch Pro/Joy-Con, MFi, 8BitDo …) über GameController; alle übrigen USB/Bluetooth-Pads (Xbox-360-Klone, No-Name, Retro-Pads, Arcade-Sticks) über IOKit HID mit der SDL GameControllerDB (lädt die App einmal von raw.githubusercontent.com/mdqinc/SDL_GameControllerDB nach `Caches/RetroSlim/gamecontrollerdb.txt`, 30 Tage; ohne Eintrag Standard-DirectInput-Belegung). Familie (PlayStation/Xbox/Nintendo/Gamepad) bestimmt Tastensymbole (`PadGlyphs`, aus `sfSymbolsName` des echten Controllers), Nintendo-Layout (A bestätigt, Schalter `nintendoConfirmA`), Spielernummer, Lightbar in Theme-Farbe. Verwaltung (Einstellungsfenster → Controller und Controller-Einstellungsseite): Karte je Controller mit Typ, Akku, Spieler, „Identify“ (Rumble + Licht), „Test buttons“ (`ControllerTester`, Ende mit Home oder zweimal Zurück), Stick-Tempo (Precise/Normal/Fast), Vibration beim Navigieren. Emulatoren: PCSX2-Belegung ist SDL-generisch, Dolphin bindet `SDL/0/{padName}` (= SDL-Name des aktiven Controllers, UserDefaults `padSDLName`), Konfiguration v16.
-- **Cheats im Spiel repariert**: RetroArch liest pro Frame ein Netzwerk-Kommando und wertet Hotkey-Kommandos flankengesteuert – schnell hintereinander gesendete `CHEAT_INDEX_PLUS` gingen verloren, der Zeiger stand falsch, umgeschaltet wurde der falsche bzw. kein Cheat (Meldung kam trotzdem). `RetroArchLink` sendet jetzt jedes Kommando in eigenem Zeitfenster (50 ms Abstand). Betraf auch Speicherplatz- und Lautstärke-Schritte.
-- **Cheat-Liste flüssig**: Gruppen/Zähler nur bei Änderung neu berechnet (gecacht), Suche mit 160 ms Pause, Auswahl wird im Hintergrund gespeichert, Zeilen `Equatable` (nur die umgeschaltete Zeile wird neu gezeichnet).
-- **Spielseite zentriert** (max. 1100 pt breit, Hero 330 hoch), Back sitzt links neben den Reitern.
-- **Themes-Liste** in den Einstellungen ohne LazyVGrid (war im Form abgeschnitten) → alle Themes erreichbar.
-
-Offen / nächste Schritte:
-1. ✅ GitHub-Push 6.1.1.
-2. ✅ PS4-Controller vom Nutzer geprüft – hakt nichts.
-3. ✅ Tastatur-Fokus nach Seitenwechsel (6.1.1): `RootView` holt den Fokus per `@FocusState contentFocused` nach jedem Routenwechsel in den Inhalt zurück (nicht während einer Suche). Gebaut, 132 Selbsttests grün; Nach Desktop/Retro-Emulator kopiert, gepusht.
-4. ✅ RetroArch-Login vom Nutzer erledigt.
-5. Steam: eigene Kopfleiste mit Reitern (Home/Library/News) wäre der nächste Schritt; Nostalgi: weitere Ansichten (Coverflow, Shelf, Timeline).
-7. Rewind neu (6.1.3, `Services/RetroArchHold.swift`): Der Netzwerk-Befehl REWIND spult nur einen Frame zurück, deshalb jetzt wie bei OpenEmu: L2 halten = zurückspulen, R2 halten = vorspulen (Tastatur R/L). Die L2/R2-Belegung liest RetroSlim beim Start aus RetroArchs autoconfig/mfi (passendes Gerät, sonst mFi-Profil, sonst Tasten 12/13) und schreibt `input_rewind_*`/`input_hold_fast_forward_*` per appendconfig (nur Rewind-Systeme). Spielleiste zeigt „Hold L2/LT/ZL“ (UserDefaults `padFamily`). Gebaut, 134 Selbsttests grün, Hinweis in der Leiste geprüft; mit dem Controller (L2) noch vom Nutzer zu testen. Noch nicht gepusht.
+- Ergebnisse und offene Punkte der Gesamtprüfung: `PRUEFUNG.md`.
+- API-Schlüssel IGDB + RetroAchievements trägt der Nutzer selbst in `local-secrets.json` ein.
+- GTA San Andreas: HD-Texturen im Spiel mit PS4-Controller prüfen (Nutzer).
 
 ## Hinweise für die Zusammenarbeit (gelernt)
-- **GitHub-Push**: Repo zuerst per `add_repo` (fitouriclaude/retroslim, access "push") zur Sitzung hinzufügen, dann im Container `/home/claude/retroslim` committen und `git -c push.negotiate=true push origin main`. Nutzer vorher fragen (öffentliche Ablage). Projektstand vom Mac als tar (ohne local-secrets.json/LocalSecrets.swift) per device_stage_files holen.
+- **GitHub-Push**: Repo zuerst per `add_repo` (fitouriclaude/retroslim, access "push") zur Sitzung hinzufügen, dann im Container `/home/claude/retroslim` committen und `git -c push.negotiate=true push origin main`. Nutzer vorher fragen (öffentliche Ablage). Projektstand ohne local-secrets.json/LocalSecrets.swift.
 - **Lange Wartebefehle** (sleep > 1 Min.) vermeiden bzw. kurz halten – der Nutzer unterbricht sonst. Bau starten, dann in kurzen Abfragen `build-status` prüfen. Nie das Projekt austauschen, solange `build-status` „running“ zeigt.
-- **UI-Tests**: App öffnet oft auf dem DELL – dann mit den Hintergrund-Werkzeugen (`computer_app_*`, element_index) arbeiten. Nicht ins Suchfeld tippen (Eingaben kamen verstümmelt an). Beenden über Menü „„RetroSlim“ beenden“.
+- **UI-Tests**: App öffnet oft auf dem DELL – dann mit den Hintergrund-Werkzeugen (`app_*`, element_index) arbeiten. Nicht ins Suchfeld tippen (Eingaben kamen verstümmelt an). Beenden über Menü „„RetroSlim“ beenden“.
 - Der Nutzer entscheidet Optik gern nach Ansicht – Änderungen klein halten und vor großen Umbauten kurz fragen.

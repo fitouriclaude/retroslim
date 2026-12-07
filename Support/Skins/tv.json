@@ -1,14 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "tv",
-  "order": 3,
   "name": "TV Mode",
   "description": "Like Apple TV: cinema stage with screenshot, console logo and rows to browse – ideal from the couch.",
+  "order": 3,
   "appearance": "dark",
-  "font": "rounded",
-  "cornerRadius": 14,
-  "shadowOpacity": 0.5,
-  "layout": "tv",
-  "effect": "none",
   "colors": {
     "page": "#0B0C10",
     "card": "#1A1C22",
@@ -17,5 +14,18 @@
     "secondaryText": "#9DA3B2",
     "accent": "#FFFFFF",
     "accent2": "#3DA1FF"
+  },
+  "fonts": {
+    "body": "rounded"
+  },
+  "shape": {
+    "cornerRadius": 14,
+    "shadowOpacity": 0.5
+  },
+  "layout": {
+    "style": "tv"
+  },
+  "effects": {
+    "background": "none"
   }
 }

@@ -1,14 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "steam-bigpicture",
-  "order": 9,
   "name": "Steam Big Picture",
-  "description": "Steam's couch mode: big stage, large focus tiles \u2013 made for the controller and the TV.",
+  "description": "Steam's couch mode: big stage, large focus tiles – made for the controller and the TV.",
+  "order": 9,
   "appearance": "dark",
-  "font": "default",
-  "cornerRadius": 6,
-  "shadowOpacity": 0.6,
-  "layout": "tv",
-  "effect": "steam",
   "colors": {
     "page": "#171D25",
     "card": "#23303D",
@@ -17,5 +14,18 @@
     "secondaryText": "#9AA4AE",
     "accent": "#1A9FFF",
     "accent2": "#66C0F4"
+  },
+  "fonts": {
+    "body": "default"
+  },
+  "shape": {
+    "cornerRadius": 6,
+    "shadowOpacity": 0.6
+  },
+  "layout": {
+    "style": "tv"
+  },
+  "effects": {
+    "background": "steam"
   }
 }

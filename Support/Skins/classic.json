@@ -1,12 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "classic",
-  "order": 1,
   "name": "Classic",
   "description": "Bright and calm like apple.com – big hero, shelves, tiles.",
+  "order": 1,
   "appearance": "system",
-  "font": "default",
-  "cornerRadius": 18,
-  "shadowOpacity": 0.08,
   "colors": {
     "page": {
       "light": "#F5F5F7",
@@ -33,6 +32,17 @@
       "dark": "#2997FF"
     }
   },
-  "layout": "classic",
-  "effect": "none"
+  "fonts": {
+    "body": "default"
+  },
+  "shape": {
+    "cornerRadius": 18,
+    "shadowOpacity": 0.08
+  },
+  "layout": {
+    "style": "classic"
+  },
+  "effects": {
+    "background": "none"
+  }
 }

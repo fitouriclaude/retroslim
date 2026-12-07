@@ -21,8 +21,6 @@ enum BiosCheck {
         case verified(String)
         case unknownVersion(String)
         case missing
-
-        var isOK: Bool { if case .verified = self { return true }; return false }
     }
 
     struct Result: Identifiable, Sendable {

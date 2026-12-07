@@ -37,24 +37,43 @@ struct NewsConfig: Codable, Equatable {
 }
 
 enum NewsCategory: String, CaseIterable, Identifiable {
-    case all, retro, mods, homebrew, emulation
+    case all, retro, history, homebrew, mods, emulation, saved
     var id: String { rawValue }
     var label: String {
         switch self {
         case .all: return "All"
         case .retro: return "Scene"
+        case .history: return "Deep cuts"
         case .mods: return "Hardware & mods"
         case .homebrew: return "Homebrew"
         case .emulation: return "Emulation"
+        case .saved: return "Saved"
         }
     }
     var icon: String {
         switch self {
         case .all: return "square.grid.2x2"
         case .retro: return "gamecontroller"
+        case .history: return "archivebox"
         case .mods: return "wrench.and.screwdriver"
         case .homebrew: return "hammer"
         case .emulation: return "cpu"
+        case .saved: return "heart"
+        }
+    }
+}
+
+extension NewsCategory {
+    /// One line on what the category is about (shown under the pills).
+    var blurb: String {
+        switch self {
+        case .all: return "The best of the retro world, balanced across every source."
+        case .retro: return "What’s happening: releases, re-releases, events and the people behind them."
+        case .history: return "Preservation, prototypes, lost and unreleased games, translated interviews and long reads."
+        case .homebrew: return "New games for old hardware – from the homebrew scene and the Free games portal."
+        case .mods: return "Mods, repairs, scalers and clever hardware hacks."
+        case .emulation: return "Emulator progress reports, releases and the tech behind them."
+        case .saved: return "Stories you kept."
         }
     }
 }
@@ -69,7 +88,13 @@ final class NewsService {
     /// Result of the last check (“5 new stories”, “All up to date”)
     private(set) var lastResult: String?
 
-    private static var cacheFile: URL { AppPaths.caches.appendingPathComponent("news.json") }
+    private static var cacheFile: JSONFileStore<Cache> { .cache("news.json", dates: .iso8601) }
+    /// Saved stories live in Application Support (not the cache) and keep their own copy,
+    /// so they survive refreshes and stories dropping out of the feed.
+    private static var savedFile: JSONFileStore<[NewsItem]> { .support("saved-news.json", dates: .iso8601) }
+    /// Newest saved first.
+    private(set) var saved: [NewsItem] = []
+    private var savedLinks: Set<String> = []
 
     private struct Cache: Codable {
         var updated: Date
@@ -77,18 +102,73 @@ final class NewsService {
     }
 
     init() {
-        if let data = try? Data(contentsOf: Self.cacheFile),
-           let cache = try? JSONDecoder.news.decode(Cache.self, from: data) {
-            items = cache.items
+        if let cache = Self.cacheFile.load() {
+            items = Self.curate(cache.items)
             lastUpdate = cache.updated
+        }
+        if let list = Self.savedFile.load() {
+            saved = list
+            savedLinks = Set(list.map(\.link))
         }
     }
 
+    /// Saved copies take over fresher feed data (e.g. text that an older parser missed).
+    private func refreshSavedCopies() {
+        guard !saved.isEmpty else { return }
+        let fresh: [String: NewsItem] = Dictionary(items.map { ($0.link, $0) }, uniquingKeysWith: { a, _ in a })
+        var changed = false
+        for i in saved.indices {
+            if let f = fresh[saved[i].link], f != saved[i] { saved[i] = f; changed = true }
+        }
+        if changed { persistSaved() }
+    }
+
+    func isSaved(_ item: NewsItem) -> Bool { savedLinks.contains(item.link) }
+
+    func toggleSaved(_ item: NewsItem) {
+        if savedLinks.contains(item.link) {
+            saved.removeAll { $0.link == item.link }
+            savedLinks.remove(item.link)
+        } else {
+            saved.insert(item, at: 0)
+            savedLinks.insert(item.link)
+        }
+        persistSaved()
+    }
+
+    private func persistSaved() {
+        Self.savedFile.save(saved)
+    }
+
     /// At launch: only load when there's nothing yet or the data is older than set.
+    // MARK: Sources
+
+    /// The app's own source list – hand-picked for interesting stories, including the scene's underground
+    /// (preservation, prototypes, obscure games). Merged with the user's config: switched-off feeds stay off.
+    nonisolated static let builtInFeeds: [NewsFeed] = CatalogStore.load("news-feeds", as: NewsFeedsCatalog.self)?.feeds ?? []
+
+    /// Dropped for quality (mostly shopping lists and deals).
+    nonisolated static let retiredFeeds: Set<String> = Set(CatalogStore.load("news-feeds", as: NewsFeedsCatalog.self)?.retired ?? [])
+
+    /// Built-in sources plus the user's own; a feed the user switched off stays off.
+    nonisolated static func feeds(_ config: NewsConfig) -> [NewsFeed] {
+        var list: [NewsFeed] = config.feeds.filter { !retiredFeeds.contains($0.id) }
+        for feed in builtInFeeds where !list.contains(where: { $0.id == feed.id }) { list.append(feed) }
+        // Built-in feeds take the current address and category (sites move their feeds)
+        for i in list.indices {
+            if let own = builtInFeeds.first(where: { $0.id == list[i].id }) {
+                list[i].url = own.url
+                list[i].category = own.category
+                list[i].name = own.name
+            }
+        }
+        return list.filter { $0.enabled ?? true }
+    }
+
     func refreshIfStale(config: NewsConfig?) {
         guard let config, config.enabled else { return }
         // Stop showing stories from sources that no longer exist
-        let active = Set(config.feeds.filter { $0.enabled ?? true }.map(\.id))
+        let active = Set(Self.feeds(config).map(\.id))
         if items.contains(where: { !active.contains($0.sourceId) }) {
             items.removeAll { !active.contains($0.sourceId) }
             save()
@@ -96,7 +176,7 @@ final class NewsService {
         let age = lastUpdate.map { Date().timeIntervalSince($0) } ?? .infinity
         // Load newly added sources right away
         let known = Set(items.map(\.sourceId))
-        let hasNewFeed = config.feeds.contains { ($0.enabled ?? true) && !known.contains($0.id) }
+        let hasNewFeed = Self.feeds(config).contains { !known.contains($0.id) }
         if items.isEmpty || hasNewFeed || (config.refreshHours > 0 && age > config.refreshHours * 3600) {
             refresh(config: config)
         }
@@ -107,7 +187,7 @@ final class NewsService {
         isLoading = true
         lastResult = nil
         let known = Set(items.map(\.link))
-        let feeds = config.feeds.filter { $0.enabled ?? true }
+        let feeds = Self.feeds(config)
         Task {
             var collected: [NewsItem] = []
             var failed: [String] = []
@@ -120,18 +200,10 @@ final class NewsService {
                 }
             }
             if !collected.isEmpty {
-                // each link only once, newest first, at most 30 per source
-                var seen = Set<String>()
-                var perSource: [String: Int] = [:]
-                items = collected
-                    .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
-                    .filter { item in
-                        guard seen.insert(item.link).inserted else { return false }
-                        perSource[item.sourceId, default: 0] += 1
-                        return perSource[item.sourceId]! <= 30
-                    }
+                items = Self.curate(collected)
                 lastUpdate = Date()
                 save()
+                refreshSavedCopies()
                 if !known.isEmpty {
                     let added = items.filter { !known.contains($0.link) }.count
                     lastResult = added == 0 ? "All up to date" : (added == 1 ? "1 new story" : "\(added) new stories")
@@ -142,10 +214,44 @@ final class NewsService {
         }
     }
 
+    /// Each story once (by link and by title), no deals or sponsored posts, at most 25 per source;
+    /// sorted so that busy sites don't bury the ones that post once a week.
+    nonisolated static func curate(_ list: [NewsItem]) -> [NewsItem] {
+        var seenLinks = Set<String>()
+        var seenTitles = Set<String>()
+        var perSource: [String: Int] = [:]
+        let sorted: [NewsItem] = list.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        var kept: [(item: NewsItem, score: Double)] = []
+        for item in sorted {
+            guard !isLowValue(item) else { continue }
+            let key: String = item.title.lowercased().filter { $0.isLetter || $0.isNumber }
+            guard seenLinks.insert(item.link).inserted, seenTitles.insert(key).inserted else { continue }
+            let rank: Int = perSource[item.sourceId, default: 0]
+            perSource[item.sourceId] = rank + 1
+            guard rank < 25 else { continue }
+            // Every further story of the same source counts six hours older
+            let base: Double = item.date?.timeIntervalSince1970 ?? 0
+            kept.append((item, base - Double(rank) * 6 * 3600))
+        }
+        return kept.sorted { $0.score > $1.score }.map(\.item)
+    }
+
+    /// Deals, shopping lists, giveaways and sponsored posts – not news.
+    nonisolated static func isLowValue(_ item: NewsItem) -> Bool {
+        let title: String = item.title.lowercased()
+        let patterns: [String] = [
+            "\\bdeals?\\b", "% off", "\\bsave \\$", "black friday", "cyber monday", "prime day", "giveaway", "sponsored",
+            "\\bcoupon", "\\bdiscount", "\\bon sale\\b", "\\bbest .* to buy\\b", "gift guide", "\\bbuying guide\\b", "where to (buy|pre-?order)",
+            "\\bpre-?order\\b.*\\b(now|here)\\b", "\\bpodcast episode\\b", "^episode [0-9]+", "fundraiser", "\\bpatreon\\b", "\\bkickstarter update\\b"
+        ]
+        return patterns.contains { title.range(of: $0, options: .regularExpression) != nil }
+    }
+
     func filtered(_ category: NewsCategory) -> [NewsItem] {
         switch category {
         case .all: return items
         case .homebrew: return homebrewItems
+        case .saved: return saved
         default: return items.filter { $0.category == category.rawValue }
         }
     }
@@ -161,10 +267,7 @@ final class NewsService {
 
     private func save() {
         guard let lastUpdate else { return }
-        try? FileManager.default.createDirectory(at: AppPaths.caches, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder.news.encode(Cache(updated: lastUpdate, items: items)) {
-            try? data.write(to: Self.cacheFile, options: .atomic)
-        }
+        Self.cacheFile.save(Cache(updated: lastUpdate, items: items))
     }
 
     nonisolated static func load(_ feed: NewsFeed) async -> [NewsItem]? {
@@ -181,22 +284,6 @@ final class NewsService {
                      image: entry.image, sourceId: feed.id, sourceName: feed.name, category: feed.category, author: entry.author,
                      images: entry.images, videos: entry.videos)
         }
-    }
-}
-
-extension JSONDecoder {
-    static var news: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
-}
-
-extension JSONEncoder {
-    static var news: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
     }
 }
 
@@ -275,8 +362,8 @@ final class FeedParser: NSObject, XMLParserDelegate {
         case "title": current?.title = HTMLText.plain(value)
         case "link": if current?.link.isEmpty == true, !value.isEmpty { current?.link = value }
         case "pubdate", "published", "updated", "dc:date": if dateText.isEmpty { dateText = value }
-        case "description", "summary": rawDescription = value
-        case "content:encoded", "content": rawContent = value
+        case "description", "summary", "atom:summary": rawDescription = value
+        case "content:encoded", "content", "atom:content": rawContent = value
         case "dc:creator", "author", "name": if current?.author == nil, !value.isEmpty { current?.author = HTMLText.plain(value) }
         case "item", "entry":
             if var entry = current {

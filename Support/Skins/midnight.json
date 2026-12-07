@@ -1,12 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "midnight",
-  "order": 5,
   "name": "Midnight",
   "description": "Deep black, cool blue and a hint of aurora – for long evenings.",
+  "order": 5,
   "appearance": "dark",
-  "font": "default",
-  "cornerRadius": 18,
-  "shadowOpacity": 0.4,
   "colors": {
     "page": "#07070A",
     "card": "#14141B",
@@ -16,6 +15,17 @@
     "accent": "#0A84FF",
     "accent2": "#5E5CE6"
   },
-  "layout": "classic",
-  "effect": "aurora"
+  "fonts": {
+    "body": "default"
+  },
+  "shape": {
+    "cornerRadius": 18,
+    "shadowOpacity": 0.4
+  },
+  "layout": {
+    "style": "classic"
+  },
+  "effects": {
+    "background": "aurora"
+  }
 }

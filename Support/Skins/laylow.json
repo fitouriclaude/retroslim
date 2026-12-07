@@ -1,0 +1,31 @@
+{
+  "format": "retroslim-theme",
+  "version": 2,
+  "id": "laylow",
+  "name": "LayLow",
+  "description": "Living background from the game's artwork, a glass sidebar and a synthwave accent gradient.",
+  "order": 11,
+  "appearance": "dark",
+  "colors": {
+    "page": "#150A20",
+    "card": "#22122ECC",
+    "sidebar": "#100716",
+    "text": "#F2F0F7",
+    "secondaryText": "#A29DB0",
+    "accent": "#FF4FD8",
+    "accent2": "#FF9E3D"
+  },
+  "fonts": {
+    "body": "default"
+  },
+  "shape": {
+    "cornerRadius": 12,
+    "shadowOpacity": 0.45
+  },
+  "layout": {
+    "style": "classic"
+  },
+  "effects": {
+    "background": "laylow"
+  }
+}

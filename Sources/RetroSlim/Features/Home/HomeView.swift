@@ -15,11 +15,18 @@ struct HomeView: View {
     /// Daily changing pick (stable within a day).
     private func picks(_ count: Int, salt: Int) -> [Game] {
         let day = Int(Date().timeIntervalSince1970 / 86_400)
-        return allGames
+        let key = "\(library.version)-\(day)-\(salt)-\(count)"
+        if let cached = Self.pickCache[key] { return cached }
+        let list: [Game] = allGames
             .map { game -> (Game, Int) in (game, (game.id + "\(day)-\(salt)").stableHash & Int.max) }
             .sorted { $0.1 < $1.1 }
             .prefix(count).map { $0.0 }
+        if Self.pickCache.count > 24 { Self.pickCache.removeAll() }
+        Self.pickCache[key] = list
+        return list
     }
+    /// Daily picks hash and sort the whole library – done once per library change, not on every update.
+    @MainActor private static var pickCache: [String: [Game]] = [:]
 
     /// Hero: recently played, otherwise classics from the top list in the collection, otherwise random.
     private var featured: [Game] {
@@ -39,12 +46,10 @@ struct HomeView: View {
 
     /// Everything the different home layouts need.
     private var data: HomeData {
-        let owned = TopGames.owned(in: library.games)
         var discover = picks(16, salt: 2)
         discover.removeAll { recent.prefix(6).contains($0) }
         return HomeData(recent: recent, favorites: favorites, featured: featured,
                         carousel: carousel, discover: discover,
-                        topOwned: TopGames.all.compactMap { owned[$0.rank] },
                         systems: systemsWithGames,
                         counts: library.games.mapValues(\.count),
                         total: allGames.count,
@@ -64,95 +69,93 @@ struct HomeView: View {
         return Array(list.prefix(15))
     }
 
-    var body: some View {
-        layout
-            .onAppear { controller.setFocusRows(focusRows) }
-            .onChange(of: focusKey) { controller.setFocusRows(focusRows) }
-            .onDisappear { controller.setFocusRows([]); controller.clearFocus() }
-    }
-
     @ViewBuilder
-    private var layout: some View {
+    var body: some View {
         switch Theme.layout {
-        case .classic: classic
+        case .classic: if Theme.boxStage { boxClassic } else { classic }
         case .showcase: ShowcaseHome(data: data, sections: HomeSectionOrder.visible(sectionOrder))
         case .tv: TVHome(data: data, sections: HomeSectionOrder.visible(sectionOrder))
         }
     }
 
-    private var focusKey: String {
-        let first: String = recent.first?.id ?? ""
-        return String(describing: Theme.layout) + "|" + sectionOrder + "|" + String(allGames.count) + "|" + first + "|" + String(favorites.count)
-    }
-
-    /// Rows of game tiles in the order they appear on screen – the controller moves through them.
-    private var focusRows: [[Game]] {
-        let sections: [HomeSection] = HomeSectionOrder.visible(sectionOrder)
-        let d: HomeData = data
-        var rows: [[Game]] = []
-        for section in sections {
-            switch section {
-            case .recent: rows.append(d.recent)
-            case .favorites: rows.append(d.favorites)
-            case .top100: if Theme.layout == .tv { rows.append(d.topOwned) }
-            case .systems:
-                if Theme.layout == .tv {
-                    for system in d.systems { rows.append(Array((library.games[system.id] ?? []).prefix(24))) }
-                }
-            case .discover:
-                if Theme.layout == .classic {
-                    if allGames.count > 8 { rows.append(picks(14, salt: 2)) }
-                } else if d.discover.count > 4 {
-                    rows.append(d.discover)
-                }
-            case .homebrew, .news, .achievements: break
-            }
-        }
-        return rows
-    }
-
     private var classic: some View {
         FocusScroll {
-            LazyVStack(alignment: .leading, spacing: 56) {
+            LazyVStack(alignment: .leading, spacing: 60) {
                 header
+                    .padding(.top, 26)
+                    .padding(.bottom, 4)
                 if !featured.isEmpty {
                     HeroBanner(games: featured, eyebrow: recent.isEmpty ? "From your collection" : "Continue playing")
                 }
                 SetupHint()
                 if allGames.isEmpty && library.hasScanned { emptyLibrary }
-                ForEach(HomeSectionOrder.visible(sectionOrder)) { section in
-                    classicSection(section)
+                if !loading {
+                    ForEach(HomeSectionOrder.visible(sectionOrder)) { section in
+                        classicSection(section)
+                    }
                 }
             }
-            .padding(.horizontal, 44)
+            .padding(.horizontal, Theme.pageMargin)
             .padding(.top, 30)
             .padding(.bottom, 60)
-            .frame(maxWidth: 1400, alignment: .leading)
+            .pageColumn()
             .frame(maxWidth: .infinity)
         }
-        .themePage()
+        .themePage(shared: true)
+    }
+
+    /// LayLow v2: full-width header band (greeting + featured game + 3D box), sections below.
+    private var boxClassic: some View {
+        FocusScroll {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                BoxHero(games: featured, eyebrow: recent.isEmpty ? "From your collection" : "Continue playing",
+                        greeting: greeting, title: Theme.title("Your games."), subtitle: headerSubtitle)
+                if !loading {
+                LazyVStack(alignment: .leading, spacing: 60) {
+                    SetupHint()
+                    if allGames.isEmpty && library.hasScanned { emptyLibrary }
+                    ForEach(HomeSectionOrder.visible(sectionOrder)) { section in
+                        classicSection(section)
+                    }
+                }
+                .padding(.horizontal, 32)
+                .padding(.top, 30)
+                .padding(.bottom, 60)
+                .pageColumn()
+                }
+            }
+        }
+        .coordinateSpace(name: HeroBand.space)
+        .backgroundPreferenceValue(HeroBandKey.self) { band in HeroBandBackdrop(band: band) }
+        .themePage(shared: true)
+    }
+
+    /// First scan of the session still running and nothing to show yet – sections wait (otherwise the top list flashed up first)
+    private var loading: Bool { allGames.isEmpty && !library.hasScanned }
+
+    private var headerSubtitle: String {
+        loading ? "Fetching your games …" : allGames.isEmpty ? "Show RetroSlim where your games live" : "\(allGames.count.formatted()) games · \(systemsWithGames.count) systems"
     }
 
     @ViewBuilder
     private func classicSection(_ section: HomeSection) -> some View {
         switch section {
         case .recent:
-            if !recent.isEmpty { Shelf(title: Theme.title("Recently played"), subtitle: "Pick up right where you left off.", games: recent) }
-        case .top100: TopTeaser()
+            if !recent.isEmpty { Shelf(title: Theme.title("Recently played"), subtitle: "Right where you left off. No judgement.", games: recent) }
         case .favorites:
             if !favorites.isEmpty { Shelf(title: Theme.title("Favorites"), games: favorites) }
         case .systems:
             if !systemsWithGames.isEmpty { systemsSection }
         case .discover:
-            if allGames.count > 8 { Shelf(title: Theme.title("Discover"), subtitle: "A pick from your collection – new every day.", games: picks(14, salt: 2)) }
-        case .homebrew: HomebrewTeaser()
+            if allGames.count > 8 { Shelf(title: Theme.title("Discover"), subtitle: "Fresh picks from your own shelf – new every day.", games: picks(14, salt: 2)) }
+        case .homebrew: FreeGamesCard()
         case .news: NewsTeaser()
         case .achievements: RecentAchievementsShelf()
         }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(greeting)
                 .font(Theme.eyebrow)
                 .foregroundStyle(Theme.secondaryText)
@@ -160,7 +163,7 @@ struct HomeView: View {
             Text(Theme.title("Your games."))
                 .font(Theme.hero(56))
                 .tracking(-1.2)
-            Text(allGames.isEmpty ? "Choose a ROM folder to get started." : "\(allGames.count.formatted()) titles on \(systemsWithGames.count) systems – ready to play.")
+            Text(allGames.isEmpty ? "Show RetroSlim where your games live." : "\(allGames.count.formatted()) titles on \(systemsWithGames.count) systems. That backlog won’t play itself.")
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
         }
@@ -170,14 +173,15 @@ struct HomeView: View {
         switch Calendar.current.component(.hour, from: Date()) {
         case 5..<12: return "Good morning"
         case 12..<18: return "Good afternoon"
-        default: return "Good evening"
+        case 18..<23: return "Good evening"
+        default: return "Still up?"
         }
     }
 
     private var systemsSection: some View {
         VStack(alignment: .leading, spacing: 18) {
             SectionHeader(title: Theme.title("Systems"), subtitle: "Your collection by console.")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 22)], spacing: 22) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
                 ForEach(systemsWithGames) { system in
                     SystemCard(system: system, count: library.games[system.id]?.count ?? 0)
                 }
@@ -194,7 +198,6 @@ struct HomeData {
     var featured: [Game]
     var carousel: [Game]
     var discover: [Game]
-    var topOwned: [Game]
     var systems: [SystemConfig]
     var counts: [String: Int]
     var total: Int
@@ -207,8 +210,8 @@ struct EmptyLibraryCard: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "folder.badge.questionmark").font(.system(size: 44, weight: .light)).foregroundStyle(Theme.secondaryText)
-            Text("No games found").font(.system(size: 24, weight: .bold))
-            Text("Choose another ROM folder in Settings or put your games in subfolders like “ps2” or “snes”.")
+            Text("Nothing here yet").font(.system(size: 24, weight: .bold))
+            Text("Point RetroSlim at another folder in Settings, or sort your games into subfolders like “ps2” or “snes”. It’s not picky about the rest.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.secondaryText)
                 .frame(maxWidth: 520)
@@ -225,39 +228,49 @@ struct EmptyLibraryCard: View {
 
 // MARK: - Systemkarte
 
+/// Slim system card (2.7 : 1): only the console's logo, centered in a box of 30 % height and at most 62 % width
+/// (each logo's own scale evens out wide and compact marks), the game count small in the corner.
 struct SystemCard: View {
     @Environment(\.gameActions) private var actions
+    @Environment(\.colorScheme) private var colorScheme
     let system: SystemConfig
     let count: Int
     @State private var hovering = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let dark: Bool = colorScheme == .dark
         Button { actions.openSystem(system.id) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                SystemLogoPanel(system: system, radius: max(Theme.cornerRadius - 6, 2), padding: 22)
-                    .frame(height: 150)
-                    .padding([.horizontal, .top], 12)
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(system.name).font(.system(size: 18, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
-                        Text(count == 1 ? "1 game" : "\(count.formatted()) games").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+            Color.clear
+                .aspectRatio(2.7, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geo in
+                        SystemLogo(system: system, padding: 0)
+                            .frame(width: geo.size.width * 0.62, height: geo.size.height * 0.30)
+                            .position(x: geo.size.width / 2, y: geo.size.height / 2)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.secondaryText.opacity(hovering ? 1 : 0.5))
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
-            }
-            .card(radius: 22)
-            .overlay(alignment: .bottomLeading) {
-                Capsule().fill(Color(hex: system.accent, fallback: .gray)).frame(width: 28, height: 3).padding(.leading, 18).padding(.bottom, 8)
-            }
-            .scaleEffect(hovering ? 1.04 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
+                .overlay(alignment: .bottomTrailing) {
+                    Text(count.formatted())
+                        .font(Theme.font(12, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.trailing, 12).padding(.bottom, 9)
+                }
+                .background {
+                    shape.fill(Theme.card)
+                        .overlay(shape.fill(LinearGradient(colors: [Color.white.opacity(dark ? 0.035 : 0.25), .clear],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing)))
+                }
+                .overlay(shape.strokeBorder(hovering ? Theme.accent.opacity(0.6) : (dark ? Color.white.opacity(0.07) : Color.black.opacity(0.07)), lineWidth: 1))
+                .clipShape(shape)
+                .shadow(color: Theme.accent.opacity(hovering ? 0.35 : 0), radius: 15, y: 12)
+                .offset(y: hovering ? -2 : 0)
+                .contentShape(shape)
+                .animation(.easeOut(duration: 0.18), value: hovering)
         }
         .buttonStyle(.plain).controllerFocusable()
+        .help("\(system.name) · \(count == 1 ? "1 game" : "\(count.formatted()) games")")
+        .accessibilityLabel("\(system.name), \(count) games")
         .onHover { hovering = $0 }
     }
 }
@@ -369,7 +382,7 @@ struct HeroBanner: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 44)
+            .padding(.horizontal, Theme.pageMargin)
             .padding(.vertical, 40)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -384,11 +397,10 @@ struct HeroBanner: View {
         .overlay(alignment: .trailing) {
             RowArrow(direction: 1, visible: games.count > 1) { index = (index + 1) % games.count }
         }
-        .background {
-            // check invisibly whether there is a screenshot
-            GameArt(game: game, kind: .snap) { found in hasSnap[game.id] = found }
-                .frame(width: 1, height: 1)
-                .hidden()
+        .task(id: game.id) {
+            // is there a screenshot? (only the lookup, no image decoding)
+            guard hasSnap[game.id] == nil, let system = store.system(game.systemId) else { return }
+            hasSnap[game.id] = await CoverService.shared.artURL(for: game, system: system, kind: .snap) != nil
         }
         .animation(.easeInOut(duration: 0.7), value: index)
         .animation(.easeInOut(duration: 0.4), value: showSnap)
@@ -398,7 +410,7 @@ struct HeroBanner: View {
             while !Task.isCancelled && games.count > 1 {
                 try? await Task.sleep(for: .seconds(9))
                 if Task.isCancelled { break }
-                if pointerInside { continue }
+                if pointerInside || !AppActivity.shared.live { continue }
                 index = (index + 1) % games.count
             }
         }
@@ -458,7 +470,7 @@ struct SetupHint: View {
                     .frame(width: 34)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Almost done.").font(.system(size: 19, weight: .semibold))
-                    Text("Your games still need: \(missing.joined(separator: ", ")). The app downloads them from the official sites and sets everything up – including the PS4 controller.")
+                    Text("Your games still need: \(missing.joined(separator: ", ")). One click and RetroSlim fetches them from the official sites and sets everything up – controller included.")
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)

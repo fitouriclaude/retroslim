@@ -14,7 +14,9 @@ enum Theme {
     static var accent: Color { ActiveSkin.accent.color }
     /// Light glass theme (“Glass”)
     static var frost: Bool { skin.themeEffect == .frost }
-    static var accent2: Color { skin.colors.accent2?.color ?? accent }
+    static var accent2: Color { calm ? accent : (skin.colors.accent2?.color ?? accent) }
+    /// Calm variant (LayLow v3): one hue, quieter light.
+    static var calm: Bool { skin.calm == true }
     /// Text/symbol color on the accent color (black on a light accent, otherwise white)
     static var onAccent: Color {
         let dark = skin.colorScheme == .dark
@@ -34,7 +36,17 @@ enum Theme {
     static var fontDesign: Font.Design { skin.fontDesign }
     /// Bold Helvetica headings like in the app icon (Darkmeta)
     static var helvetica: Bool { skin.headlineFont == "helvetica" }
+    /// Futura headings (LayLow v2, test)
+    static var futura: Bool { skin.headlineFont == "futura" }
+    /// 3D boxes on tiles (LayLow v2)
+    static var boxes3D: Bool { skin.boxes3D == true }
+    /// Home header as a still life with retro TV (LayLow v2)
+    /// Home header with a large floating 3D box and a full-width band (LayLow v2).
+    static var boxStage: Bool { skin.heroStage == "box" }
+    /// Left/right margin of pages (LayLow v2: one edge everywhere, as on its home page).
+    static var pageMargin: CGFloat { boxStage ? 32 : 44 }
     static func hero(_ size: CGFloat = 48) -> Font {
+        if futura { return .custom("Futura-Bold", size: size) }
         if helvetica { return .custom("HelveticaNeue-Bold", size: size) }
         let design = skin.headlineDesign
         return .system(size: size, weight: skin.headline == "light" ? .light : (design == .serif ? .medium : .bold), design: design)
@@ -43,8 +55,12 @@ enum Theme {
     static var glass: Bool { skin.themeEffect == .meta }
     static func title(_ text: String) -> String { shouty ? text.uppercased() : text }
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: fontDesign) }
-    static var eyebrow: Font { .system(size: 13, weight: .semibold, design: fontDesign) }
+    static var eyebrow: Font {
+        if futura { return .custom("Futura-Medium", size: 13) }
+        return .system(size: 13, weight: .semibold, design: fontDesign)
+    }
     static var sectionTitle: Font {
+        if futura { return .custom("Futura-Bold", size: 28) }
         if helvetica { return .custom("HelveticaNeue-Bold", size: 28) }
         let design = skin.headlineDesign
         return .system(size: design == .serif ? 30 : 28, weight: design == .serif ? .medium : .bold, design: design)
@@ -55,7 +71,7 @@ enum Theme {
     /// Corner radius of game tiles (at most 14)
     static var tileRadius: CGFloat { min(cornerRadius, 14) }
     static var steam: Bool { skin.themeEffect == .steam }
-    static var nostalgi: Bool { skin.themeEffect == .nostalgi }
+    static var laylow: Bool { skin.themeEffect == .laylow }
 }
 
 extension Color {
@@ -98,12 +114,13 @@ struct PillButtonStyle: ButtonStyle {
                 .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
                 .onHover { hovering = $0 }
-                .controllerFocusable(id: focusID, radius: 999)
+                .controllerFocusable(id: focusID, radius: Theme.steam ? 3 : 999)
         }
 
         private var textColor: Color {
-            if prominent { return Theme.steam || Theme.nostalgi ? Color.white : Theme.onAccent }
-            return Theme.glass || Theme.steam || Theme.nostalgi ? Theme.text : Theme.accent
+            if hovering && Theme.laylow { return Color.white }
+            if prominent { return Theme.steam || Theme.laylow ? Color.white : Theme.onAccent }
+            return Theme.glass || Theme.steam || Theme.laylow ? Theme.text : Theme.accent
         }
 
         @ViewBuilder
@@ -115,10 +132,10 @@ struct PillButtonStyle: ButtonStyle {
             } else if Theme.steam {
                 let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
                 if prominent { shape.fill(ThemeStyles.steamPlay) } else { shape.fill(Color.white.opacity(hovering ? 0.17 : 0.09)) }
-            } else if Theme.nostalgi {
+            } else if Theme.laylow {
                 if prominent {
                     Capsule().fill(LinearGradient(colors: [Theme.accent, Theme.accent2], startPoint: .leading, endPoint: .trailing))
-                        .shadow(color: Theme.accent.opacity(hovering ? 0.55 : 0.3), radius: hovering ? 14 : 8, y: 4)
+                        .shadow(color: Theme.accent.opacity(Theme.calm ? (hovering ? 0.28 : 0.1) : (hovering ? 0.55 : 0.3)), radius: hovering ? 12 : 6, y: 3)
                 } else {
                     Capsule().fill(Color.white.opacity(hovering ? 0.14 : 0.08))
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
@@ -131,7 +148,7 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
-/// Typed gradients of the Steam/Nostalgi themes (keeps the compiler fast).
+/// Typed gradients of the Steam/LayLow themes (keeps the compiler fast).
 enum ThemeStyles {
     /// Steam's green Play button
     static let steamPlay: LinearGradient = LinearGradient(
@@ -339,4 +356,54 @@ struct AsyncFileImage: View {
             withAnimation(.easeOut(duration: 0.25)) { image = loaded }
         }
     }
+}
+
+// MARK: - Sizes that grow with the window
+
+/// Layout sizes derived from the width of the content area: a larger window gets wider page columns,
+/// a little more margin and larger tiles – so nothing looks lost or crammed.
+struct PageMetrics {
+    let width: CGFloat
+
+    /// Extra side margin on top of the pages' own 44 pt
+    var extraPadding: CGFloat { min(max((width - 1300) * 0.06, 0), 48) }
+    /// Maximum width of a page column (including its margins)
+    var maxContent: CGFloat { min(max(width * 0.94, 1400), 1840) }
+    /// Width of a game tile (grids and rows)
+    var tile: CGFloat { min(max(200 + (width - 1300) * 0.06, 200), 240) }
+    /// Maximum width of the game page
+    var detailWidth: CGFloat { min(max(width * 0.86, 1100), 1560) }
+    /// Height of the game page's header
+    var heroHeight: CGFloat { width > 1500 ? 380 : 340 }
+    /// Size of the cover in the game page's header
+    var heroCover: CGFloat { width > 1500 ? 280 : 250 }
+}
+
+private struct PageWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1200
+}
+
+extension EnvironmentValues {
+    /// Width of the content area (set by the main window, in steps of 40 pt)
+    var pageWidth: CGFloat {
+        get { self[PageWidthKey.self] }
+        set { self[PageWidthKey.self] = newValue }
+    }
+}
+
+/// Column of a page: centred, grows with the window.
+private struct PageColumn: ViewModifier {
+    @Environment(\.pageWidth) private var width
+
+    func body(content: Content) -> some View {
+        let metrics = PageMetrics(width: width)
+        content
+            .padding(.horizontal, metrics.extraPadding)
+            .frame(maxWidth: metrics.maxContent, alignment: .leading)
+    }
+}
+
+extension View {
+    /// Page column that adapts to the window width (use after the page's own padding).
+    func pageColumn() -> some View { modifier(PageColumn()) }
 }

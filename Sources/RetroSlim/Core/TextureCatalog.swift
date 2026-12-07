@@ -15,7 +15,7 @@ struct TextureCatalog: Codable {
     /// Built-in catalog, extended (and possibly overridden) by the own file.
     static func load() -> TextureCatalog {
         var catalog = builtIn
-        if let data = try? Data(contentsOf: userFile), let own = try? JSONDecoder().decode(TextureCatalog.self, from: data) {
+        if let own = JSONFileStore<TextureCatalog>(userFile).load() {
             catalog.emulators.merge(own.emulators) { _, new in new }
             for pack in own.packs {
                 catalog.packs.removeAll { $0.id == pack.id }

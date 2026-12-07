@@ -100,7 +100,7 @@ final class ConfigStore {
     }
 
     func save() {
-        guard loadError == nil else { return } // don't overwrite the user's broken file
+        guard loadError == nil, !SettingsBackup.isBusy else { return } // don't overwrite the user's broken file / a reset in progress
         do {
             try encode(config).write(to: configURL, options: .atomic)
             lastModified = modificationDate()

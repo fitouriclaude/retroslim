@@ -1,14 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "steam",
-  "order": 8,
   "name": "Steam",
   "description": "Like the Steam library: deep blue-gray, Steam blue accents, green Play button, flat shapes.",
+  "order": 8,
   "appearance": "dark",
-  "font": "default",
-  "cornerRadius": 4,
-  "shadowOpacity": 0.55,
-  "layout": "classic",
-  "effect": "steam",
   "colors": {
     "page": "#1B2838",
     "card": "#202D39",
@@ -17,5 +14,18 @@
     "secondaryText": "#8F98A0",
     "accent": "#66C0F4",
     "accent2": "#1A9FFF"
+  },
+  "fonts": {
+    "body": "default"
+  },
+  "shape": {
+    "cornerRadius": 4,
+    "shadowOpacity": 0.55
+  },
+  "layout": {
+    "style": "classic"
+  },
+  "effects": {
+    "background": "steam"
   }
 }

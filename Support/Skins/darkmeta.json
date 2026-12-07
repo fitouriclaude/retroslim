@@ -1,15 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "darkmeta",
-  "order": 6,
   "name": "Darkmeta",
   "description": "Black, gray and white: plain dark background, surfaces and buttons like glass drops, bold Helvetica.",
+  "order": 6,
   "appearance": "dark",
-  "font": "default",
-  "headlineFont": "helvetica",
-  "cornerRadius": 18,
-  "shadowOpacity": 0.5,
-  "layout": "classic",
-  "effect": "meta",
   "colors": {
     "page": "#0A0A0B",
     "card": "#161618",
@@ -18,5 +14,19 @@
     "secondaryText": "#8E8E93",
     "accent": "#F2F2F2",
     "accent2": "#9A9A9E"
+  },
+  "fonts": {
+    "body": "default",
+    "headline": "helvetica"
+  },
+  "shape": {
+    "cornerRadius": 18,
+    "shadowOpacity": 0.5
+  },
+  "layout": {
+    "style": "classic"
+  },
+  "effects": {
+    "background": "meta"
   }
 }

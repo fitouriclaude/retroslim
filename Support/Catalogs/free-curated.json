@@ -1,0 +1,210 @@
+{
+  "catalog": "free-curated",
+  "version": 1,
+  "updated": "2026-12-07",
+  "items": {
+    "archive": [
+      {
+        "id": "NES-Cheman",
+        "system": "nes"
+      },
+      {
+        "id": "NES-SirAbabol",
+        "system": "nes"
+      },
+      {
+        "id": "NES-SirAbabolRemasteredEdition",
+        "system": "nes"
+      },
+      {
+        "id": "NES-JetPaco",
+        "system": "nes"
+      },
+      {
+        "id": "NES-Bootee",
+        "system": "nes"
+      },
+      {
+        "id": "NES-LalaTheMagical",
+        "system": "nes"
+      },
+      {
+        "id": "NES-EspitenenHerrPimponen",
+        "system": "nes"
+      },
+      {
+        "id": "NES-JourneyCenterAlien",
+        "system": "nes"
+      },
+      {
+        "id": "NES-Cadaverion",
+        "system": "nes"
+      },
+      {
+        "id": "NES-SgtHelmetTrainingDay",
+        "system": "nes"
+      },
+      {
+        "id": "NES-Yun",
+        "system": "nes"
+      },
+      {
+        "id": "NES-WoXiangNiao",
+        "system": "nes"
+      },
+      {
+        "id": "NES-CherilPerilsClassic",
+        "system": "nes"
+      },
+      {
+        "id": "MD-MegaCherilPerils",
+        "system": "megadrive"
+      },
+      {
+        "id": "SMS-MoggyMaster",
+        "system": "mastersystem"
+      },
+      {
+        "id": "SMS-WingWarriors",
+        "system": "mastersystem"
+      },
+      {
+        "id": "GG-WingWarriors",
+        "system": "gamegear"
+      },
+      {
+        "id": "GB-WingWarriors",
+        "system": "gb"
+      }
+    ],
+    "retrobrews": [
+      {
+        "repo": "snes-games",
+        "stems": [
+          "astrohawk",
+          "blt",
+          "bucket",
+          "furryrpg",
+          "hilda",
+          "horizontal-shooter",
+          "jetpilotrising",
+          "megafamilybros",
+          "nwarpdaisakusen",
+          "questformoney",
+          "rockfall",
+          "saf",
+          "tchouv2"
+        ]
+      },
+      {
+        "repo": "md-games",
+        "stems": [
+          "asciiwar",
+          "astroperdido",
+          "bareknuckleprincesss",
+          "bombonbasiccity",
+          "bombx",
+          "bottled",
+          "breakanegg",
+          "crazydriver",
+          "downforce",
+          "dragonscastle",
+          "errorrush",
+          "genpoker",
+          "glassbreakermd",
+          "goldrush",
+          "goplanes",
+          "gravitypig",
+          "grielsquest",
+          "headship",
+          "junkbots",
+          "leomurconspiracy",
+          "megaflappysis",
+          "miniplanets",
+          "msa",
+          "odeiocarros",
+          "oldtowers",
+          "papicommandoremix",
+          "papicommandotennis",
+          "pingouinbleu",
+          "pingouinrose",
+          "plataforma-ultimate",
+          "projectmd",
+          "racer",
+          "radrhino",
+          "redqueenrampage",
+          "scorpionilluminati",
+          "shatteringjaws",
+          "starchaser",
+          "tgunii",
+          "twocyclops",
+          "twocyclops-fight",
+          "vilq",
+          "vilqadventure",
+          "violencepingouin",
+          "virtuaworm",
+          "virtuaworm2",
+          "wackywilly",
+          "xump2"
+        ]
+      },
+      {
+        "repo": "atari2600-games",
+        "stems": [
+          "anguna",
+          "bitquest",
+          "bitquest2",
+          "emr",
+          "emrii",
+          "fishy",
+          "flappy_the_duck",
+          "hauntedbakery",
+          "jammed",
+          "kellykangaroo",
+          "nanowing",
+          "neko_2600",
+          "pothole",
+          "roboninjaclimb",
+          "runtysrevenge",
+          "sandcastles",
+          "solarplexus",
+          "stardust",
+          "turtlebay",
+          "winterfortress"
+        ]
+      }
+    ],
+    "retrobrewsMissing": {
+      "md-games": {
+        "headship": {
+          "rom": "headship.bin",
+          "title": "Headship with Lasers",
+          "developer": "Nemezes Games"
+        },
+        "leomurconspiracy": {
+          "rom": "leomurconspiracy.bin",
+          "title": "Leovigildo's Murcian Conspiracy",
+          "developer": "1985 Alternativo"
+        },
+        "oldtowers": {
+          "rom": "oldtowers.bin",
+          "title": "Old Towers",
+          "developer": "RetroSouls",
+          "year": "2017"
+        },
+        "plataforma-ultimate": {
+          "rom": "plataforma-ultimate.bin",
+          "title": "Plataforma Ultimate",
+          "developer": "Nemezes Games",
+          "year": "2019"
+        },
+        "twocyclops-fight": {
+          "rom": "twocyclops-fight.bin",
+          "title": "Two Cyclops – Fight Game",
+          "developer": "Nemezes Games",
+          "year": "2019"
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import Foundation
 
-struct Game: Identifiable, Hashable, Sendable {
+struct Game: Identifiable, Hashable, Sendable, Codable {
     let id: String          // absolute path
     let url: URL
     let title: String
@@ -22,13 +22,21 @@ struct GameInfo: Codable, Equatable, Sendable {
     var genre: String?
     var players: String?
     var wikipediaURL: String?
-    /// Trivia from Wikipedia (development, reception, legacy …)
+    /// Trivia from Wikipedia (older records: plain sentences)
     var facts: [String]?
+    /// Backstory from Wikipedia: the most telling sentences per topic (schema 4+)
+    var stories: [GameStory]?
     /// More details from Wikidata, e.g. composer, director, series
     var credits: [GameCredit]?
     var wikidataId: String?
     /// Version of the record – older ones are completed automatically
     var schema: Int?
+}
+
+/// One telling sentence about a game, with its topic (“Making of”, “Legacy” …).
+struct GameStory: Codable, Equatable, Sendable, Hashable {
+    var topic: String
+    var text: String
 }
 
 struct GameCredit: Codable, Equatable, Sendable, Hashable {

@@ -44,7 +44,9 @@ private struct BiosStatusRow: View {
         switch result.status {
         case .verified: return "checkmark.seal.fill"
         case .unknownVersion: return "exclamationmark.triangle.fill"
-        case .missing: return result.group.required ? "xmark.circle.fill" : "minus.circle"
+        case .missing:
+            if result.group.required, BiosFallback.replacement(for: result.group.system) != nil { return "checkmark.circle" }
+            return result.group.required ? "xmark.circle.fill" : "minus.circle"
         }
     }
 
@@ -52,7 +54,9 @@ private struct BiosStatusRow: View {
         switch result.status {
         case .verified: return .green
         case .unknownVersion: return .orange
-        case .missing: return result.group.required ? .red : .secondary
+        case .missing:
+            if result.group.required, BiosFallback.replacement(for: result.group.system) != nil { return .blue }
+            return result.group.required ? .red : .secondary
         }
     }
 
@@ -63,6 +67,9 @@ private struct BiosStatusRow: View {
         case .missing:
             let names: String = result.group.options.map(\.file).joined(separator: " or ")
             let what: String = names.isEmpty ? "BIOS files" : names
+            if let replacement = BiosFallback.replacement(for: result.group.system) {
+                return "Runs without – " + replacement + ". Own dump (" + what + ") improves compatibility"
+            }
             return (result.group.required ? "Missing · " : "Optional · ") + what
         }
     }

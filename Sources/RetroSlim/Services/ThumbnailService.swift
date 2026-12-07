@@ -25,6 +25,10 @@ actor ThumbnailService {
         var title = LibraryScanner.cleanTitle(name).lowercased()
         for prefix in ["the ", "a "] where title.hasPrefix(prefix) { title = String(title.dropFirst(prefix.count)) }
         title = title.replacingOccurrences(of: "&", with: "and")
+        // “Final Fantasy VII” and “Final Fantasy 7” are the same game (X stays: “Mega Man X” ≠ “Mega Man 10”)
+        for (roman, number) in [("ii", "2"), ("iii", "3"), ("iv", "4"), ("vi", "6"), ("vii", "7"), ("viii", "8"), ("ix", "9")] {
+            title = title.replacingOccurrences(of: "\\b\(roman)\\b", with: number, options: .regularExpression)
+        }
         return title.normalizedKey
     }
 
@@ -64,23 +68,23 @@ actor ThumbnailService {
     /// Discard indexes (for “Reload everything”).
     func clearIndexes() {
         indexes = [:]
+        BackgroundWriter.flush()
         try? FileManager.default.removeItem(at: AppPaths.caches.appendingPathComponent("thumbnail-index", isDirectory: true))
     }
 
-    private static func indexFile(_ repo: String) -> URL {
-        AppPaths.caches.appendingPathComponent("thumbnail-index", isDirectory: true).appendingPathComponent(repo + ".json")
+    private static func indexFile(_ repo: String) -> JSONFileStore<[String]> {
+        .cache("thumbnail-index/" + repo + ".json")
     }
 
     private static func loadIndex(repo: String) async -> [String: [String]] {
         let file = indexFile(repo)
         var names: [String] = []
         // Loaded once, stored permanently – new only via “Reload everything”
-        if let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String].self, from: data) {
+        if let stored = file.load() {
             names = stored
         } else if let fetched = try? await fetchNames(repo: repo), !fetched.isEmpty {
             names = fetched
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? JSONEncoder().encode(fetched).write(to: file, options: .atomic)
+            file.save(fetched)
         }
         var index: [String: [String]] = [:]
         for name in names { index[key(name), default: []].append(name) }
@@ -115,8 +119,7 @@ enum ArcadeNames {
     static let source = "https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalBurn%20Neo%20(ClrMame%20Pro%20XML%2C%20Arcade%20only).dat"
 
     static func load() -> [String: String] {
-        guard let data = try? Data(contentsOf: file) else { return [:] }
-        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+        JSONFileStore<[String: String]>(file).load() ?? [:]
     }
 
     static var isAvailable: Bool { FileManager.default.fileExists(atPath: file.path) }
@@ -134,9 +137,10 @@ enum ArcadeNames {
         }
         let text = String(decoding: data, as: UTF8.self)
         let map = parse(text)
-        guard !map.isEmpty, let json = try? JSONEncoder().encode(map) else { return false }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? json.write(to: file, options: .atomic)) != nil
+        guard !map.isEmpty else { return false }
+        let store = JSONFileStore<[String: String]>(file)
+        store.saveNow(map)   // the caller rescans right away and reads it
+        return store.exists
     }
 
     static func parse(_ text: String) -> [String: String] {

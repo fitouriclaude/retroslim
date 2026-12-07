@@ -1,17 +1,17 @@
-// Automatisch erzeugt aus Support/default-config.json – nicht von Hand bearbeiten.
+// Generated from Support/default-config.json – do not edit by hand.
 import Foundation
 
 enum DefaultConfig {
     static let json = ###"""
 {
-    "version": 14,
+    "version": 28,
     "hinweise": [
-        "RetroSlim-Konfiguration. Liegt unter ~/Library/Application Support/RetroSlim/config.json.",
-        "Neue Systeme: Eintrag in 'systems' ergänzen und auf einen Emulator aus 'emulators' verweisen. Kein Code nötig.",
-        "Systemerkennung: Ordnername passt zu 'aliases' ODER die Dateiendung gehört eindeutig zu einem System.",
-        "Platzhalter: {rom} {romDir} {romName} {core} {coresDir} {bios} {factor} {shader} {w4x3} {h4x3} {appendconfig} {fullscreen} {Fullscreen} {winX} {winY} {winW} {winH} {port} {fps} {resume}; ganze Elemente {upscale}, {shaderArgs}, {fullscreenArgs} und {extra}.",
-        "Shader pro System: 'shader' mit einer ID (z. B. crt-guest, crt-royale, crt-geom, lcd-grid, scalefx, none).",
-        "Änderungen werden übernommen, sobald die App wieder im Vordergrund ist."
+        "RetroSlim configuration. Lives at ~/Library/Application Support/RetroSlim/config.json.",
+        "New systems: add an entry to 'systems' and point it to an emulator from 'emulators'. No code needed.",
+        "System detection: folder name matches 'aliases' OR the file extension belongs to exactly one system.",
+        "Placeholders: {rom} {romDir} {romName} {core} {coresDir} {bios} {factor} {shader} {w4x3} {h4x3} {appendconfig} {fullscreen} {Fullscreen} {winX} {winY} {winW} {winH} {port} {fps} {resume}; whole elements {upscale}, {shaderArgs}, {fullscreenArgs}, {extra} and {launchArgs} (DOSBox: prepared config files).",
+        "Shader per system: 'shader' with an ID (e.g. crt-guest, crt-royale, crt-geom, lcd-grid, scalefx, none).",
+        "Changes apply as soon as the app is back in the foreground."
     ],
     "libraryFolders": [],
     "ignoreFolders": [
@@ -58,20 +58,15 @@ enum DefaultConfig {
         "sources": [
             "local",
             "libretro",
-            "steamgriddb",
-            "screenscraper"
+            "launchbox",
+            "hasheous",
+            "steamgriddb"
         ],
-        "steamGridDBKey": "",
-        "screenScraper": {
-            "devId": "",
-            "devPassword": "",
-            "user": "",
-            "password": ""
-        }
+        "steamGridDBKey": ""
     },
     "metadata": {
         "enabled": true,
-        "language": "de"
+        "language": "en"
     },
     "textures": {
         "enabled": true,
@@ -82,33 +77,45 @@ enum DefaultConfig {
         "refreshHours": 6,
         "feeds": [
             {
-                "id": "cb-retrogaming",
-                "name": "ComputerBase Retro-Gaming",
-                "url": "https://www.computerbase.de/news/retro-gaming/index.atom",
+                "id": "timeextension",
+                "name": "Time Extension",
+                "url": "https://www.timeextension.com/feeds/latest",
                 "category": "retro"
             },
             {
-                "id": "commodore-info-de",
-                "name": "Commodore Info Page",
-                "url": "https://commodore-news.com/rss/rss-de.xml",
+                "id": "retrododo",
+                "name": "Retro Dodo",
+                "url": "https://retrododo.com/feed/",
+                "category": "retro"
+            },
+            {
+                "id": "retrorgb",
+                "name": "RetroRGB",
+                "url": "https://www.retrorgb.com/feed",
                 "category": "mods"
             },
             {
-                "id": "cb-commodore",
-                "name": "ComputerBase Commodore",
-                "url": "https://www.computerbase.de/news/commodore/index.atom",
+                "id": "hackaday-retro",
+                "name": "Hackaday Retro",
+                "url": "https://hackaday.com/category/retrocomputing/feed/",
                 "category": "mods"
             },
             {
-                "id": "wiidatabase",
-                "name": "WiiDatabase",
-                "url": "https://wiidatabase.de/feed/",
+                "id": "nicole-express",
+                "name": "Nicole Express",
+                "url": "https://nicole.express/feed.xml",
+                "category": "mods"
+            },
+            {
+                "id": "indieretronews",
+                "name": "Indie Retro News",
+                "url": "https://www.indieretronews.com/feeds/posts/default?alt=rss",
                 "category": "homebrew"
             },
             {
-                "id": "cb-retrogames",
-                "name": "ComputerBase Retro Games",
-                "url": "https://www.computerbase.de/news/retro-games/index.atom",
+                "id": "libretro",
+                "name": "Libretro",
+                "url": "https://www.libretro.com/index.php/feed/",
                 "category": "emulation"
             }
         ]
@@ -166,17 +173,20 @@ enum DefaultConfig {
                 "{rom}"
             ],
             "appendConfig": {
-                "video_fullscreen": "{fullscreen}",
-                "video_windowed_fullscreen": "false",
-                "video_window_show_decorations": "true",
+                "video_fullscreen": "{raFullscreen}",
+                "video_windowed_fullscreen": "true",
+                "audio_volume": "0.0",
+                "audio_mute_enable": "false",
+                "fastforward_ratio": "2.0",
+                "video_window_show_decorations": "{raDecorations}",
                 "video_window_save_positions": "true",
-                "video_windowed_position_x": "{winX}",
-                "video_windowed_position_y": "{winY}",
-                "video_windowed_position_width": "{winW}",
-                "video_windowed_position_height": "{winH}",
+                "video_windowed_position_x": "{raX}",
+                "video_windowed_position_y": "{raY}",
+                "video_windowed_position_width": "{raW}",
+                "video_windowed_position_height": "{raH}",
                 "video_window_custom_size_enable": "true",
-                "video_window_width": "{winW}",
-                "video_window_height": "{winH}",
+                "video_window_width": "{raW}",
+                "video_window_height": "{raH}",
                 "ui_menubar_enable": "false",
                 "pause_nonactive": "false",
                 "config_save_on_exit": "false",
@@ -283,6 +293,27 @@ enum DefaultConfig {
                     "section": "UI",
                     "key": "DisplayWindowGeometry",
                     "value": "{qtGeometry}",
+                    "create": true
+                },
+                {
+                    "file": "~/Library/Application Support/PCSX2/inis/PCSX2.ini",
+                    "section": "EmuCore",
+                    "key": "WarnAboutUnsafeSettings",
+                    "value": "false",
+                    "create": true
+                },
+                {
+                    "file": "~/Library/Application Support/PCSX2/inis/PCSX2.ini",
+                    "section": "EmuCore/GS",
+                    "key": "OsdMessagesPos",
+                    "value": "7",
+                    "create": true
+                },
+                {
+                    "file": "~/Library/Application Support/PCSX2/inis/PCSX2.ini",
+                    "section": "EmuCore/GS",
+                    "key": "OsdScale",
+                    "value": "70",
                     "create": true
                 }
             ],
@@ -532,7 +563,7 @@ enum DefaultConfig {
                         "file": "~/Library/Application Support/Dolphin/Config/GCPadNew.ini",
                         "section": "GCPad1",
                         "key": "Device",
-                        "value": "SDL/0/PS4 Controller",
+                        "value": "SDL/0/{padName}",
                         "create": true
                     },
                     {
@@ -851,7 +882,7 @@ enum DefaultConfig {
                 "{rom}"
             ],
             "experimental": true,
-            "warning": "PS3-Emulation auf Apple Silicon ist nur eingeschränkt nutzbar. Viele Spiele laufen langsam oder gar nicht. Die PS3-Firmware wird in RPCS3 selbst installiert.",
+            "warning": "PS3 emulation on Apple Silicon is limited. Many games run slowly or not at all. The PS3 firmware is installed inside RPCS3 itself.",
             "install": {
                 "type": "github",
                 "repo": "RPCS3/rpcs3-binaries-mac-arm64",
@@ -891,7 +922,7 @@ enum DefaultConfig {
                 "{rom}"
             ],
             "experimental": true,
-            "warning": "xemu benötigt eigene BIOS- und Festplatten-Dateien, die in xemu selbst eingerichtet werden.",
+            "warning": "xemu needs its own BIOS and hard disk files, which are set up inside xemu itself.",
             "install": {
                 "type": "github",
                 "repo": "xemu-project/xemu",
@@ -914,11 +945,112 @@ enum DefaultConfig {
                 "{rom}"
             ],
             "experimental": true,
-            "warning": "Cemu für macOS ist experimentell und läuft über Rosetta.",
+            "warning": "Cemu for macOS is experimental and runs via Rosetta.",
             "install": {
                 "type": "github",
                 "repo": "cemu-project/Cemu",
                 "assetPattern": "macos.*\\.dmg$"
+            }
+        },
+        "scummvm": {
+            "name": "ScummVM",
+            "gameBar": "none",
+            "path": "/Applications/ScummVM.app",
+            "appNames": [
+                "ScummVM.app"
+            ],
+            "bundleIds": [
+                "org.scummvm.app",
+                "org.scummvm.scummvm"
+            ],
+            "args": [
+                "{fullscreenArgs}",
+                "--path={gameDir}",
+                "{scummLang}",
+                "{scummTarget}"
+            ],
+            "fullscreenArgs": [
+                "-f"
+            ],
+            "install": {
+                "type": "page",
+                "url": "https://www.scummvm.org/downloads/",
+                "linkPattern": "(https://downloads\\.scummvm\\.org)?/frs/scummvm/[0-9.]+/scummvm-[0-9.]+-macosx\\.dmg",
+                "fallbackUrl": "https://downloads.scummvm.org/frs/scummvm/2.9.1/scummvm-2.9.1-macosx.dmg"
+            },
+            "basePatches": [
+                {
+                    "file": "~/Library/Preferences/ScummVM Preferences",
+                    "section": "scummvm",
+                    "key": "updates_check",
+                    "value": "604800",
+                    "create": true
+                }
+            ]
+        },
+        "flycast": {
+            "name": "Flycast",
+            "path": "/Applications/Flycast.app",
+            "appNames": [
+                "Flycast.app",
+                "flycast.app"
+            ],
+            "bundleIds": [
+                "com.flyinghead.Flycast"
+            ],
+            "args": [
+                "{extra}",
+                "{rom}"
+            ],
+            "install": {
+                "type": "github",
+                "repo": "flyinghead/flycast",
+                "assetPattern": "(?i)mac.*\\.(dmg|zip)$"
+            }
+        },
+        "vita3k": {
+            "name": "Vita3K",
+            "path": "/Applications/Vita3K.app",
+            "appNames": [
+                "Vita3K.app"
+            ],
+            "bundleIds": [
+                "com.Vita3K.Vita3K"
+            ],
+            "args": [
+                "{extra}",
+                "{rom}"
+            ],
+            "experimental": true,
+            "warning": "Experimental: Vita3K installs a .vpk on first launch and needs the PS Vita firmware (Vita3K asks for it).",
+            "install": {
+                "type": "url",
+                "url": "https://github.com/Vita3K/Vita3K/releases/download/continuous/macos-latest.dmg"
+            }
+        },
+        "dosbox": {
+            "name": "DOSBox Staging",
+            "path": "/Applications/DOSBox Staging.app",
+            "appNames": [
+                "DOSBox Staging.app",
+                "dosbox-staging.app"
+            ],
+            "bundleIds": [
+                "io.github.dosbox-staging",
+                "org.dosbox-staging.dosbox-staging",
+                "org.dosbox-staging"
+            ],
+            "gameBar": "edge",
+            "barHint": "⌥↩ fullscreen · Share + Options quits",
+            "args": [
+                "--noprimaryconf",
+                "--nolocalconf",
+                "{launchArgs}"
+            ],
+            "install": {
+                "type": "github",
+                "repo": "dosbox-staging/dosbox-staging",
+                "assetPattern": "macOS.*\\.dmg$"
             }
         }
     },
@@ -958,7 +1090,7 @@ enum DefaultConfig {
                 }
             ],
             "libretroName": "Nintendo - Nintendo Entertainment System",
-            "screenScraperId": 3,
+            "launchBoxPlatform": "Nintendo Entertainment System",
             "wikiTitle": "Nintendo_Entertainment_System",
             "wikidataPlatform": "Q172742",
             "enabled": true
@@ -985,7 +1117,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "snes9x",
             "libretroName": "Nintendo - Super Nintendo Entertainment System",
-            "screenScraperId": 4,
+            "launchBoxPlatform": "Super Nintendo Entertainment System",
             "wikiTitle": "Super_Nintendo_Entertainment_System",
             "wikidataPlatform": "Q183259",
             "enabled": true
@@ -1011,7 +1143,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "mupen64plus_next",
             "libretroName": "Nintendo - Nintendo 64",
-            "screenScraperId": 14,
+            "launchBoxPlatform": "Nintendo 64",
             "wikiTitle": "Nintendo_64",
             "wikidataPlatform": "Q184839",
             "enabled": true,
@@ -1061,7 +1193,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "gambatte",
             "libretroName": "Nintendo - Game Boy",
-            "screenScraperId": 9,
+            "launchBoxPlatform": "Nintendo Game Boy",
             "wikiTitle": "Game_Boy",
             "wikidataPlatform": "Q186437",
             "enabled": true
@@ -1085,7 +1217,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "gambatte",
             "libretroName": "Nintendo - Game Boy Color",
-            "screenScraperId": 10,
+            "launchBoxPlatform": "Nintendo Game Boy Color",
             "wikiTitle": "Game_Boy_Color",
             "wikidataPlatform": "Q203992",
             "enabled": true
@@ -1115,12 +1247,12 @@ enum DefaultConfig {
                     "core": "mgba"
                 },
                 {
-                    "label": "mGBA (eigenständig)",
+                    "label": "mGBA (standalone)",
                     "emulator": "mgba"
                 }
             ],
             "libretroName": "Nintendo - Game Boy Advance",
-            "screenScraperId": 12,
+            "launchBoxPlatform": "Nintendo Game Boy Advance",
             "wikiTitle": "Game_Boy_Advance",
             "wikidataPlatform": "Q188642",
             "enabled": true
@@ -1155,12 +1287,12 @@ enum DefaultConfig {
                     "core": "desmume"
                 },
                 {
-                    "label": "melonDS (eigenständig)",
+                    "label": "melonDS (standalone)",
                     "emulator": "melonds"
                 }
             ],
             "libretroName": "Nintendo - Nintendo DS",
-            "screenScraperId": 15,
+            "launchBoxPlatform": "Nintendo DS",
             "wikiTitle": "Nintendo_DS",
             "wikidataPlatform": "Q170323",
             "enabled": false
@@ -1188,7 +1320,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "genesis_plus_gx",
             "libretroName": "Sega - Mega Drive - Genesis",
-            "screenScraperId": 1,
+            "launchBoxPlatform": "Sega Genesis",
             "wikiTitle": "Sega_Genesis",
             "wikidataPlatform": "Q10676",
             "enabled": true
@@ -1213,7 +1345,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "genesis_plus_gx",
             "libretroName": "Sega - Master System - Mark III",
-            "screenScraperId": 2,
+            "launchBoxPlatform": "Sega Master System",
             "wikiTitle": "Master_System",
             "wikidataPlatform": "Q209868",
             "enabled": true
@@ -1237,7 +1369,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "genesis_plus_gx",
             "libretroName": "Sega - Game Gear",
-            "screenScraperId": 21,
+            "launchBoxPlatform": "Sega Game Gear",
             "wikiTitle": "Game_Gear",
             "wikidataPlatform": "Q751719",
             "enabled": true
@@ -1261,7 +1393,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "picodrive",
             "libretroName": "Sega - 32X",
-            "screenScraperId": 19,
+            "launchBoxPlatform": "Sega 32X",
             "wikiTitle": "32X",
             "wikidataPlatform": "Q1063978",
             "logoScale": 0.78,
@@ -1302,7 +1434,7 @@ enum DefaultConfig {
                 "{bios}/sega_101.bin|{bios}/mpr-17933.bin"
             ],
             "libretroName": "Sega - Saturn",
-            "screenScraperId": 22,
+            "launchBoxPlatform": "Sega Saturn",
             "wikiTitle": "Sega_Saturn",
             "wikidataPlatform": "Q200912",
             "enabled": true
@@ -1328,7 +1460,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "flycast",
             "libretroName": "Sega - Dreamcast",
-            "screenScraperId": 23,
+            "launchBoxPlatform": "Sega Dreamcast",
             "wikiTitle": "Dreamcast",
             "wikidataPlatform": "Q184198",
             "enabled": true,
@@ -1348,6 +1480,17 @@ enum DefaultConfig {
                     "value": "",
                     "create": true,
                     "remove": true
+                }
+            ],
+            "options": [
+                {
+                    "label": "RetroArch · Flycast",
+                    "emulator": "retroarch",
+                    "core": "flycast"
+                },
+                {
+                    "label": "Flycast (standalone)",
+                    "emulator": "flycast"
                 }
             ]
         },
@@ -1395,7 +1538,7 @@ enum DefaultConfig {
                 "{bios}/scph5501.bin|{bios}/scph5500.bin|{bios}/scph5502.bin|{bios}/scph1001.bin|{bios}/scph7001.bin"
             ],
             "libretroName": "Sony - PlayStation",
-            "screenScraperId": 57,
+            "launchBoxPlatform": "Sony Playstation",
             "wikiTitle": "PlayStation_(console)",
             "wikidataPlatform": "Q10677",
             "logoFiles": [
@@ -1437,7 +1580,7 @@ enum DefaultConfig {
                 "{bios}/"
             ],
             "libretroName": "Sony - PlayStation 2",
-            "screenScraperId": 58,
+            "launchBoxPlatform": "Sony Playstation 2",
             "wikiTitle": "PlayStation_2",
             "wikidataPlatform": "Q10680",
             "enabled": true
@@ -1462,7 +1605,7 @@ enum DefaultConfig {
             "emulator": "ppsspp",
             "options": [
                 {
-                    "label": "PPSSPP (eigenständig)",
+                    "label": "PPSSPP (standalone)",
                     "emulator": "ppsspp"
                 },
                 {
@@ -1472,7 +1615,7 @@ enum DefaultConfig {
                 }
             ],
             "libretroName": "Sony - PlayStation Portable",
-            "screenScraperId": 61,
+            "launchBoxPlatform": "Sony PSP",
             "wikiTitle": "PlayStation_Portable",
             "wikidataPlatform": "Q170325",
             "enabled": true
@@ -1499,7 +1642,7 @@ enum DefaultConfig {
             ],
             "emulator": "dolphin",
             "libretroName": "Nintendo - GameCube",
-            "screenScraperId": 13,
+            "launchBoxPlatform": "Nintendo GameCube",
             "wikiTitle": "GameCube",
             "wikidataPlatform": "Q182172",
             "enabled": true
@@ -1523,7 +1666,7 @@ enum DefaultConfig {
             ],
             "emulator": "dolphin",
             "libretroName": "Nintendo - Wii",
-            "screenScraperId": 16,
+            "launchBoxPlatform": "Nintendo Wii",
             "wikiTitle": "Wii",
             "wikidataPlatform": "Q8079",
             "enabled": true
@@ -1552,7 +1695,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "mednafen_pce_fast",
             "libretroName": "NEC - PC Engine - TurboGrafx 16",
-            "screenScraperId": 31,
+            "launchBoxPlatform": "NEC TurboGrafx-16",
             "wikiTitle": "TurboGrafx-16",
             "wikidataPlatform": "Q1057377",
             "enabled": true
@@ -1578,7 +1721,7 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "stella",
             "libretroName": "Atari - 2600",
-            "screenScraperId": 26,
+            "launchBoxPlatform": "Atari 2600",
             "wikiTitle": "Atari_2600",
             "wikidataPlatform": "Q206261",
             "enabled": true
@@ -1603,9 +1746,21 @@ enum DefaultConfig {
             "emulator": "retroarch",
             "core": "fbneo",
             "libretroName": "FBNeo - Arcade Games",
-            "screenScraperId": 75,
+            "launchBoxPlatform": "Arcade",
             "wikiTitle": "Arcade_video_game",
-            "enabled": true
+            "enabled": true,
+            "options": [
+                {
+                    "label": "RetroArch · FinalBurn Neo",
+                    "emulator": "retroarch",
+                    "core": "fbneo"
+                },
+                {
+                    "label": "RetroArch · MAME",
+                    "emulator": "retroarch",
+                    "core": "mame"
+                }
+            ]
         },
         {
             "id": "ps3",
@@ -1625,7 +1780,7 @@ enum DefaultConfig {
             "directoryMarker": "PS3_GAME/USRDIR/EBOOT.BIN",
             "emulator": "rpcs3",
             "libretroName": "Sony - PlayStation 3",
-            "screenScraperId": 59,
+            "launchBoxPlatform": "Sony Playstation 3",
             "wikiTitle": "PlayStation_3",
             "wikidataPlatform": "Q10683",
             "enabled": false
@@ -1649,7 +1804,7 @@ enum DefaultConfig {
             ],
             "emulator": "azahar",
             "libretroName": "Nintendo - Nintendo 3DS",
-            "screenScraperId": 17,
+            "launchBoxPlatform": "Nintendo 3DS",
             "wikiTitle": "Nintendo_3DS",
             "wikidataPlatform": "Q203597",
             "enabled": false
@@ -1671,7 +1826,7 @@ enum DefaultConfig {
             ],
             "emulator": "xemu",
             "libretroName": "Microsoft - Xbox",
-            "screenScraperId": 32,
+            "launchBoxPlatform": "Microsoft Xbox",
             "wikiTitle": "Xbox_(console)",
             "wikidataPlatform": "Q132020",
             "enabled": false
@@ -1695,9 +1850,146 @@ enum DefaultConfig {
             ],
             "emulator": "cemu",
             "libretroName": "Nintendo - Wii U",
-            "screenScraperId": 18,
+            "launchBoxPlatform": "Nintendo Wii U",
             "wikiTitle": "Wii_U",
             "wikidataPlatform": "Q56942",
+            "enabled": false
+        },
+        {
+            "id": "dos",
+            "name": "MS-DOS",
+            "symbol": "desktopcomputer",
+            "accent": "#7FA7C9",
+            "short": "DOS",
+            "folder": "DOS",
+            "aliases": [
+                "dos",
+                "msdos",
+                "ms dos",
+                "pc dos",
+                "dos games"
+            ],
+            "extensions": [
+                "dosbox"
+            ],
+            "emulator": "dosbox",
+            "libretroName": "DOS",
+            "launchBoxPlatform": "MS-DOS",
+            "wikiTitle": "MS-DOS",
+            "wikidataPlatform": "Q47604",
+            "enabled": true,
+            "gameFolders": true,
+            "exo": {
+                "folder": "eXoDOS",
+                "metaFolder": "!dos",
+                "platform": "MS-DOS",
+                "xmlFiles": [
+                    "xml/all/MS-DOS.xml",
+                    "xml/MS-DOS.xml",
+                    "Data/Platforms/MS-DOS.xml"
+                ],
+                "catalogZip": "Content/XODOSMetadata.zip",
+                "metaZip": "Content/!DOSmetadata.zip"
+            },
+            "freeElsewhere": [
+                {
+                    "title": "The Elder Scrolls: Arena",
+                    "year": "1994",
+                    "store": "GOG",
+                    "url": "https://www.gog.com/en/game/the_elder_scrolls_arena",
+                    "note": "Bethesda’s first trip to Tamriel – huge, hard, legendary."
+                },
+                {
+                    "title": "The Elder Scrolls II: Daggerfall",
+                    "year": "1996",
+                    "store": "GOG",
+                    "url": "https://www.gog.com/en/game/the_elder_scrolls_chapter_ii_daggerfall",
+                    "note": "A world the size of Britain. Bring snacks."
+                }
+            ]
+        },
+        {
+            "id": "win3x",
+            "name": "Windows 3.x",
+            "symbol": "macwindow",
+            "accent": "#2E9C9C",
+            "short": "WIN3",
+            "folder": "Windows 3.x",
+            "aliases": [
+                "win3x",
+                "windows 3x",
+                "windows3x",
+                "win31",
+                "windows 31",
+                "windows 3.1"
+            ],
+            "extensions": [
+                "win3x"
+            ],
+            "emulator": "dosbox",
+            "launchBoxPlatform": "Windows 3.X",
+            "wikiTitle": "Windows 3.1x",
+            "enabled": true,
+            "exo": {
+                "folder": "eXoWin3x",
+                "metaFolder": "!win3x",
+                "platform": "Windows 3x",
+                "xmlFiles": [
+                    "xml/Windows 3x.xml",
+                    "xml/all/Windows 3x.xml",
+                    "Data/Platforms/Windows 3x.xml"
+                ],
+                "catalogZip": "Content/XOWin3xMetadata.zip",
+                "metaZip": "Content/!Win3Xmetadata.zip"
+            }
+        },
+        {
+            "id": "scummvm",
+            "name": "ScummVM",
+            "symbol": "text.bubble.fill",
+            "accent": "#4CAF50",
+            "short": "SCUMM",
+            "folder": "ScummVM",
+            "aliases": [
+                "scummvm",
+                "scumm"
+            ],
+            "extensions": [
+                "scummvm"
+            ],
+            "emulator": "scummvm",
+            "libretroName": "ScummVM",
+            "launchBoxPlatform": "ScummVM",
+            "wikiTitle": "ScummVM",
+            "enabled": true,
+            "gameFolders": true,
+            "wikidataPlatform": "Q145568",
+            "logoFiles": [
+                "ScummVM \"Modern Remastered\" Logo.svg",
+                "Scummvm logo.svg"
+            ],
+            "logoInk": "light"
+        },
+        {
+            "id": "vita",
+            "name": "PlayStation Vita",
+            "symbol": "gamecontroller.fill",
+            "accent": "#1F4E9C",
+            "short": "VITA",
+            "folder": "PS Vita",
+            "aliases": [
+                "psvita",
+                "vita",
+                "playstationvita",
+                "sonyplaystationvita"
+            ],
+            "extensions": [
+                "vpk"
+            ],
+            "emulator": "vita3k",
+            "libretroName": "Sony - PlayStation Vita",
+            "launchBoxPlatform": "Sony Playstation Vita",
+            "wikiTitle": "PlayStation_Vita",
             "enabled": false
         }
     ]
@@ -1705,7 +1997,7 @@ enum DefaultConfig {
 """###
 
     static func make() -> AppConfig {
-        // Wird vom Selbsttest geprüft; ein Fehler hier ist ein Fehler im JSON.
+        // Checked by the self-test; an error here is an error in the JSON.
         try! JSONDecoder().decode(AppConfig.self, from: Data(json.utf8))
     }
 }

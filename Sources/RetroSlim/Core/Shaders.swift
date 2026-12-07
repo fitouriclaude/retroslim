@@ -2,47 +2,34 @@ import Foundation
 
 /// Curated RetroArch shaders (Slang). Paths relative to …/RetroArch/shaders/shaders_slang.
 /// Shaders that aren't installed are hidden automatically.
-struct ShaderPreset: Identifiable, Hashable {
+struct ShaderPreset: Identifiable, Hashable, Decodable {
     let id: String
     let name: String
     let detail: String
     let path: String?          // nil = no shader
     let group: Kind
 
-    enum Kind: String, CaseIterable {
+    enum Kind: String, CaseIterable, Decodable {
         case none = "None"
         case crt = "CRT TV"
         case lcd = "Handheld display"
         case smooth = "HD smoothing"
+
+        /// In the catalog by case name (“crt”), not by label
+        init(from decoder: Decoder) throws {
+            let key = try decoder.singleValueContainer().decode(String.self)
+            switch key {
+            case "none": self = .none
+            case "crt": self = .crt
+            case "lcd": self = .lcd
+            case "smooth": self = .smooth
+            default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown shader group \(key)"))
+            }
+        }
     }
 
-    static let all: [ShaderPreset] = [
-        ShaderPreset(id: "none", name: "Off", detail: "Sharp, unprocessed pixels", path: nil, group: .none),
-        ShaderPreset(id: "crt-guest", name: "CRT Guest Advanced", detail: "Very realistic CRT look – recommended",
-                     path: "crt/crt-guest-advanced.slangp", group: .crt),
-        ShaderPreset(id: "crt-royale", name: "CRT Royale", detail: "Elaborate shadow mask with glow",
-                     path: "crt/crt-royale.slangp", group: .crt),
-        ShaderPreset(id: "crt-geom", name: "CRT Geom", detail: "Curved tube, like OpenEmu",
-                     path: "crt/crt-geom.slangp", group: .crt),
-        ShaderPreset(id: "crt-lottes", name: "CRT Lottes", detail: "Clear scanlines, vivid colors",
-                     path: "crt/crt-lottes.slangp", group: .crt),
-        ShaderPreset(id: "crt-easymode", name: "CRT Easymode", detail: "Subtle scanlines, very sharp",
-                     path: "crt/crt-easymode.slangp", group: .crt),
-        ShaderPreset(id: "zfast-crt", name: "zfast CRT", detail: "Light CRT look, very efficient",
-                     path: "crt/zfast-crt.slangp", group: .crt),
-        ShaderPreset(id: "lcd-grid", name: "LCD grid", detail: "Pixel grid like a handheld display",
-                     path: "handheld/lcd-grid-v2.slangp", group: .lcd),
-        ShaderPreset(id: "gb-pocket", name: "Game Boy Pocket", detail: "Original display with dot matrix",
-                     path: "handheld/gameboy-pocket.slangp", group: .lcd),
-        ShaderPreset(id: "gba-dot", name: "GBA dot matrix", detail: "Game Boy Advance display",
-                     path: "handheld/gameboy-advance-dot-matrix.slangp", group: .lcd),
-        ShaderPreset(id: "nds-grid", name: "DS-Display", detail: "LCD grid for Nintendo DS",
-                     path: "handheld/nds-lcd-grid-v2.slangp", group: .lcd),
-        ShaderPreset(id: "scalefx", name: "ScaleFX", detail: "Smooth edges, keeps detail",
-                     path: "edge-smoothing/scalefx/scalefx.slangp", group: .smooth),
-        ShaderPreset(id: "xbrz", name: "xBRZ", detail: "Softened pixel art",
-                     path: "edge-smoothing/xbrz/xbrz-freescale.slangp", group: .smooth),
-    ]
+    /// From the catalog “shaders” (Support/Catalogs/shaders.json, updatable)
+    static let all: [ShaderPreset] = CatalogStore.load("shaders", as: [ShaderPreset].self) ?? []
 
     static func find(_ id: String?) -> ShaderPreset? { all.first { $0.id == id } }
 

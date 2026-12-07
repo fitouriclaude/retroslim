@@ -1,7 +1,7 @@
 import Foundation
 
 /// Rewind and fast forward as held buttons (like OpenEmu): RetroArch rewinds as long as its hotkey is held.
-/// The network command REWIND only steps back a single frame, so the game bar cannot drive it.
+/// The network command REWIND only steps back a single frame – the bar sends it faster than frames come while ⏪ is held.
 /// L2 rewinds, R2 fast-forwards (keyboard: R / L) – both are unused by the rewind systems' cores.
 enum RetroArchHold {
     /// Button names for the bar, matching the controller family used last.

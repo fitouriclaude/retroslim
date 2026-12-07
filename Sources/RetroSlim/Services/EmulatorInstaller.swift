@@ -116,7 +116,7 @@ final class EmulatorInstaller {
         if Task.isCancelled { return }
         if let ra = store.config.emulators["retroarch"], LaunchPlanner.executable(inApp: ra.path) != nil,
            systems.contains(where: { $0.emulator == "retroarch" }) {
-            let cores = systems.filter { $0.emulator == "retroarch" }.compactMap(\.core)
+            let cores = systems.filter { $0.emulator == "retroarch" }.compactMap(\.core) + BiosFallback.extraCores(for: systems)
             await installCores(Array(Set(cores)).sorted(), store: store)
             if Task.isCancelled { return }
             await installAssets(key: "retroarch", store: store, force: false)
@@ -138,6 +138,7 @@ final class EmulatorInstaller {
             let appPath = try await Task.detached { try Self.installApp(from: file) }.value
             store.config.emulators[key]?.path = appPath.abbreviatingTilde
             store.save()
+            EmulatorHistory.record(emulator: key, appPath: appPath, source: url)
             states[key] = .done("Installed")
         } catch is CancellationError {
             states[key] = .failed("Cancelled")
@@ -199,23 +200,59 @@ final class EmulatorInstaller {
         states["assets"] = failed.isEmpty ? .done("Assets up to date") : .failed("Not loaded: \(failed.joined(separator: ", "))")
     }
 
-    /// Downloads with progress display (“Loading RetroArch … 120 / 480 MB”).
+    // MARK: Sizes before downloading
+
+    /// Size of the emulator's current release (looked up once, then remembered).
+    func size(emulator key: String, store: ConfigStore) -> Int64? {
+        let meterKey = "emulator:" + key
+        if let known = DownloadMeter.shared.size(forKey: meterKey) { return known }
+        guard let spec = store.config.emulators[key]?.install else { return nil }
+        DownloadMeter.shared.estimate(meterKey) {
+            guard let url = try? await Self.resolveDownloadURL(spec) else { return nil }
+            return await DownloadMeter.head(url)
+        }
+        return nil
+    }
+
+    /// Size of all given RetroArch cores together.
+    func size(cores: [String], store: ConfigStore) -> Int64? {
+        guard let template = store.config.emulators["retroarch"]?.coreUrlTemplate, !cores.isEmpty else { return nil }
+        let urls: [URL] = cores.compactMap { URL(string: template.replacingOccurrences(of: "{core}", with: $0)) }
+        return total("cores:" + cores.joined(separator: ","), urls)
+    }
+
+    /// Size of RetroArch's assets (menu fonts, icons …).
+    func sizeOfAssets(store: ConfigStore) -> Int64? {
+        let urls: [URL] = (store.config.emulators["retroarch"]?.assets ?? []).compactMap { URL(string: $0.url) }
+        return total("assets:retroarch", urls)
+    }
+
+    private func total(_ key: String, _ urls: [URL]) -> Int64? {
+        guard !urls.isEmpty else { return nil }
+        if let known = DownloadMeter.shared.size(forKey: key) { return known }
+        DownloadMeter.shared.estimate(key) {
+            var sum: Int64 = 0
+            for url in urls {
+                guard let bytes = await DownloadMeter.head(url) else { return nil }
+                sum += bytes
+            }
+            return sum
+        }
+        return nil
+    }
+
+    /// Downloads with progress display (“Loading RetroArch · 120 MB / 480 MB”).
     private func download(_ url: URL, label: String, key: String) async throws -> URL {
         states[key] = .working("Loading \(label) …")
         progress = 0
         let last = LastValue()
-        return try await Self.download(url) { [weak self] done, total in
+        return try await Self.download(url, meterKey: "installer:" + key) { [weak self] done, total in
             let mb = Int(done / 1_000_000)
             guard last.swap(mb) != mb else { return }
             Task { @MainActor in
                 guard let self else { return }
-                if total > 0 {
-                    self.progress = Double(done) / Double(total)
-                    self.states[key] = .working("Loading \(label) … \(mb) / \(Int(total / 1_000_000)) MB")
-                } else {
-                    self.progress = nil
-                    self.states[key] = .working("Loading \(label) … \(mb) MB")
-                }
+                self.progress = total > 0 ? Double(done) / Double(total) : nil
+                self.states[key] = .working("Loading \(label) · \(Bytes.progress(done, total))")
             }
         }
     }
@@ -271,6 +308,7 @@ final class EmulatorInstaller {
             if let link = matches(pattern, in: html).first, let url = URL(string: link, relativeTo: page)?.absoluteURL {
                 return url
             }
+            if let fallback = spec.fallbackUrl.flatMap({ URL(string: $0) }) { return fallback }
             throw SimpleError("Download link not found on \(page.host ?? "the page").")
         case "versioned":
             if let listURL = spec.versionsUrl.flatMap({ URL(string: $0) }), let pattern = spec.versionPattern, let template = spec.urlTemplate {
@@ -290,7 +328,22 @@ final class EmulatorInstaller {
     }
 
     /// Download with progress; cancellable; the file keeps its extension.
-    nonisolated static func download(_ url: URL, progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }) async throws -> URL {
+    /// `meterKey`: the download shows up in `DownloadMeter` under that key (“203 MB / 1.6 GB”).
+    nonisolated static func download(_ url: URL, meterKey: String? = nil,
+                                     progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }) async throws -> URL {
+        guard let meterKey else { return try await plainDownload(url, progress: progress) }
+        await MainActor.run { DownloadMeter.shared.begin(meterKey) }
+        do {
+            let file = try await plainDownload(url, progress: DownloadMeter.reporter(meterKey, url: url, also: progress))
+            await MainActor.run { DownloadMeter.shared.finish(meterKey) }
+            return file
+        } catch {
+            await MainActor.run { DownloadMeter.shared.finish(meterKey) }
+            throw error
+        }
+    }
+
+    private nonisolated static func plainDownload(_ url: URL, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL {
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.setValue("RetroSlim/2.0 (macOS)", forHTTPHeaderField: "User-Agent")
         let delegate = DownloadDelegate(progress: progress)

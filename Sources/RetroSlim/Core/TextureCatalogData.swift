@@ -1,12 +1,12 @@
-// Automatisch erzeugt aus Support/textures.json – nicht von Hand bearbeiten.
+// Generated from Support/textures.json – do not edit by hand.
 enum TextureCatalogData {
     static let json = ###"""
 {
   "hinweise": [
-    "HD-Texturen-Katalog. Jeder Eintrag: Spiel (match = Titel ohne Sonderzeichen), Spiel-IDs je Region, Download, Inhalt im Archiv, Ziel.",
-    "contentFolder = Ordnername im Archiv, contentMarker = Datei, deren Ordner der Inhalt ist; sonst Archivwurzel (Hüllordner werden übersprungen).",
-    "target wird relativ zum Texturordner des Emulators angelegt; {id} = erkannte Spiel-ID.",
-    "Eigene Einträge: Datei textures.json in ~/Library/Application Support/RetroSlim/ anlegen (gleiches Format), sie ergänzt diesen Katalog."
+    "HD texture catalog. Each entry: game (match = title without special characters), game IDs per region, download, archive content, target.",
+    "contentFolder = folder name in the archive, contentMarker = file whose folder is the content; otherwise archive root (wrapper folders are skipped).",
+    "target is created relative to the emulator’s texture folder; {id} = detected game ID.",
+    "Custom entries: create textures.json in ~/Library/Application Support/RetroSlim/ (same format); it extends this catalog."
   ],
   "emulators": {
     "pcsx2": {
@@ -126,11 +126,11 @@ enum TextureCatalogData {
       "download": "https://github.com/sethvm/WipEout-Fusion-HD-Texture-Pack/archive/refs/heads/master.zip",
       "contentFolder": "replacements",
       "target": "{id}/replacements",
-      "note": "Schriften, Menüs, Schiffe und Werbetafeln in HD."
+      "note": "Fonts, menus, ships and billboards in HD."
     },
     {
       "id": "mgs2-hd-ui",
-      "title": "Metal Gear Solid 2 – HD-Oberfläche",
+      "title": "Metal Gear Solid 2 – HD interface",
       "system": "ps2",
       "emulator": "pcsx2",
       "match": [
@@ -143,7 +143,7 @@ enum TextureCatalogData {
       "page": "https://github.com/NathanHigley/MGS2-HD-UI",
       "download": "https://github.com/NathanHigley/MGS2-HD-UI/archive/refs/heads/main.zip",
       "target": "{id}/replacements",
-      "note": "Menüs, Codec, Radar und Anzeigen aus der HD Collection. Für die US-Fassung (SLUS-20554)."
+      "note": "Menus, codec, radar and HUD from the HD Collection. For the US version (SLUS-20554)."
     },
     {
       "id": "gta-sa-hd",
@@ -163,7 +163,7 @@ enum TextureCatalogData {
       "sizeMB": 513,
       "contentFolder": "replacements",
       "target": "{id}/replacements",
-      "note": "Über 6000 Texturen hochskaliert: Landschaft, Figuren, CJ. Für die US-Fassung (SLUS-20946)."
+      "note": "Over 6000 textures upscaled: landscape, characters, CJ. For the US version (SLUS-20946)."
     },
     {
       "id": "sms-uhd",
@@ -181,7 +181,7 @@ enum TextureCatalogData {
       "download": "https://github.com/qashto/Super_Mario_Sunshine_UHD_Texture_Pack/releases/download/2.1.1/GMS_1080.zip",
       "sizeMB": 149,
       "target": "{id}",
-      "note": "Komplettes Spiel neu texturiert, 1080p-Fassung."
+      "note": "Whole game retextured, 1080p version."
     },
     {
       "id": "kirby-air-ride",
@@ -199,7 +199,7 @@ enum TextureCatalogData {
       "download": "https://github.com/qashto/Kirby_Air_Ride_UHD_Texture_Pack/archive/refs/heads/main.zip",
       "contentFolder": "GKY",
       "target": "{id}",
-      "note": "Stadt, HUD und Menüs des City-Trial-Modus."
+      "note": "City, HUD and menus of the City Trial mode."
     },
     {
       "id": "mkwii-reloaded",
@@ -217,7 +217,7 @@ enum TextureCatalogData {
       "download": "https://github.com/GhostlyDark/MKWii-Reloaded/archive/refs/heads/master.zip",
       "contentFolder": "MKWii Reloaded (PNG)",
       "target": "{id}",
-      "note": "Figuren, Strecken und Menüs in HD."
+      "note": "Characters, tracks and menus in HD."
     },
     {
       "id": "sm64-reloaded",
@@ -235,7 +235,7 @@ enum TextureCatalogData {
       "download": "https://github.com/GhostlyDark/SM64-Reloaded/archive/refs/heads/master.zip",
       "contentFolder": "SUPER MARIO 64",
       "target": "{id}",
-      "note": "Das ganze Spiel in HD. RetroSlim startet das Spiel dafür automatisch mit GLideN64 (OpenGL). Großer Download."
+      "note": "The whole game in HD. RetroSlim automatically launches it with GLideN64 (OpenGL) for this. Large download."
     },
     {
       "id": "tekken6-hd",
@@ -253,7 +253,7 @@ enum TextureCatalogData {
       "download": "https://github.com/kharij/Tekken-6-HD-Texture-Pack/archive/refs/heads/master.zip",
       "contentMarker": "textures.ini",
       "target": "{id}",
-      "note": "Alle Stages in HD. Für die US-Fassung."
+      "note": "All stages in HD. For the US version."
     },
     {
       "id": "patapon3-hd",
@@ -274,7 +274,7 @@ enum TextureCatalogData {
       "download": "https://github.com/Lin-zl522/Patapon-3-HD-Texture-Pack/archive/refs/heads/main.zip",
       "contentMarker": "textures.ini",
       "target": "{id}",
-      "note": "Fast alle Texturen des Spiels, viele von Hand überarbeitet."
+      "note": "Almost all of the game’s textures, many reworked by hand."
     },
     {
       "id": "fft-wotl",
@@ -294,11 +294,11 @@ enum TextureCatalogData {
       "download": "https://github.com/Zodi-ark/Final-Fantasy-Tactics-The-War-of-the-Lions-Texture-Pack/archive/refs/heads/main.zip",
       "contentMarker": "textures.ini",
       "target": "{id}",
-      "note": "Menüs, Symbole, Weltkarte und Kampf-Oberfläche neu gezeichnet. Großer Download."
+      "note": "Menus, icons, world map and battle UI redrawn. Large download."
     },
     {
       "id": "mgs-peacewalker",
-      "title": "Metal Gear Solid: Peace Walker – Titel & Menüs",
+      "title": "Metal Gear Solid: Peace Walker – title & menus",
       "system": "psp",
       "emulator": "ppsspp",
       "match": [
@@ -313,7 +313,7 @@ enum TextureCatalogData {
       "download": "https://github.com/AkiraJkr/Metal-Gear-Solid-Peace-Walker-HD-Textures/archive/refs/heads/master.zip",
       "contentMarker": "textures.ini",
       "target": "{id}",
-      "note": "Kleines Paket: Titelbild und einige Menüs."
+      "note": "Small pack: title screen and some menus."
     },
     {
       "id": "wipeout-pure",
@@ -333,7 +333,7 @@ enum TextureCatalogData {
       "download": "https://github.com/reTokyo/WipEout-Pure-HD-Texture-Pack/archive/refs/heads/master.zip",
       "contentMarker": "textures.ini",
       "target": "{id}",
-      "note": "Schriften, Menüs, Werbetafeln und Strecken."
+      "note": "Fonts, menus, billboards and tracks."
     }
   ]
 }

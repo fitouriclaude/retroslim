@@ -2,7 +2,8 @@
 """Embeds the JSON resources in the code (one source of truth):
    Support/default-config.json -> Core/DefaultConfig.swift
    Support/Skins/*.json        -> DesignSystem/BuiltInSkins.swift
-   Support/textures.json       -> Core/TextureCatalogData.swift"""
+   Support/textures.json       -> Core/TextureCatalogData.swift
+   Support/Catalogs/*.json     -> Core/BuiltInCatalogs.swift (updatable catalogs, see CatalogStore)"""
 import json, pathlib, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -61,6 +62,27 @@ enum TextureCatalogData {{
 }}
 ''', encoding="utf-8")
 
+# Updatable catalogs: {"catalog": name, "version": n, "items": …} – a newer copy in
+# Application Support/RetroSlim/Catalogs replaces the built-in one (CatalogStore)
+catalogs = []
+for path in sorted((root / "Support" / "Catalogs").glob("*.json")):
+    text = path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    for key in ("catalog", "version", "items"):
+        if key not in data:
+            sys.exit(f"Catalogs/{path.name}: field '{key}' missing")
+    if data["catalog"] != path.stem:
+        sys.exit(f"Catalogs/{path.name}: 'catalog' must be '{path.stem}'")
+    catalogs.append((path.stem, text))
+catalog_entries = ",\n        ".join(f'"{name}": {raw(text)}' for name, text in catalogs)
+(src / "Core" / "BuiltInCatalogs.swift").write_text(f'''// Generated from Support/Catalogs/*.json – do not edit by hand.
+enum BuiltInCatalogs {{
+    static let json: [String: String] = [
+        {catalog_entries}
+    ]
+}}
+''', encoding="utf-8")
+
 # Local keys (never in the repository): Support/local-secrets.json -> Core/LocalSecrets.swift
 secrets_file = root / "Support" / "local-secrets.json"
 secrets = json.loads(secrets_file.read_text(encoding="utf-8")) if secrets_file.exists() else {}
@@ -75,4 +97,4 @@ enum LocalSecrets {{
 }}
 ''', encoding="utf-8")
 
-print(f"OK: DefaultConfig.swift, BuiltInSkins.swift ({len(skins)} Skins), TextureCatalogData.swift ({len(catalog['packs'])} Pakete), LocalSecrets.swift")
+print(f"OK: DefaultConfig.swift, BuiltInSkins.swift ({len(skins)} Skins), TextureCatalogData.swift ({len(catalog['packs'])} Pakete), BuiltInCatalogs.swift ({len(catalogs)} Kataloge), LocalSecrets.swift")

@@ -99,6 +99,20 @@ enum PageScroller {
         }
     }
 
+    /// Scrolls the page (outermost vertical scroll view right of the sidebar) back to the top.
+    static func scrollToTop() {
+        guard let window, let content = window.contentView else { return }
+        let point = NSPoint(x: content.bounds.midX + 150, y: content.bounds.midY)
+        let vertical = scrollViews(at: point, in: window).filter { sv in
+            guard let doc = sv.documentView else { return false }
+            return doc.frame.height > sv.contentView.bounds.height + 1
+        }
+        guard let sv = vertical.last, let doc = sv.documentView else { return }
+        let inset: CGFloat = sv.contentView.contentInsets.top
+        let top: CGFloat = doc.isFlipped ? -inset : doc.frame.height - sv.contentView.bounds.height + inset
+        animate(sv, to: NSPoint(x: sv.contentView.bounds.origin.x, y: top))
+    }
+
     private static func animate(_ sv: NSScrollView, to origin: NSPoint) {
         let clip = sv.contentView
         NSAnimationContext.runAnimationGroup { context in
@@ -126,14 +140,80 @@ enum PageScroller {
     }
 }
 
-/// Remembers the launcher window for the controller focus.
+/// Remembers the launcher window for the controller focus and lets the page colour run under the
+/// title bar (otherwise full screen shows a black strip above the content).
 struct MainWindowReader: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        DispatchQueue.main.async { PageScroller.mainWindow = view.window }
+        DispatchQueue.main.async { Self.adopt(view.window) }
         return view
     }
     func updateNSView(_ nsView: NSView, context: Context) {
-        if PageScroller.mainWindow == nil { DispatchQueue.main.async { PageScroller.mainWindow = nsView.window } }
+        DispatchQueue.main.async { Self.adopt(nsView.window) }
+    }
+
+    @MainActor private static func adopt(_ window: NSWindow?) {
+        guard let window else { return }
+        if PageScroller.mainWindow == nil {
+            PageScroller.mainWindow = window
+            moveToBuiltInScreenIfAsked(window)
+        }
+        window.titlebarAppearsTransparent = true
+        window.styleMask.insert(.fullSizeContentView)
+        window.titlebarSeparatorStyle = .none
+        window.backgroundColor = NSColor(Theme.page)
+    }
+
+    @MainActor private static func moveToBuiltInScreenIfAsked(_ window: NSWindow) { BuiltInScreenPin.move(window) }
+}
+
+/// Test launches (environment `RETROSLIM_SCREEN=builtin`) keep every app window (main window, Settings,
+/// game bar, panels) on the Mac's built-in display, so an external monitor stays free. Normal launches keep
+/// the remembered positions.
+@MainActor enum BuiltInScreenPin {
+    static let isActive: Bool = ProcessInfo.processInfo.environment["RETROSLIM_SCREEN"] == "builtin"
+    private static var observers: [NSObjectProtocol] = []
+
+    static func install() {
+        guard isActive, observers.isEmpty else { return }
+        let names: [Notification.Name] = [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification,
+                                          NSWindow.didChangeScreenNotification]
+        observers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                guard let window = note.object as? NSWindow else { return }
+                MainActor.assumeIsolated { move(window) }
+            }
+        }
+        for window in NSApp.windows where window.isVisible { move(window) }
+    }
+
+    static var builtInScreen: NSScreen? {
+        NSScreen.screens.first { screen in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+            return CGDisplayIsBuiltin(CGDirectDisplayID(number.uint32Value)) != 0
+        }
+    }
+
+    /// The built-in screen during test launches, otherwise the given screen.
+    static func preferred(_ screen: NSScreen?) -> NSScreen? { isActive ? (builtInScreen ?? screen) : screen }
+
+    /// Screen of RetroSlim's own frontmost window – where a game starts. `NSScreen.main` follows the key window,
+    /// which may be a panel, the curtain or nothing at all (then macOS reports the other display).
+    static var appScreen: NSScreen? { preferred(appWindow?.screen ?? NSScreen.main) }
+
+    /// RetroSlim's own frontmost normal window (not the curtain, a panel or the game bar).
+    static var appWindow: NSWindow? {
+        NSApp.orderedWindows.first { $0.isVisible && $0.level == .normal && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
+    }
+
+    static func move(_ window: NSWindow) {
+        guard isActive, let screen = builtInScreen, window.screen != screen,
+              !window.styleMask.contains(.fullScreen) else { return }
+        let area = screen.visibleFrame
+        var frame = window.frame
+        frame.size.width = min(frame.width, area.width - 40)
+        frame.size.height = min(frame.height, area.height - 40)
+        frame.origin = NSPoint(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2)
+        window.setFrame(frame, display: true)
     }
 }

@@ -5,14 +5,10 @@ import Observation
 @MainActor @Observable
 final class UserDataStore {
     var stats: [String: GameStats] = [:]
-    private let url = AppPaths.support.appendingPathComponent("userdata.json")
+    private let file = JSONFileStore<[String: GameStats]>.support("userdata.json", dates: .iso8601)
 
     init() {
-        if let data = try? Data(contentsOf: url) {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            stats = (try? decoder.decode([String: GameStats].self, from: data)) ?? [:]
-        }
+        stats = file.load() ?? [:]
     }
 
     func stats(_ id: String) -> GameStats { stats[id] ?? GameStats() }
@@ -64,12 +60,7 @@ final class UserDataStore {
 
     func persist() { save() }
 
-    private func save() {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(stats).write(to: url, options: .atomic)
-    }
+    private func save() { file.save(stats) }
 
     static func formatPlaytime(_ seconds: Double) -> String {
         let minutes = Int(seconds / 60)

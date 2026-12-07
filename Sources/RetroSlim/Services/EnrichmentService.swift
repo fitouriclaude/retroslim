@@ -22,19 +22,11 @@ final class EnrichmentService {
 
     var progress: Double { total == 0 ? 0 : Double(done) / Double(total) }
 
-    static var attemptedFile: URL { AppPaths.support.appendingPathComponent("enrichment-attempted.json") }
+    nonisolated static var attemptedFile: JSONFileStore<[String]> { .support("enrichment-attempted.json") }
 
-    private static func loadAttempted() -> Set<String> {
-        guard let data = try? Data(contentsOf: attemptedFile),
-              let list = try? JSONDecoder().decode([String].self, from: data) else { return [] }
-        return Set(list)
-    }
+    private static func loadAttempted() -> Set<String> { Set(attemptedFile.load() ?? []) }
 
-    private func saveAttempted() {
-        guard let data = try? JSONEncoder().encode(Array(attempted).sorted()) else { return }
-        try? FileManager.default.createDirectory(at: Self.attemptedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: Self.attemptedFile, options: .atomic)
-    }
+    private func saveAttempted() { Self.attemptedFile.save(Array(attempted).sorted()) }
 
     /// After every scan: only load games that were never tried. A running pass is not restarted.
     /// `force` (Settings → “Fill in missing”): retry everything missing.
@@ -42,7 +34,7 @@ final class EnrichmentService {
         if isRunning && !force { return }
         task?.cancel()
         isRunning = false
-        if force { attempted.removeAll() }
+        if force || CoverService.migrateSourcesIfNeeded() { attempted.removeAll() }
         let systems = Dictionary(config.systems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let covers = config.covers
         let metadata = config.metadata
@@ -58,6 +50,7 @@ final class EnrichmentService {
                     let coverMissing = !fm.fileExists(atPath: cover.path)
                         && !fm.fileExists(atPath: cover.appendingPathExtension("miss").path)
                         && CoverService.localCover(for: game) == nil
+                        && ManualCover.url(for: game) == nil
                     guard metadata.enabled else { return coverMissing }
                     let info = MetadataService.file(for: game)
                     let missMarked = fm.fileExists(atPath: info.appendingPathExtension("miss").path)
@@ -72,7 +65,12 @@ final class EnrichmentService {
             guard !pending.isEmpty else { saveAttempted(); return }
 
             isRunning = true
-            phase = "Covers & info"
+            var needsLaunchBox = false
+            if covers.sources.contains("launchbox") {
+                let ready = await LaunchBoxIndex.shared.isReady
+                needsLaunchBox = !ready
+            }
+            phase = needsLaunchBox ? "Covers & info (first run: loading the LaunchBox database, a few minutes)" : "Covers & info"
             total = pending.count
             done = 0
             var index = 0

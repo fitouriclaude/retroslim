@@ -1,0 +1,98 @@
+{
+  "catalog": "shaders",
+  "version": 1,
+  "updated": "2026-12-07",
+  "items": [
+    {
+      "id": "none",
+      "name": "Off",
+      "detail": "Sharp, unprocessed pixels",
+      "path": null,
+      "group": "none"
+    },
+    {
+      "id": "crt-guest",
+      "name": "CRT Guest Advanced",
+      "detail": "Very realistic CRT look – recommended",
+      "path": "crt/crt-guest-advanced.slangp",
+      "group": "crt"
+    },
+    {
+      "id": "crt-royale",
+      "name": "CRT Royale",
+      "detail": "Elaborate shadow mask with glow",
+      "path": "crt/crt-royale.slangp",
+      "group": "crt"
+    },
+    {
+      "id": "crt-geom",
+      "name": "CRT Geom",
+      "detail": "Curved tube, like OpenEmu",
+      "path": "crt/crt-geom.slangp",
+      "group": "crt"
+    },
+    {
+      "id": "crt-lottes",
+      "name": "CRT Lottes",
+      "detail": "Clear scanlines, vivid colors",
+      "path": "crt/crt-lottes.slangp",
+      "group": "crt"
+    },
+    {
+      "id": "crt-easymode",
+      "name": "CRT Easymode",
+      "detail": "Subtle scanlines, very sharp",
+      "path": "crt/crt-easymode.slangp",
+      "group": "crt"
+    },
+    {
+      "id": "zfast-crt",
+      "name": "zfast CRT",
+      "detail": "Light CRT look, very efficient",
+      "path": "crt/zfast-crt.slangp",
+      "group": "crt"
+    },
+    {
+      "id": "lcd-grid",
+      "name": "LCD grid",
+      "detail": "Pixel grid like a handheld display",
+      "path": "handheld/lcd-grid-v2.slangp",
+      "group": "lcd"
+    },
+    {
+      "id": "gb-pocket",
+      "name": "Game Boy Pocket",
+      "detail": "Original display with dot matrix",
+      "path": "handheld/gameboy-pocket.slangp",
+      "group": "lcd"
+    },
+    {
+      "id": "gba-dot",
+      "name": "GBA dot matrix",
+      "detail": "Game Boy Advance display",
+      "path": "handheld/gameboy-advance-dot-matrix.slangp",
+      "group": "lcd"
+    },
+    {
+      "id": "nds-grid",
+      "name": "DS-Display",
+      "detail": "LCD grid for Nintendo DS",
+      "path": "handheld/nds-lcd-grid-v2.slangp",
+      "group": "lcd"
+    },
+    {
+      "id": "scalefx",
+      "name": "ScaleFX",
+      "detail": "Smooth edges, keeps detail",
+      "path": "edge-smoothing/scalefx/scalefx.slangp",
+      "group": "smooth"
+    },
+    {
+      "id": "xbrz",
+      "name": "xBRZ",
+      "detail": "Softened pixel art",
+      "path": "edge-smoothing/xbrz/xbrz-freescale.slangp",
+      "group": "smooth"
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+{
+  "catalog": "news-feeds",
+  "version": 1,
+  "updated": "2026-12-07",
+  "items": {
+    "feeds": [
+      {
+        "id": "timeextension",
+        "name": "Time Extension",
+        "url": "https://www.timeextension.com/feeds/latest",
+        "category": "retro"
+      },
+      {
+        "id": "atariage",
+        "name": "AtariAge",
+        "url": "https://atariage.com/news/rss.php",
+        "category": "homebrew"
+      },
+      {
+        "id": "indieretronews",
+        "name": "Indie Retro News",
+        "url": "https://www.indieretronews.com/feeds/posts/default?alt=rss",
+        "category": "homebrew"
+      },
+      {
+        "id": "nesdev",
+        "name": "NESdev",
+        "url": "https://forums.nesdev.org/app.php/feed/news",
+        "category": "homebrew"
+      },
+      {
+        "id": "vghf",
+        "name": "Video Game History Foundation",
+        "url": "https://gamehistory.org/feed/",
+        "category": "history"
+      },
+      {
+        "id": "gamingalexandria",
+        "name": "Gaming Alexandria",
+        "url": "https://www.gamingalexandria.com/wp/feed/",
+        "category": "history"
+      },
+      {
+        "id": "obscuritory",
+        "name": "The Obscuritory",
+        "url": "https://www.obscuritory.com/feed/",
+        "category": "history"
+      },
+      {
+        "id": "gamesthatwerent",
+        "name": "Games That Weren't",
+        "url": "https://www.gamesthatwerent.com/feed/",
+        "category": "history"
+      },
+      {
+        "id": "unseen64",
+        "name": "Unseen64",
+        "url": "https://www.unseen64.net/feed/",
+        "category": "history"
+      },
+      {
+        "id": "shmuplations",
+        "name": "Shmuplations",
+        "url": "https://shmuplations.com/feed/",
+        "category": "history"
+      },
+      {
+        "id": "digitalantiquarian",
+        "name": "The Digital Antiquarian",
+        "url": "https://www.filfre.net/feed/",
+        "category": "history"
+      },
+      {
+        "id": "hg101",
+        "name": "Hardcore Gaming 101",
+        "url": "https://www.hardcoregaming101.net/feed/",
+        "category": "history"
+      },
+      {
+        "id": "arcadeblogger",
+        "name": "Arcade Blogger",
+        "url": "https://www.arcadeblogger.com/feed/",
+        "category": "history"
+      },
+      {
+        "id": "retrorgb",
+        "name": "RetroRGB",
+        "url": "https://www.retrorgb.com/feed",
+        "category": "mods"
+      },
+      {
+        "id": "hackaday-retro",
+        "name": "Hackaday Retro",
+        "url": "https://hackaday.com/category/retrocomputing/feed/",
+        "category": "mods"
+      },
+      {
+        "id": "nicole-express",
+        "name": "Nicole Express",
+        "url": "https://nicole.express/feed.xml",
+        "category": "mods"
+      },
+      {
+        "id": "dolphin",
+        "name": "Dolphin",
+        "url": "https://dolphin-emu.org/blog/feeds/",
+        "category": "emulation"
+      },
+      {
+        "id": "mame",
+        "name": "MAME",
+        "url": "https://www.mamedev.org/?feed=rss2",
+        "category": "emulation"
+      },
+      {
+        "id": "libretro",
+        "name": "Libretro",
+        "url": "https://www.libretro.com/index.php/feed/",
+        "category": "emulation"
+      }
+    ],
+    "retired": [
+      "retrododo"
+    ]
+  }
+}

@@ -18,7 +18,7 @@ enum SectionPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .home: return "Home"
-        case .homebrew: return "Homebrew"
+        case .homebrew: return "Free games"
         case .news: return "Retronews"
         case .top100: return "Top 100"
         case .system: return "System pages"
@@ -29,7 +29,8 @@ enum SectionPage: String, CaseIterable, Identifiable {
     var hint: String {
         switch self {
         case .home: return "Hero and greeting always stay on top."
-        case .homebrew, .news, .top100: return "Heading and “Refresh” always stay on top."
+        case .homebrew: return "Discover tab of Free games. Heading and tabs always stay on top."
+        case .news, .top100: return "Heading and “Refresh” always stay on top."
         case .system: return "Applies to all consoles. Heading and logo always stay on top."
         case .detail: return "“Overview” tab of the game page (cheats and save states have their own tabs). Title, cover and Play bar stay on top."
         }
@@ -44,22 +45,21 @@ enum SectionPage: String, CaseIterable, Identifiable {
             return HomeSection.allCases.map { PageSectionInfo(id: $0.rawValue, title: $0.title, detail: $0.detail, icon: $0.icon, tint: $0.tint) }
         case .homebrew:
             return [
-                PageSectionInfo(id: "hero", title: "Hero", detail: "Rotating highlights, large", icon: "photo.fill", tint: .blue),
-                PageSectionInfo(id: "added", title: "Recently added", detail: "New in the catalog since the last check", icon: "plus.circle.fill", tint: .green),
-                PageSectionInfo(id: "highlights", title: "Highlights", detail: "Gems of the scene", icon: "star.fill", tint: .orange),
-                PageSectionInfo(id: "newest", title: "Just released", detail: "Fresh from the homebrew workshop", icon: "sparkles", tint: .teal),
-                PageSectionInfo(id: "platforms", title: "By system", detail: "One row each for GB, GBC, GBA and NES", icon: "square.grid.2x2.fill", tint: .indigo),
-                PageSectionInfo(id: "news", title: "Homebrew-News", detail: "Stories from the homebrew scene", icon: "newspaper.fill", tint: .red),
+                PageSectionInfo(id: "spotlight", title: "Spotlight", detail: "One hand-picked game at a time, large", icon: "sparkles.tv.fill", tint: .teal),
+                PageSectionInfo(id: "systems", title: "Systems", detail: "Consoles with free games, engine and ready status", icon: "square.stack.3d.up.fill", tint: .green),
+                PageSectionInfo(id: "fresh", title: "Fresh releases", detail: "The newest games, one row", icon: "clock.fill", tint: .blue),
             ]
         case .news:
             return [
-                PageSectionInfo(id: "top", title: "Top stories", detail: "The three latest, large", icon: "star.square.fill", tint: .orange),
+                PageSectionInfo(id: "top", title: "Top stories", detail: "Magazine front: one lead, eight more", icon: "star.square.fill", tint: .orange),
+                PageSectionInfo(id: "deepcuts", title: "Deep cuts", detail: "Preservation, prototypes and long reads (on “All”)", icon: "archivebox.fill", tint: .yellow),
+                PageSectionInfo(id: "homebrew", title: "Homebrew scene", detail: "New games for old hardware (on “All”)", icon: "hammer.fill", tint: .purple),
                 PageSectionInfo(id: "latest", title: "Latest stories", detail: "All other stories as cards", icon: "square.grid.2x2.fill", tint: .blue),
             ]
         case .top100:
             return [
                 PageSectionInfo(id: "filter", title: "Filter", detail: "Systems and “Only my collection”", icon: "line.3.horizontal.decrease.circle.fill", tint: .gray),
-                PageSectionInfo(id: "list", title: "Top list", detail: "The 100 best games", icon: "trophy.fill", tint: .orange),
+                PageSectionInfo(id: "list", title: "Top list", detail: "The 100 best games", icon: "list.number", tint: .orange),
             ]
         case .system:
             return [

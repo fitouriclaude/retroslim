@@ -286,7 +286,7 @@ struct ControllerSettingsPage: View {
             .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .themePage()
+        .themePage(shared: true)
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

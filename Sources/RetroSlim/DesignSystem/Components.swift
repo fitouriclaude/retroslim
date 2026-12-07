@@ -204,7 +204,7 @@ struct GameArt: View {
             image = nil
             guard let system = store.system(game.systemId) else { onResult?(false); return }
             if let found = await CoverService.shared.artURL(for: game, system: system, kind: kind),
-               let loaded = NSImage(contentsOf: found) {
+               let loaded = await ImageLoader.shared.image(found, maxPixel: 1600) {
                 withAnimation(.easeOut(duration: 0.3)) { image = loaded }
                 onResult?(true)
             } else {
@@ -266,19 +266,67 @@ struct SystemLogoPanel: View {
     let system: SystemConfig
     var radius: CGFloat = 16
     var padding: CGFloat = 14
+    /// Extra room left and right, so wide logos don't run into the edges of a flat panel
+    var sideInset: CGFloat = 0
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let dark: Bool = colorScheme == .dark
+        let fill: Color = dark ? Color.white.opacity(0.045) : Color.black.opacity(0.035)
+        let stroke: Color = dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06)
         SystemLogo(system: system, padding: padding)
-            .background(colorScheme == .dark ? Color.white.opacity(0.045) : Color.black.opacity(0.035), in: shape)
-            .overlay(shape.strokeBorder(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06), lineWidth: 0.5))
+            .padding(.horizontal, sideInset)
+            .background(fill, in: shape)
+            .overlay(shape.strokeBorder(stroke, lineWidth: 0.5))
     }
 }
 
 // MARK: - Game tile
 
+/// Small marks next to a tile's title (3D boxes): achievements and favourite; on hover the play button
+/// takes their place – one fixed slot, so nothing in the row moves.
+struct TileMarks: View {
+    @Environment(UserDataStore.self) private var userData
+    @Environment(\.gameActions) private var actions
+    let game: Game
+    var showPlay = false
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            HStack(spacing: 8) {
+                if let b = AchievementService.shared.badge(for: game), b.1 > 0, b.0 > 0 {
+                    Image(systemName: "trophy.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(b.0 >= b.1 ? Color(red: 1, green: 0.8, blue: 0.3) : Theme.secondaryText)
+                        .help("\(b.0) of \(b.1) achievements")
+                }
+                if userData.isFavorite(game.id) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.calm ? Theme.accent : Color.pink)
+                }
+            }
+            .opacity(showPlay ? 0 : 1)
+            Button { actions.play(game) } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 26, height: 26)
+                    .background(Theme.accent, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Play")
+            .opacity(showPlay ? 1 : 0)
+            .allowsHitTesting(showPlay)
+        }
+        .frame(minWidth: 26, alignment: .trailing)
+        .animation(.easeOut(duration: 0.15), value: showPlay)
+    }
+}
+
 struct GameTile: View {
     @Environment(UserDataStore.self) private var userData
+    @Environment(LibraryStore.self) private var library
     @Environment(\.gameActions) private var actions
     @Environment(ControllerManager.self) private var controller
     let game: Game
@@ -288,20 +336,7 @@ struct GameTile: View {
     @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            flatCover
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(game.title)
-                    .font(Theme.font(14, .semibold))
-                    .lineLimit(2)
-                Text(subtitle ?? " ")
-                    .font(Theme.font(12))
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 2)
-        }
+        tileContent
         .zIndex(hovering || isSelected ? 1 : 0)
         .animation(.spring(response: 0.3, dampingFraction: 0.72), value: hovering)
         .animation(.spring(response: 0.3, dampingFraction: 0.72), value: isSelected)
@@ -319,17 +354,77 @@ struct GameTile: View {
         .help(game.fileName)
     }
 
-    private var flatCover: some View {
-            Color.clear
-                .aspectRatio(0.75, contentMode: .fit)
-                .overlay { CoverArt(game: game) }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                        .strokeBorder(isSelected ? Theme.blue : Color.black.opacity(0.06), lineWidth: isSelected ? 3 : 0.5)
+    @ViewBuilder private var tileContent: some View {
+        if Theme.boxes3D { card } else { classic }
+    }
+
+    private var classic: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            flatCover
+            VStack(alignment: .leading, spacing: 2) {
+                Text(game.title)
+                    .font(Theme.font(15, .semibold))
+                    .lineLimit(2)
+                Text(subtitle ?? " ")
+                    .font(Theme.font(12.5))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    /// 3D boxes: every game in the same quiet card – square stage for the box (portrait and landscape boxes
+    /// get about the same visual weight), then one tidy text row: title, year · genre, marks on the right.
+    private var card: some View {
+        let lit: Bool = hovering || isSelected
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            flatCover
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
+            Rectangle().fill(Theme.text.opacity(0.06)).frame(height: 1)
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(game.title)
+                        .font(Theme.font(14, .semibold))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    Text(subtitle ?? " ")
+                        .font(Theme.font(12, .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
                 }
-                .overlay(alignment: .topTrailing) {
-                    if userData.isFavorite(game.id) {
+                .frame(maxWidth: .infinity, alignment: .leading)
+                TileMarks(game: game, showPlay: lit)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+        }
+        .background(shape.fill(Theme.text.opacity(lit ? 0.07 : 0.035)))
+        .overlay(shape.strokeBorder(isSelected ? Theme.accent.opacity(0.7) : Theme.text.opacity(lit ? 0.12 : 0.06), lineWidth: 1))
+        .clipShape(shape)
+        .overlay(alignment: .topTrailing) { ribbon }
+    }
+
+    /// Top 100 bookmark, hanging from the top edge, a little in from the right
+    @ViewBuilder private var ribbon: some View {
+        if let rank = TopRank.rank(of: game, in: library) {
+            TopRibbon(rank: rank)
+                .padding(.trailing, 16)
+                .offset(y: -2)
+        }
+    }
+
+    private var flatCover: some View {
+            // The Top 100 ribbon takes the top right corner – the favorite heart moves to the left then
+            let ranked: Bool = TopRank.rank(of: game, in: library) != nil
+            return Color.clear
+                .aspectRatio(Theme.boxes3D ? 1 : 0.75, contentMode: .fit)
+                .overlay { TileFace(game: game, selected: isSelected) }
+                .overlay(alignment: ranked ? .topLeading : .topTrailing) {
+                    if userData.isFavorite(game.id) && !Theme.boxes3D {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
@@ -340,15 +435,35 @@ struct GameTile: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if hovering || isSelected {
+                    if (hovering || isSelected) && !Theme.boxes3D {
                         PlayCircleButton { actions.play(game) }
                             .padding(10)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
-                .overlay(alignment: .bottomLeading) { AchievementTileBadge(game: game) }
-                .scaleEffect(hovering || isSelected ? 1.1 : 1, anchor: .bottom)
-                .shadow(color: .black.opacity(hovering || isSelected ? 0.4 : 0), radius: hovering || isSelected ? 22 : 0, y: hovering ? 14 : 0)
+                .overlay(alignment: .bottomLeading) { if !Theme.boxes3D { AchievementTileBadge(game: game) } }
+                .overlay(alignment: .topTrailing) { if !Theme.boxes3D { ribbon } }
+                .scaleEffect(hovering || isSelected ? (Theme.boxes3D ? 1.03 : 1.1) : 1, anchor: .bottom)
+                .shadow(color: .black.opacity((hovering || isSelected) && !Theme.boxes3D ? 0.4 : 0), radius: hovering || isSelected ? 22 : 0, y: hovering ? 14 : 0)
+    }
+}
+
+/// Cover of a tile: flat card, or a rendered 3D box with themes that ask for it (LayLow v2).
+struct TileFace: View {
+    let game: Game
+    var selected = false
+
+    var body: some View {
+        if Theme.boxes3D {
+            BoxTile(game: game)
+        } else {
+            CoverArt(game: game)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                        .strokeBorder(selected ? Theme.blue : Color.black.opacity(0.06), lineWidth: selected ? 3 : 0.5)
+                }
+        }
     }
 }
 
@@ -396,21 +511,23 @@ struct GameGrid: View {
     @Environment(UserDataStore.self) private var userData
     @Environment(ConfigStore.self) private var store
     @Environment(EnrichmentService.self) private var enrichment
+    @Environment(\.pageWidth) private var pageWidth
     let games: [Game]
     @Binding var selection: String?
     @Binding var columns: Int
     var showSystem = false
 
-    private var minTile: CGFloat { Theme.layout == .tv ? 190 : 158 }
-    private var spacing: CGFloat { Theme.layout == .tv ? 32 : 26 }
+    /// Same tile size as the rows on the home page, growing with the window
+    private var minTile: CGFloat { Theme.layout == .tv ? 190 : PageMetrics(width: pageWidth).tile }
+    private var spacing: CGFloat { Theme.layout == .tv ? 32 : (Theme.boxes3D ? 18 : 30) }
 
     var body: some View {
         grid
     }
 
     private var grid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minTile, maximum: minTile + 52), spacing: spacing, alignment: .top)],
-                  alignment: .leading, spacing: 34) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minTile), spacing: spacing, alignment: .top)],
+                  alignment: .leading, spacing: Theme.boxes3D ? 18 : 38) {
             ForEach(games) { game in
                 GameTile(game: game, selected: game.id == selection, subtitle: subtitle(for: game))
                     .id(game.id)
@@ -474,17 +591,19 @@ extension SectionHeader where Accessory == EmptyView {
 // MARK: - Horizontale Reihe
 
 struct Shelf: View {
+    @Environment(\.pageWidth) private var pageWidth
     let title: String
     var subtitle: String?
     let games: [Game]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let tile: CGFloat = PageMetrics(width: pageWidth).tile
+        VStack(alignment: .leading, spacing: 16) {
             SectionHeader(title: title, subtitle: subtitle)
-            PagedRow(items: games, itemWidth: 168) { game in
-                GameTile(game: game).frame(width: 168)
+            PagedRow(items: games, spacing: 24, itemWidth: tile, stretches: true) { game in
+                GameTile(game: game)
             }
-            .padding(.horizontal, -4)
+            .padding(.horizontal, -14)
         }
     }
 }
@@ -566,47 +685,67 @@ struct FlowLayout: Layout {
 /// Horizontal row that pages left/right with arrow buttons (like the App Store).
 struct PagedRow<Item: Identifiable, Content: View>: View {
     let items: [Item]
+    /// Smallest gap between items – the real gap grows so whole items fill the row edge to edge
     var spacing: CGFloat = 22
-    /// Approximate width of an item – decides how far an arrow pages
+    /// Exact width of an item – decides how many fit and how far an arrow pages
     var itemWidth: CGFloat = 170
     var alignment: VerticalAlignment = .top
     var inset: CGFloat = 14
+    /// false: tvOS-style row that runs past the edge (TV home)
+    var fitsWhole: Bool = true
+    /// true: items grow a little so whole items fill the row with the normal gap (items must be flexible)
+    var stretches: Bool = false
     @ViewBuilder let content: (Item) -> Content
     @State private var position: Item.ID?
     @State private var width: CGFloat = 800
     @State private var hovering = false
     @Environment(ControllerManager.self) private var controller
 
-    private var pageSize: Int { max(1, Int((width - inset * 2) / (itemWidth + spacing)) - 1) }
-    private var index: Int { items.firstIndex { $0.id == position } ?? 0 }
-
-    /// Scrolls so the tile with the controller focus is visible.
-    private func followFocus(_ id: String?) {
-        guard let id, let i = items.firstIndex(where: { String(describing: $0.id) == id }) else { return }
-        let first: Int = index
-        let target: Int
-        if i < first { target = i } else if i > first + pageSize { target = i - pageSize } else { return }
-        withAnimation(.easeInOut(duration: 0.25)) { position = items[max(0, target)].id }
+    /// Items that fit completely between the insets
+    private var visible: Int {
+        let room: CGFloat = width - inset * 2
+        return max(1, Int((room + spacing) / (itemWidth + spacing)))
     }
+    /// Gap that makes the first and last visible item touch the column edges
+    private var gap: CGFloat {
+        guard fitsWhole, !stretches, visible > 1 else { return spacing }
+        let room: CGFloat = width - inset * 2
+        let free: CGFloat = room - CGFloat(visible) * itemWidth
+        // Whole points only: fractional gaps make the layout settle differently on every pass
+        return max(spacing, (free / CGFloat(visible - 1)).rounded(.down))
+    }
+    /// Width of a stretched item
+    private var fitted: CGFloat {
+        let room: CGFloat = width - inset * 2
+        return max(itemWidth, ((room - CGFloat(visible - 1) * spacing) / CGFloat(visible)).rounded(.down))
+    }
+    private var pageSize: Int { fitsWhole ? visible : max(1, visible - 1) }
+    private var index: Int { items.firstIndex { $0.id == position } ?? 0 }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: alignment, spacing: spacing) {
+            LazyHStack(alignment: alignment, spacing: gap) {
                 ForEach(items) { item in
-                    content(item).id(item.id)
+                    if stretches {
+                        content(item).frame(width: fitted).id(item.id)
+                    } else {
+                        content(item).id(item.id)
+                    }
                 }
             }
             .scrollTargetLayout()
             .padding(.vertical, 28)
-            .padding(.horizontal, inset)
         }
+        .contentMargins(.horizontal, inset, for: .scrollContent)
         .scrollPosition(id: $position, anchor: .leading)
-        .onChange(of: controller.focusedID) { _, id in followFocus(id) }
         .background {
             GeometryReader { geo in
                 Color.clear
-                    .onAppear { width = geo.size.width }
-                    .onChange(of: geo.size.width) { width = geo.size.width }
+                    .onAppear { width = geo.size.width.rounded() }
+                    .onChange(of: geo.size.width) { _, new in
+                        // Only real size changes (no feedback from sub-point jitter)
+                        if abs(new - width) >= 1 { width = new.rounded() }
+                    }
             }
         }
         .overlay(alignment: .leading) {
@@ -621,7 +760,8 @@ struct PagedRow<Item: Identifiable, Content: View>: View {
 
     private func step(_ direction: Int) {
         guard !items.isEmpty else { return }
-        let target = min(max(index + direction * pageSize, 0), items.count - 1)
+        let last: Int = max(0, items.count - pageSize)
+        let target: Int = min(max(index + direction * pageSize, 0), last)
         withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { position = items[target].id }
     }
 }
@@ -658,16 +798,9 @@ struct RowArrow: View {
 // MARK: - Vertical scroll view that follows the controller focus
 
 struct FocusScroll<Content: View>: View {
-    @Environment(ControllerManager.self) private var controller
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView { content() }
-                .onChange(of: controller.focusedID) { _, id in
-                    guard let id else { return }
-                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
-                }
-        }
+        ScrollView { content() }
     }
 }

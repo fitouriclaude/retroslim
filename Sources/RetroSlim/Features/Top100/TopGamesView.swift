@@ -1,86 +1,5 @@
 import SwiftUI
 
-// MARK: - Teaser on the home page
-
-struct TopTeaser: View {
-    @Environment(LibraryStore.self) private var library
-    @Environment(\.gameActions) private var actions
-
-    var body: some View {
-        let owned = TopGames.owned(in: library.games)
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "The 100 best games of all time",
-                          subtitle: "\(owned.count) of them in your collection.") {
-                Button { actions.openTop() } label: {
-                    HStack(spacing: 4) { Text("See all"); Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)) }
-                }
-                .buttonStyle(.plain).controllerFocusable()
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.blue)
-            }
-            PagedRow(items: Array(TopGames.all.prefix(20)), spacing: 8, itemWidth: 230, alignment: .bottom) { entry in
-                RankTile(entry: entry, owned: owned[entry.rank])
-            }
-            .padding(.horizontal, -4)
-        }
-    }
-}
-
-/// Tile with a large rank number (like the App Store charts).
-struct RankTile: View {
-    @Environment(ConfigStore.self) private var store
-    @Environment(\.gameActions) private var actions
-    let entry: TopGame
-    let owned: Game?
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: -14) {
-            Text("\(entry.rank)")
-                .font(.system(size: 120, weight: .heavy, design: .rounded))
-                .tracking(-6)
-                .foregroundStyle(
-                    LinearGradient(colors: [Theme.secondaryText.opacity(0.35), Theme.secondaryText.opacity(0.12)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
-                .offset(y: 18)
-            VStack(alignment: .leading, spacing: 8) {
-                CoverArt(game: owned ?? entry.pseudoGame)
-                    .frame(width: 140, height: 187)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        if owned != nil {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 10, weight: .heavy))
-                                .foregroundStyle(.white)
-                                .frame(width: 22, height: 22)
-                                .background(.green, in: Circle())
-                                .padding(7)
-                        }
-                    }
-                    .shadow(color: .black.opacity(hovering ? 0.22 : 0.12), radius: hovering ? 16 : 10, y: 6)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text("\(store.system(entry.system)?.name ?? entry.system) · \(String(entry.year))")
-                        .font(.system(size: 11)).foregroundStyle(Theme.secondaryText).lineLimit(1)
-                }
-                .frame(width: 140, alignment: .leading)
-            }
-        }
-        .offset(y: hovering ? -3 : 0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hovering)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .controllerFocusable()
-        .onTapGesture {
-            if let owned { actions.details(owned) } else { actions.openTop() }
-        }
-        .help(owned == nil ? "Not in your collection" : "In your collection")
-    }
-}
-
-// MARK: - Page with all 100
-
 struct TopGamesPage: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
@@ -107,7 +26,7 @@ struct TopGamesPage: View {
                         .foregroundStyle(Theme.secondaryText)
                     Text("The 100 best games.")
                         .font(Theme.hero(54)).tracking(-1.2)
-                    Text("Classics that critics and fans keep ranking at the top – from NES to PS2. \(owned.count) of them are in your collection, ready to play with one click.")
+                    Text("Classics that critics and fans keep ranking at the top – from NES to PS2. \(owned.count) of them are already in your collection – the rest is homework.")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Theme.secondaryText)
                         .frame(maxWidth: 760, alignment: .leading)
@@ -121,27 +40,27 @@ struct TopGamesPage: View {
                     }
                 }
             }
-            .padding(.horizontal, 44)
+            .padding(.horizontal, Theme.pageMargin)
             .padding(.top, 30)
             .padding(.bottom, 60)
-            .frame(maxWidth: 1400, alignment: .leading)
+            .pageColumn()
             .frame(maxWidth: .infinity)
         }
-        .themePage()
+        .themePage(shared: true)
     }
 
     @ViewBuilder
     private func list(_ entries: [TopGame], owned: [Int: Game]) -> some View {
                 if entries.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "trophy").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.secondaryText)
-                        Text("Nothing in your collection for this selection.").foregroundStyle(Theme.secondaryText)
+                        Image(systemName: "list.number").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.secondaryText)
+                        Text("None of these in your collection. Yet.").foregroundStyle(Theme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(50)
                     .card()
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 460, maximum: 700), spacing: 18)], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 460), spacing: 18)], spacing: 14) {
                         ForEach(entries) { entry in
                             TopRow(entry: entry, owned: owned[entry.rank])
                         }
@@ -232,5 +151,12 @@ struct TopRow: View {
         .onHover { hovering = $0 }
         .controllerFocusable(primary: owned.map { g -> () -> Void in { actions.details(g) } })
         .onTapGesture { if let owned { actions.details(owned) } }
+    }
+}
+
+/// Icon and text tight together (Label's default spacing is too wide for a caption).
+struct OwnedLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; configuration.title.foregroundStyle(Theme.secondaryText) }
     }
 }

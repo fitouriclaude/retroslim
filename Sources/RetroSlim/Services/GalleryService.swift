@@ -26,8 +26,7 @@ actor GalleryService {
 
     /// Stored images (no network) – `nil` if never searched.
     static func stored(for game: Game) -> [URL]? {
-        let index = folder(for: game).appendingPathComponent("index.json")
-        guard let data = try? Data(contentsOf: index), let names = try? JSONDecoder().decode([String].self, from: data) else { return nil }
+        guard let names = JSONFileStore<[String]>(folder(for: game).appendingPathComponent("index.json")).load() else { return nil }
         let dir = folder(for: game)
         return names.map { dir.appendingPathComponent($0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -62,6 +61,10 @@ actor GalleryService {
             return true
         }
 
+        // 0. eXo collections: their own screenshots, offline
+        for url in ExoMedia.images(for: game, types: ExoMedia.shotTypes) where kept.count < limit {
+            _ = add(try? Data(contentsOf: url))
+        }
         // 1. In-game scenes: libretro snaps (other versions/regions too – often different scenes)
         if let repo = system.libretroName {
             var names = await ThumbnailService.shared.candidates(for: game.stem, libretroName: repo)
@@ -110,8 +113,8 @@ actor GalleryService {
             if (try? item.data.write(to: dir.appendingPathComponent(name), options: .atomic)) != nil { names.append(name) }
         }
         // Without network remember nothing permanently – then it searches again next time
-        if networkOK || !names.isEmpty, let json = try? JSONEncoder().encode(names) {
-            try? json.write(to: dir.appendingPathComponent("index.json"), options: .atomic)
+        if networkOK || !names.isEmpty {
+            JSONFileStore<[String]>(dir.appendingPathComponent("index.json")).saveNow(names)
         }
         return names.map { dir.appendingPathComponent($0) }
     }

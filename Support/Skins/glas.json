@@ -1,14 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "glas",
-  "order": 7,
   "name": "Glass",
   "description": "Bright and refined: glass cards, buttons and sidebar on a calm light background, Apple blue.",
+  "order": 7,
   "appearance": "light",
-  "font": "default",
-  "cornerRadius": 20,
-  "shadowOpacity": 0.08,
-  "layout": "classic",
-  "effect": "frost",
   "colors": {
     "page": "#EEF1F5",
     "card": "#FFFFFF",
@@ -16,5 +13,18 @@
     "secondaryText": "#6E6E73",
     "accent": "#0071E3",
     "accent2": "#7FB4F5"
+  },
+  "fonts": {
+    "body": "default"
+  },
+  "shape": {
+    "cornerRadius": 20,
+    "shadowOpacity": 0.08
+  },
+  "layout": {
+    "style": "classic"
+  },
+  "effects": {
+    "background": "frost"
   }
 }

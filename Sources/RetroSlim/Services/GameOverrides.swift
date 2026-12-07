@@ -3,27 +3,22 @@ import Foundation
 /// Per-game settings (shader and internal resolution) chosen in the game bar.
 /// They take precedence over the system settings.
 enum GameOverrides {
-    private static let key = "gameOverrides"
-
     static func get(_ gameId: String) -> (shader: String?, factor: Int?) {
-        let all = UserDefaults.standard.dictionary(forKey: key) ?? [:]
-        let entry = all[gameId] as? [String: Any] ?? [:]
-        return (entry["shader"] as? String, entry["factor"] as? Int)
+        let entry = GameSettingsStore.current.overrides[gameId]
+        return (entry?.shader, entry?.factor)
     }
 
     static func set(_ gameId: String, shader: String? = nil, factor: Int? = nil) {
-        var all = UserDefaults.standard.dictionary(forKey: key) ?? [:]
-        var entry = all[gameId] as? [String: Any] ?? [:]
-        if let shader { entry["shader"] = shader }
-        if let factor { entry["factor"] = factor }
-        all[gameId] = entry
-        UserDefaults.standard.set(all, forKey: key)
+        GameSettingsStore.update { settings in
+            var entry = settings.overrides[gameId] ?? PerGameSettings.Override()
+            if let shader { entry.shader = shader }
+            if let factor { entry.factor = factor }
+            settings.overrides[gameId] = entry
+        }
     }
 
     static func clear(_ gameId: String) {
-        var all = UserDefaults.standard.dictionary(forKey: key) ?? [:]
-        all.removeValue(forKey: gameId)
-        UserDefaults.standard.set(all, forKey: key)
+        GameSettingsStore.update { $0.overrides[gameId] = nil }
     }
 
     static func has(_ gameId: String) -> Bool {

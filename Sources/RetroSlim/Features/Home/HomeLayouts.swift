@@ -24,11 +24,10 @@ struct ShowcaseHome: View {
                     ForEach(sections) { section in
                         switch section {
                         case .recent: if !data.recent.isEmpty { Shelf(title: Theme.title("Continue playing"), games: data.recent) }
-                        case .top100: TopTeaser()
                         case .systems: if !data.systems.isEmpty { SystemLogoStrip(systems: data.systems, counts: data.counts) }
                         case .favorites: if !data.favorites.isEmpty { Shelf(title: Theme.title("Favorites"), games: data.favorites) }
-                        case .discover: if data.discover.count > 4 { Shelf(title: Theme.title("Discover"), subtitle: "A new pick every day.", games: data.discover) }
-                        case .homebrew: HomebrewTeaser()
+                        case .discover: if data.discover.count > 4 { Shelf(title: Theme.title("Discover"), subtitle: "A new pick every day. You’re welcome.", games: data.discover) }
+                        case .homebrew: FreeGamesCard()
                         case .news: NewsTeaser()
                         case .achievements: RecentAchievementsShelf()
                         }
@@ -40,7 +39,7 @@ struct ShowcaseHome: View {
             .frame(maxWidth: 1500)
             .frame(maxWidth: .infinity)
         }
-        .themePage()
+        .themePage(shared: true)
     }
 
     private var current: Game { games[min(index, games.count - 1)] }
@@ -174,10 +173,10 @@ struct SystemLogoStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader(title: Theme.title("Systems"))
-            PagedRow(items: systems, spacing: 18, itemWidth: 190) { system in
+            PagedRow(items: systems, spacing: 18, itemWidth: 190, stretches: true) { system in
                 LogoTile(system: system, count: counts[system.id] ?? 0) { actions.openSystem(system.id) }
             }
-            .padding(.horizontal, -4)
+            .padding(.horizontal, -14)
         }
     }
 }
@@ -192,7 +191,8 @@ private struct LogoTile: View {
         Button(action: open) {
             VStack(spacing: 8) {
                 SystemLogoPanel(system: system, radius: max(Theme.cornerRadius - 6, 3), padding: 16)
-                    .frame(width: 190, height: 100)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 100)
                     .shadow(color: hovering ? Theme.accent.opacity(0.45) : Theme.shadow, radius: hovering ? 18 : 8, y: 5)
                 Text("\(count) games").font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
             }

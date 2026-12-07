@@ -6,6 +6,8 @@ import Observation
 
 enum NavEvent {
     case up, down, left, right, confirm, back, details, favorite, nextSystem, previousSystem
+    /// L2/R2: previous/next letter in long game lists
+    case previousLetter, nextLetter
     /// Options/Menu/+ button: search with the on-screen keyboard
     case search
 }
@@ -82,7 +84,6 @@ final class ControllerManager {
     /// Family and glyphs of the controller used last
     var family: PadFamily = .playstation
     var glyphs: PadGlyphs = .fallback(.playstation)
-    var isPlayStation: Bool { family == .playstation }
 
     // Button test (controller management)
     var testing = false
@@ -110,11 +111,9 @@ final class ControllerManager {
     @ObservationIgnored private var lastBack = Date.distantPast
     @ObservationIgnored private var padGlyphs: [String: (PadFamily, PadGlyphs, String)] = [:]
     @ObservationIgnored private var activeID: String?
-    @ObservationIgnored private var hapticEngines: [CHHapticEngine] = []
+    /// One haptic engine per controller, kept while it's connected (a new engine per menu step was costly)
+    @ObservationIgnored private var hapticEngines: [String: CHHapticEngine] = [:]
     @ObservationIgnored private(set) var hid: HIDGamepads?
-
-    /// Old sidebar flag (kept for compatibility)
-    var sidebarFocus = false
 
     // MARK: Settings (UserDefaults)
 
@@ -135,21 +134,6 @@ final class ControllerManager {
     /// SDL name of the active controller for emulators that bind a device by name (Dolphin)
     nonisolated static var sdlName: String { UserDefaults.standard.string(forKey: "padSDLName") ?? "PS4 Controller" }
 
-    // MARK: Focus on the home page (older row model, still used by the home layouts)
-    var focusedID: String?
-    @ObservationIgnored private(set) var focusRows: [[Game]] = []
-    @ObservationIgnored private var focusRow = 0
-    @ObservationIgnored private var focusColumn = 0
-
-    func setFocusRows(_ rows: [[Game]]) { focusRows = rows.filter { !$0.isEmpty } }
-    var focusedGame: Game? {
-        guard let id = focusedID else { return nil }
-        for row in focusRows { if let game = row.first(where: { $0.id == id }) { return game } }
-        return nil
-    }
-    @discardableResult
-    func moveFocus(dx: Int, dy: Int) -> Bool { false }
-    func clearFocus() { focusedID = nil }
 
     // MARK: Setup
 
@@ -167,9 +151,10 @@ final class ControllerManager {
         hid = HIDGamepads(manager: self)
         // Battery levels change slowly – refresh now and then
         Task { @MainActor [weak self] in
-            while true {
+            while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
-                self?.refresh()
+                guard let self else { return }
+                self.refresh()
             }
         }
     }
@@ -239,12 +224,15 @@ final class ControllerManager {
         bind(pad.buttonX, .favorite, id)
         bind(pad.rightShoulder, .nextSystem, id)
         bind(pad.leftShoulder, .previousSystem, id)
+        bind(pad.rightTrigger, .nextLetter, id)
+        bind(pad.leftTrigger, .previousLetter, id)
         pad.dpad.valueChangedHandler = { [weak self] _, x, y in
             Task { @MainActor in self?.setActive(id); self?.dpadMoved(x, y) }
         }
         pad.leftThumbstick.valueChangedHandler = { [weak self] _, x, y in
             Task { @MainActor in self?.setActive(id); self?.stickMoved(x, y) }
         }
+        pad.rightThumbstick.valueChangedHandler = { _, x, y in BoxStick.set(x, y) }   // turns the 3D box
         if let home = pad.buttonHome {
             home.preferredSystemGestureState = .disabled
             home.pressedChangedHandler = { [weak self] _, _, pressed in
@@ -466,21 +454,35 @@ final class ControllerManager {
     }
 
     private func play(on c: GCController, intensity: Float, duration: TimeInterval) {
-        guard let engine = c.haptics?.createEngine(withLocality: .default) else { return }
-        do {
-            try engine.start()
-            let event = CHHapticEvent(eventType: .hapticContinuous,
-                                      parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)],
-                                      relativeTime: 0, duration: duration)
-            let player = try engine.makePlayer(with: CHHapticPattern(events: [event], parameters: []))
-            try player.start(atTime: 0)
-            hapticEngines.append(engine)
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64((duration + 0.5) * 1_000_000_000))
-                engine.stop(completionHandler: nil)
-                self?.hapticEngines.removeAll { $0 === engine }
+        let key: String = Self.key(c)
+        let event = CHHapticEvent(eventType: .hapticContinuous,
+                                  parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)],
+                                  relativeTime: 0, duration: duration)
+        // a stopped engine (controller asleep, audio reset) is replaced once
+        for _ in 0..<2 {
+            guard let engine = hapticEngine(for: c, key: key) else { return }
+            do {
+                let player = try engine.makePlayer(with: CHHapticPattern(events: [event], parameters: []))
+                try player.start(atTime: CHHapticTimeImmediate)
+                return
+            } catch {
+                hapticEngines[key] = nil
             }
-        } catch {}
+        }
+    }
+
+    private func hapticEngine(for c: GCController, key: String) -> CHHapticEngine? {
+        if let engine = hapticEngines[key] { return engine }
+        guard let engine = c.haptics?.createEngine(withLocality: .default) else { return nil }
+        // stops by itself when idle and starts again with the next player
+        engine.isAutoShutdownEnabled = true
+        engine.stoppedHandler = { [weak self] _ in
+            Task { @MainActor in self?.hapticEngines[key] = nil }
+        }
+        engine.resetHandler = { [weak engine] in try? engine?.start() }
+        do { try engine.start() } catch { return nil }
+        hapticEngines[key] = engine
+        return engine
     }
 
     // MARK: Button test

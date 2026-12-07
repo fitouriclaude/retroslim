@@ -1,11 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum Route: Hashable {
-    case home, top100, favorites, recent, all, news, homebrew, settings
-    case system(String)
-}
-
 struct RootView: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
@@ -19,23 +14,21 @@ struct RootView: View {
     @Environment(HomebrewService.self) private var homebrew
 
     @AppStorage("onboardingDone") private var onboardingDone = false
-    @AppStorage("cacheGeneration") private var cacheGeneration = 0
-    @State private var route: Route? = .home
-    @State private var detailGame: Game?
-    @State private var selection: String?
-    @State private var search = ""
+    /// Where the app is (page, game page, search, popups) – shared by every layout and the controller
+    @State private var router = AppRouter()
+    /// Play, Bonus Round and the start-up wiring
+    @State private var launch = LaunchCoordinator()
     @State private var columns = 5
     @State private var sort: SortMode = .title
     @State private var allFilter = "all"
-    @State private var wired = false
-    @State private var openArticle: NewsItem?
-    @State private var newsCategory: NewsCategory = .all
-    @State private var popup = PopupCenter()
-    @State private var detailNav = DetailNav()
-    @State private var focusBeforeDetail: String?
-    @State private var showKeyboard = false
     /// Keyboard focus of the content area – taken back after a page change (otherwise AppKit put it into the search field).
     @FocusState private var contentFocused: Bool
+    @FocusState private var searchFocused: Bool
+    /// Width of the content area (steps of 40 pt) – pages and tiles grow with it
+    @State private var pageWidth: CGFloat = 1200
+    @State private var isFullScreen = false
+    /// Start: the splash only while there's really nothing to show yet (first start without a saved library)
+    @State private var splash = false
 
     var body: some View {
         Group {
@@ -43,17 +36,34 @@ struct RootView: View {
                 OnboardingView { onboardingDone = true }
             } else {
                 main
+                    .overlay {
+                        if splash {
+                            SlotSplash().transition(.opacity)
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.22), value: splash)
+                    .task {
+                        // Splash “Slot In”: only if the library isn't there after 150 ms, then at least 450 ms,
+                        // and never longer than 4 s – the data keeps loading in the background
+                        try? await Task.sleep(for: .milliseconds(150))
+                        guard !library.isReady else { return }
+                        splash = true
+                        let shown = Date()
+                        while !library.isReady && Date().timeIntervalSince(shown) < 4 {
+                            try? await Task.sleep(for: .milliseconds(50))
+                        }
+                        let rest: Double = 0.45 - Date().timeIntervalSince(shown)
+                        if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+                        splash = false
+                    }
             }
         }
-        .environment(\.gameActions, GameActions(play: play, details: { openDetail($0) }, openSystem: { route = .system($0) },
-                                                openTop: { route = .top100 },
-                                                openNews: { item in newsCategory = .all; route = .news; openArticle = item },
-                                                openHomebrew: { route = .homebrew },
-                                                openNewsCategory: { category in newsCategory = category; route = .news }))
-        .environment(popup)
-        .environment(detailNav)
+        .environment(\.gameActions, router.actions(play: play))
+        .environment(router.popup)
+        .environment(router.detailNav)
+        .environment(router)
         .onAppear(perform: wireUp)
-        .onChange(of: store.config.controller) { applyControllerSettings() }
+        .onChange(of: store.config.controller) { launch.applyControllerSettings() }
         .onChange(of: store.config.libraryFolders) { library.scan(config: store.config) }
         .onChange(of: scanSignature) { library.scan(config: store.config) }
         .onChange(of: store.config.libraryFolders) { skins.reload(libraryFolders: store.config.libraryFolders) }
@@ -68,81 +78,122 @@ struct RootView: View {
     /// Game details and other popups above the whole window – a click next to them closes.
     private var popupLayer: some View {
         ZStack {
-            if let content = popup.content {
-                PopupContainer(close: { popup.close() }) { content }
+            if let content = router.popup.content {
+                PopupContainer(close: { router.popup.close() }) { content }
                     .environment(\.focusLayer, 2)
-                    .id(popup.token)
+                    .id(router.popup.token)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: popup.token)
-        .animation(.easeOut(duration: 0.18), value: popup.isOpen)
+        .animation(.easeOut(duration: 0.18), value: router.popup.token)
+        .animation(.easeOut(duration: 0.18), value: router.popup.isOpen)
     }
 
     // MARK: Hauptfenster
 
+    /// Split view with toolbar – kept apart from `main` so the compiler stays fast.
+    private var splitView: some View {
+        windowColumns
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        // One backdrop for the whole window (LayLow: the floating sidebar sits on it)
+        .background { if Theme.laylow { ThemeBackdrop().ignoresSafeArea() } }
+        .environment(\.sharedBackdrop, Theme.laylow)
+    }
+
+    /// LayLow: own two-column layout with fixed frames – the sidebar can never be pushed by a page that
+    /// wants to be wider (that moved it on every click). No toolbar: the window buttons sit above the panel,
+    /// and full screen shows no grey title-bar strip.
+    @ViewBuilder
+    private var windowColumns: some View {
+        if Theme.laylow {
+            GeometryReader { geo in
+                let size = geo.size
+                let safeTop = geo.safeAreaInsets.top
+                LayLowColumns(size: size, safeTop: safeTop, fullScreen: isFullScreen, sidebar: laylowSidebar, detail: detail)
+            }
+            .ignoresSafeArea(.container, edges: .top)
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in isFullScreen = true }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in isFullScreen = false }
+        } else {
+            NavigationSplitView {
+                sidebar
+            } detail: {
+                detail
+            }
+        }
+    }
+
+    // Split in three steps: one long modifier chain took the type checker ~1.4 s (limit 1.5 s)
     private var main: some View {
-        NavigationSplitView {
-            sidebar
-        } detail: {
-            detail
-        }
-        .searchable(text: $search, placement: .toolbar, prompt: "Search games")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { surprise() } label: { Label("Random game", systemImage: "dice") }
-                    .help("Surprise me – a random game from your collection")
-                    .disabled(library.allGames.isEmpty)
+        withOverlays
+            .onChange(of: router.detailGame) { if router.detailGame == nil { launch.reveal = nil } }
+            .environment(\.controllerFocusEnabled, true)
+            .background(MainWindowReader())
+            .onChange(of: router.route) {
+                router.selection = nil; router.detailGame = nil
+                // Do not steal the focus while the user is typing a search
+                guard router.search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                DispatchQueue.main.async { contentFocused = true }
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button { library.scan(config: store.config) } label: { Label("Rescan", systemImage: "arrow.clockwise") }
-                    .help("Rescan library (⌘R)")
-                    .disabled(library.isScanning)
-            }
-        }
-        .overlay { popupLayer }
-        .alert(launcher.error?.title ?? "", isPresented: errorBinding, presenting: launcher.error) { error in
-            if let key = error.missingEmulator {
-                Button("Set up now") {
-                    let systems = store.config.systems.filter { $0.emulator == key && $0.enabled }
-                    installer.startSetUp(systems: systems, store: store)
+            // Searching on pages without their own result list (news, Top 100) shows the results on the home page
+            .onChange(of: router.search) {
+                guard !router.search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                router.detailGame = nil
+                switch router.route ?? .home {
+                case .news, .top100, .homebrew: router.route = .home
+                default: break
                 }
             }
-            Button("OK", role: .cancel) {}
-        } message: { error in
-            Text(error.message)
-        }
-        .overlay(alignment: .bottom) { statusOverlay }
-        .overlay { keyboardLayer }
-        .overlay {
-            if controller.testing {
-                ControllerTester().environment(\.focusLayer, 4).transition(.opacity)
+    }
+
+    private var withAlert: some View {
+        splitView
+            .overlay { popupLayer }
+            .alert(launcher.error?.title ?? "", isPresented: errorBinding, presenting: launcher.error) { error in
+                if let key = error.missingEmulator {
+                    Button("Set up now") {
+                        let systems = store.config.systems.filter { $0.emulator == key && $0.enabled }
+                        installer.startSetUp(systems: systems, store: store)
+                    }
+                }
+                Button("OK", role: .cancel) {}
+            } message: { error in
+                Text(error.message)
             }
+    }
+
+    private var withOverlays: some View {
+        withAlert
+            .overlay(alignment: .bottom) { statusOverlay }
+            .overlay { keyboardLayer }
+            .overlay { testerLayer }
+            .onChange(of: skins.revision) { controller.applyLight() }
+            .animation(.spring(response: 0.35, dampingFraction: 0.9), value: router.showKeyboard)
+            .overlay(alignment: .bottomTrailing) { hintLayer }
+            .overlay { revealLayer }
+    }
+
+    @ViewBuilder private var testerLayer: some View {
+        if controller.testing {
+            ControllerTester().environment(\.focusLayer, 4).transition(.opacity)
         }
-        .onChange(of: skins.revision) { controller.applyLight() }
-        .animation(.spring(response: 0.35, dampingFraction: 0.9), value: showKeyboard)
-        .overlay(alignment: .bottomTrailing) {
-            if FocusEngine.shared.active && controller.connectedName != nil && !showKeyboard {
-                ControllerHintBar(onPage: detailGame != nil || popup.isOpen, glyphs: controller.glyphs)
-                    .padding(18)
-                    .transition(.opacity)
+    }
+
+    @ViewBuilder private var hintLayer: some View {
+        if FocusEngine.shared.active && controller.connectedName != nil && !router.showKeyboard {
+            ControllerHintBar(onPage: router.detailGame != nil || router.popup.isOpen, glyphs: controller.glyphs)
+                .padding(18)
+                .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder private var revealLayer: some View {
+        if let reveal = launch.reveal {
+            BonusRoundLayer(show: reveal) { won, linger in
+                // The game page opens behind the fading curtain – no glimpse of the old page in between
+                launch.bonusRoundWon(won, linger: linger)
             }
-        }
-        .environment(\.controllerFocusEnabled, true)
-        .background(MainWindowReader())
-        .onChange(of: route) {
-            selection = nil; detailGame = nil
-            // Do not steal the focus while the user is typing a search
-            guard search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-            DispatchQueue.main.async { contentFocused = true }
-        }
-        // Searching on pages without their own result list (news, Top 100) shows the results on the home page
-        .onChange(of: search) {
-            guard !search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-            detailGame = nil
-            switch route ?? .home {
-            case .news, .top100, .homebrew: route = .home
-            default: break
-            }
+            .id(reveal.id)
+            .transition(.opacity)
         }
     }
 
@@ -159,31 +210,104 @@ struct RootView: View {
     // MARK: Sidebar
 
     private var systemsWithGames: [SystemConfig] {
-        let list = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
-        return list.isEmpty && library.hasScanned ? [] : list
+        LaunchCoordinator.systemsWithGames(config: store.config, library: library)
     }
 
+    /// Classic sidebar (system split view): search on top, footer at the bottom.
     private var sidebar: some View {
-        List(selection: $route) {
-            Section {
-                if controller.connectedName != nil {
-                    Label("Search", systemImage: "magnifyingglass")
-                        .controllerFocusable(id: "route-search", radius: 8, zone: .sidebar, primary: { showKeyboard = true })
+        sidebarList
+            .scrollContentBackground(Theme.sidebar == nil ? .automatic : .hidden)
+            .safeAreaInset(edge: .top, spacing: 0) { sidebarSearch }
+            .safeAreaInset(edge: .bottom) { sidebarFooter }
+            .background { Theme.sidebar ?? Color.clear }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
+    }
+
+    /// LayLow: floating glass panel – search, list and footer stacked (a footer in a safe-area inset
+    /// was lifted into the title bar by SwiftUI).
+    private var laylowSidebar: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return VStack(spacing: 0) {
+            sidebarSearch.padding(.top, 6)
+            if Theme.boxStage {
+                laylowNav
+            } else {
+                sidebarList
+                    .listStyle(.sidebar)
+                    .scrollContentBackground(.hidden)
+            }
+            sidebarFooter
+        }
+        .background { GlassSidebar() }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    /// LayLow v2: own rows (SideRow) instead of the system list selection.
+    private var laylowNav: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                navRow("Home", icon: "house", .home)
+                navRow("Top 100", icon: "list.number", .top100)
+                if store.config.homebrew?.enabled ?? false { navRow("Free games", icon: "peace", .homebrew) }
+                navRow("Favorites", icon: "heart", .favorites, badge: userData.favorites(from: library.allGames).count)
+                navRow("Recently played", icon: "clock", .recent)
+                SideRow(title: "Bonus Round", icon: "shuffle", tag: "PLAY") { surprise() }
+                    .disabled(library.allGames.isEmpty)
+                    .help("Can’t decide? Play for it – win a good one, lose and take what you get.")
+                    .controllerFocusable(id: "route-random", radius: 9, zone: .sidebar, primary: { surprise() })
+                Text("Systems")
+                    .font(.system(size: 11.5, weight: .semibold, design: Theme.fontDesign))
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.leading, 10)
+                    .padding(.top, 16)
+                    .padding(.bottom, 4)
+                ForEach(systemsWithGames) { system in
+                    navRow(system.name, icon: nil, .system(system.id), badge: library.games[system.id]?.count ?? 0, strong: true)
                 }
-                Label("Home", systemImage: "house").controllerFocusable(id: routeKey(.home), radius: 8, zone: .sidebar, primary: { route = .home })
-                    .tag(Route.home)
-                Label("Top 100", systemImage: "trophy").controllerFocusable(id: routeKey(.top100), radius: 8, zone: .sidebar, primary: { route = .top100 })
-                    .tag(Route.top100)
+                Spacer().frame(height: 12)
+                navRow("All games", icon: "square.grid.3x3.fill", .all, badge: library.totalCount)
+                if store.config.news?.enabled ?? false { navRow("Retronews", icon: "newspaper", .news) }
+                if controller.connectedName != nil { navRow("Settings", icon: "gearshape", .settings) }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.never)
+    }
+
+    private func navRow(_ title: String, icon: String?, _ r: Route, badge: Int? = nil, strong: Bool = false) -> some View {
+        SideRow(title: title, icon: icon, badge: badge, active: (router.route ?? .home) == r, strong: strong) { go(r) }
+            .controllerFocusable(id: routeKey(r), radius: 9, zone: .sidebar, primary: { go(r) })
+    }
+
+    private var sidebarList: some View {
+        List(selection: routeSelection) {
+            Section {
+                Label("Home", systemImage: "house").controllerFocusable(id: routeKey(.home), radius: 8, zone: .sidebar, primary: { go(.home) })
+                    .tag(Route.home).modifier(ReselectTap { go(Route.home) })
+                Label("Top 100", systemImage: "list.number").controllerFocusable(id: routeKey(.top100), radius: 8, zone: .sidebar, primary: { go(.top100) })
+                    .tag(Route.top100).modifier(ReselectTap { go(Route.top100) })
                 if store.config.homebrew?.enabled ?? false {
-                    Label("Homebrew", systemImage: "sparkles").controllerFocusable(id: routeKey(.homebrew), radius: 8, zone: .sidebar, primary: { route = .homebrew })
-                    .tag(Route.homebrew)
+                    Label { Text("Free games") } icon: { SidebarIcon(name: "peace") }.controllerFocusable(id: routeKey(.homebrew), radius: 8, zone: .sidebar, primary: { go(.homebrew) })
+                    .tag(Route.homebrew).modifier(ReselectTap { go(Route.homebrew) })
                 }
                 Label("Favorites", systemImage: "heart")
                     .badge(userData.favorites(from: library.allGames).count)
-                    .controllerFocusable(id: routeKey(.favorites), radius: 8, zone: .sidebar, primary: { route = .favorites })
-                    .tag(Route.favorites)
-                Label("Recently played", systemImage: "clock").controllerFocusable(id: routeKey(.recent), radius: 8, zone: .sidebar, primary: { route = .recent })
-                    .tag(Route.recent)
+                    .controllerFocusable(id: routeKey(.favorites), radius: 8, zone: .sidebar, primary: { go(.favorites) })
+                    .tag(Route.favorites).modifier(ReselectTap { go(Route.favorites) })
+                Label("Recently played", systemImage: "clock").controllerFocusable(id: routeKey(.recent), radius: 8, zone: .sidebar, primary: { go(.recent) })
+                    .tag(Route.recent).modifier(ReselectTap { go(Route.recent) })
+                // Dice: a random game from the collection (a button, not a page)
+                Button { surprise() } label: {
+                    Label("Bonus Round", systemImage: "shuffle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(library.allGames.isEmpty)
+                .help("Can’t decide? Let RetroSlim pick.")
+                .controllerFocusable(id: "route-random", radius: 8, zone: .sidebar, primary: { surprise() })
             }
             Section("Systems") {
                 // Name only – clearly set, without a symbol in front
@@ -192,30 +316,68 @@ struct RootView: View {
                         .font(.system(size: 14, weight: .medium, design: Theme.fontDesign))
                         .padding(.vertical, 1.5)
                         .badge(library.games[system.id]?.count ?? 0)
-                        .controllerFocusable(id: routeKey(.system(system.id)), radius: 8, zone: .sidebar, primary: { route = .system(system.id) })
-                        .tag(Route.system(system.id))
+                        .controllerFocusable(id: routeKey(.system(system.id)), radius: 8, zone: .sidebar, primary: { go(.system(system.id)) })
+                        .tag(Route.system(system.id)).modifier(ReselectTap { go(Route.system(system.id)) })
                 }
             }
             Section {
                 Label("All games", systemImage: "square.grid.3x3.fill")
                     .badge(library.totalCount)
-                    .controllerFocusable(id: routeKey(.all), radius: 8, zone: .sidebar, primary: { route = .all })
-                    .tag(Route.all)
+                    .controllerFocusable(id: routeKey(.all), radius: 8, zone: .sidebar, primary: { go(.all) })
+                    .tag(Route.all).modifier(ReselectTap { go(Route.all) })
                 if store.config.news?.enabled ?? false {
-                    Label("Retronews", systemImage: "newspaper").controllerFocusable(id: routeKey(.news), radius: 8, zone: .sidebar, primary: { route = .news })
-                    .tag(Route.news)
+                    Label("Retronews", systemImage: "newspaper").controllerFocusable(id: routeKey(.news), radius: 8, zone: .sidebar, primary: { go(.news) })
+                    .tag(Route.news).modifier(ReselectTap { go(Route.news) })
                 }
                 if controller.connectedName != nil {
                     Label("Settings", systemImage: "gearshape")
-                        .controllerFocusable(id: routeKey(.settings), radius: 8, zone: .sidebar, primary: { route = .settings })
-                        .tag(Route.settings)
+                        .controllerFocusable(id: routeKey(.settings), radius: 8, zone: .sidebar, primary: { go(.settings) })
+                        .tag(Route.settings).modifier(ReselectTap { go(Route.settings) })
                 }
             }
         }
-        .scrollContentBackground(Theme.sidebar == nil ? .automatic : .hidden)
-        .background(Theme.sidebar ?? Color.clear)
-        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
-        .safeAreaInset(edge: .bottom) { sidebarFooter }
+    }
+
+    /// LayLow: distance of the floating panel to the window edges.
+    static let floatInset: CGFloat = 16
+
+    /// The one search of the app: typing filters right away, Return opens the first hit, ⌘F jumps here.
+    /// With the controller, Cross on it opens the on-screen keyboard (same text).
+    private var sidebarSearch: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+            TextField("Search games", text: $router.search)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .onSubmit { if let first = searchResults.first { openDetail(first) } }
+            if !router.search.isEmpty {
+                Button { router.search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear search")
+            }
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.primary.opacity(searchFocused ? 0.1 : 0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(searchFocused ? 0.22 : 0.07), lineWidth: 1)
+        }
+        .controllerFocusable(id: "route-search", radius: 10, zone: .sidebar, primary: { router.showKeyboard = true })
+        .background {
+            Button("") { searchFocused = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
     }
 
     private var sidebarFooter: some View {
@@ -227,7 +389,7 @@ struct RootView: View {
                     Text("\(enrichment.done) of \(enrichment.total)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                 }
             } else if library.isScanning {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Scanning library …").font(.caption) }
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Looking through your games …").font(.caption) }
             }
             if installer.isBusy {
                 InstallerProgress(compact: true)
@@ -235,6 +397,14 @@ struct RootView: View {
             HStack(spacing: 6) {
                 Image(systemName: controller.connectedName == nil ? "gamecontroller" : "gamecontroller.fill")
                 Text(controller.connectedName ?? "No controller").lineLimit(1)
+                Spacer(minLength: 4)
+                Button { library.scan(config: store.config) } label: {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .disabled(library.isScanning)
+                .help("Rescan library (⌘R)")
+                .controllerFocusable(id: "route-rescan", radius: 6, zone: .sidebar, primary: { library.scan(config: store.config) })
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -244,7 +414,13 @@ struct RootView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // own background so the list below doesn't shine through
         .background {
-            if let sidebar = Theme.sidebar { sidebar } else { Rectangle().fill(.bar) }
+            if Theme.laylow {
+                Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+            } else if let sidebar = Theme.sidebar {
+                sidebar
+            } else {
+                Rectangle().fill(.bar)
+            }
         }
         .overlay(alignment: .top) { Divider().opacity(0.5) }
     }
@@ -252,15 +428,15 @@ struct RootView: View {
     // MARK: Inhalt
 
     private var searchResults: [Game] {
-        let query = search.trimmingCharacters(in: .whitespaces)
+        let query = router.search.trimmingCharacters(in: .whitespaces)
         return library.allGames.filter { $0.title.localizedCaseInsensitiveContains(query) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
     /// Games of the current page (for keyboard/controller navigation).
     private var visibleGames: [Game] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        switch route ?? .home {
+        let query = router.search.trimmingCharacters(in: .whitespaces)
+        switch router.route ?? .home {
         case .home:
             return query.isEmpty ? [] : searchResults
         case .news, .homebrew, .settings:
@@ -291,62 +467,79 @@ struct RootView: View {
         case .recent:
             return games.sorted { (userData.stats[$0.id]?.lastPlayed ?? .distantPast) > (userData.stats[$1.id]?.lastPlayed ?? .distantPast) }
         case .year:
-            return games.sorted { (MetadataService.stored(for: $0)?.year ?? "9999") < (MetadataService.stored(for: $1)?.year ?? "9999") }
+            // Look each year up once, not on every comparison
+            let years: [String: String] = Dictionary(games.map { ($0.id, MetadataService.stored(for: $0)?.year ?? "9999") },
+                                                     uniquingKeysWith: { first, _ in first })
+            return games.sorted { (years[$0.id] ?? "9999") < (years[$1.id] ?? "9999") }
         }
     }
 
     @ViewBuilder
     private var detail: some View {
-        let query = search.trimmingCharacters(in: .whitespaces)
+        let query = router.search.trimmingCharacters(in: .whitespaces)
         Group {
-            switch route ?? .home {
+            switch router.route ?? .home {
             case .home:
                 if query.isEmpty {
                     HomeView()
                 } else {
                     CollectionPage(title: "Search", subtitle: "Results for “\(query)”", games: visibleGames,
                                    emptyText: "Nothing found.", emptySymbol: "magnifyingglass",
-                                   selection: $selection, columns: $columns)
+                                   selection: $router.selection, columns: $columns)
                 }
             case .top100:
                 TopGamesPage()
             case .news:
-                NewsPage(openArticle: $openArticle, category: $newsCategory)
+                NewsPage(openArticle: $router.openArticle, category: $router.newsCategory)
             case .homebrew:
                 HomebrewPage()
             case .settings:
                 ControllerSettingsPage()
             case .all:
-                AllGamesPage(games: visibleGames, filter: $allFilter, selection: $selection, columns: $columns, sort: $sort)
+                AllGamesPage(games: visibleGames, filter: $allFilter, selection: $router.selection, columns: $columns, sort: $sort)
             case .favorites:
-                CollectionPage(title: "Favorites", subtitle: "Your favorite games at a glance.", games: visibleGames,
+                CollectionPage(title: "Favorites", subtitle: "The ones you’d save from a fire.", games: visibleGames,
                                emptyText: "No favorites yet.\nTap the heart in the details or press Square on the controller.",
-                               emptySymbol: "heart", selection: $selection, columns: $columns)
+                               emptySymbol: "heart", selection: $router.selection, columns: $columns, art: .heart, favoritesFilter: false)
             case .recent:
-                CollectionPage(title: "Recently played", subtitle: "Continue where you left off.", games: visibleGames,
-                               emptyText: "Nothing played yet.", emptySymbol: "clock", selection: $selection, columns: $columns)
+                CollectionPage(title: "Recently played", subtitle: "Right where you left off. No judgement.", games: visibleGames,
+                               emptyText: "Nothing played yet.", emptySymbol: "clock", selection: $router.selection, columns: $columns)
             case .system(let id):
                 if let system = store.system(id) {
                     SystemPage(system: system, games: visibleGames, searching: !query.isEmpty,
-                               selection: $selection, columns: $columns, sort: $sort)
+                               selection: $router.selection, columns: $columns, sort: $sort)
                 } else {
                     HomeView()
                 }
             }
         }
+        .modifier(WindowTopPadding(skip: (router.route ?? .home) == .home && query.isEmpty))
+        .environment(\.pageCovered, router.detailGame != nil || launch.reveal != nil)
         .overlay { detailPage }
-        .animation(.spring(response: 0.38, dampingFraction: 0.9), value: detailGame?.id)
+        .environment(\.pageWidth, pageWidth)
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { updatePageWidth(geo.size.width) }
+                    .onChange(of: geo.size.width) { _, width in updatePageWidth(width) }
+            }
+        }
+        .animation(.spring(response: 0.38, dampingFraction: 0.9), value: router.detailGame?.id)
         .focusable()
         .focused($contentFocused)
         .focusEffectDisabled()
+        // On-screen keyboard open: the Mac keyboard types into the search as well
+        .onKeyPress(phases: .down) { press in router.typeIntoSearch(press) }
+        .onChange(of: router.showKeyboard) { if router.showKeyboard { contentFocused = true } }
+        .onAppear { DispatchQueue.main.async { contentFocused = true } }
         .onKeyPress(.escape) {
-            if showKeyboard { showKeyboard = false; return .handled }
-            guard detailGame != nil else { return .ignored }
+            if router.showKeyboard { router.showKeyboard = false; return .handled }
+            guard router.detailGame != nil else { return .ignored }
             closeDetail()
             return .handled
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "[")) { press in
-            guard press.modifiers.contains(.command), detailGame != nil else { return .ignored }
+            guard press.modifiers.contains(.command), router.detailGame != nil else { return .ignored }
             closeDetail()
             return .handled
         }
@@ -361,13 +554,14 @@ struct RootView: View {
     /// Game page above the current page – the page below stays as it was (scroll position) for “Back”.
     @ViewBuilder
     private var detailPage: some View {
-        if let game = detailGame {
+        if let game = router.detailGame {
             GameDetailView(game: game)
                 .environment(\.closePopup, { closeDetail() })
-                .environment(\.gameActions, GameActions(play: play, details: { openDetail($0) }, openSystem: { route = .system($0) },
-                                                        openTop: { route = .top100 }))
+                .environment(\.gameActions, router.detailActions(play: play))
+                .modifier(LeadingBleed())
                 .background(Theme.page)
                 .environment(\.focusLayer, 1)
+                .environment(\.pageCovered, launch.reveal != nil)
                 .id(game.id)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         }
@@ -376,34 +570,30 @@ struct RootView: View {
     /// On-screen keyboard for the search (controller only).
     @ViewBuilder
     private var keyboardLayer: some View {
-        if showKeyboard {
-            ControllerKeyboard(text: $search, results: Array(searchResults.prefix(14)),
-                               open: { game in showKeyboard = false; openDetail(game) },
-                               play: { game in showKeyboard = false; play(game) },
-                               close: { showKeyboard = false })
+        if router.showKeyboard {
+            ControllerKeyboard(text: $router.search, results: Array(searchResults.prefix(14)),
+                               open: { game in router.showKeyboard = false; openDetail(game) },
+                               play: { game in router.showKeyboard = false; play(game) },
+                               close: { router.showKeyboard = false })
                 .environment(\.focusLayer, 3)
         }
     }
 
-    private func openDetail(_ game: Game) {
-        detailNav.reset()
-        focusBeforeDetail = FocusEngine.shared.focusedID
-        detailGame = game
-        // With the controller: start on “Play”
-        if FocusEngine.shared.active {
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 350_000_000)
-                FocusEngine.shared.focus("detail-play")
-            }
-        }
+    /// Sidebar selection; choosing the entry that is already active closes the game page and returns to the top.
+    private var routeSelection: Binding<Route?> {
+        Binding(get: { router.route }, set: { newValue in
+            guard let newValue else { return }
+            router.go(newValue)
+        })
     }
 
-    private func closeDetail() {
-        detailGame = nil
-        if let id = focusBeforeDetail { FocusEngine.shared.focusedID = id }
-    }
-
-    private func routeKey(_ r: Route) -> String { "route-" + String(describing: r) }
+    private func go(_ r: Route) { router.go(r) }
+    private func routeKey(_ r: Route) -> String { AppRouter.key(r) }
+    private func openDetail(_ game: Game) { router.openDetail(game) }
+    private func closeDetail() { router.closeDetail() }
+    private func play(_ game: Game) { launch.play(game) }
+    private func surprise() { launch.surprise() }
+    private func handle(_ event: NavEvent) { launch.handle(event) }
 
     // MARK: Status unten
 
@@ -431,7 +621,8 @@ struct RootView: View {
                     ProgressView().controlSize(.small)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(running.game.title).font(.headline)
-                        Text("running in \(running.emulatorName) · PS button quits").font(.caption).foregroundStyle(.secondary)
+                        Text("running in \(running.emulatorName) · PS button quits")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Button("Quit") { launcher.stop() }
                         .buttonStyle(PillButtonStyle(prominent: false))
@@ -447,186 +638,117 @@ struct RootView: View {
         .animation(.spring(duration: 0.35), value: launcher.notice)
     }
 
-    // MARK: Aktionen
 
-    private func play(_ chosen: Game) {
-        // Launch the chosen language version (playtime counts for the merged entry)
-        let game = library.effective(chosen)
-        guard let system = store.system(game.systemId) else { return }
-        selection = chosen.id
-        // If the RetroArch core is missing, it's downloaded first and the game launched afterwards
-        if system.emulator == "retroarch", let core = system.core,
-           FileManager.default.fileExists(atPath: (store.config.emulators["retroarch"]?.path ?? "").expandingTilde),
-           !EmulatorInstaller.coreInstalled(core, config: store.config) {
-            launcher.notice = "Loading the emulator core for \(system.name) …"
-            Task {
-                if await installer.ensureCore(core, store: store) {
-                    launcher.notice = nil
-                    launcher.launch(game, system: system, config: store.config)
-                } else {
-                    launcher.launch(game, system: system, config: store.config)   // shows the error with a hint
-                }
-            }
-            return
-        }
-        launcher.launch(game, system: system, config: store.config)
-    }
-
-    /// Random game – opens the details so you can look at it first.
-    private func surprise() {
-        guard let game = library.allGames.randomElement() else { return }
-        openDetail(game)
-    }
+    // MARK: Start
 
     private func wireUp() {
-        guard !wired else { return }
-        wired = true
-        launcher.onSessionEnd = { id, seconds in
-            let primary = library.primaryId(for: id)
-            userData.recordPlay(primary, seconds: seconds)
-            if let game = library.allGames.first(where: { $0.id == primary }) {
-                Task {
-                    let unlocked = await AchievementService.shared.sessionEnded(game)
-                    if unlocked > 0 { launcher.notice = "🏆 \(unlocked) new achievement\(unlocked == 1 ? "" : "s") unlocked in \(game.title)!" }
-                }
-            }
-        }
-        // Mouse back button closes the game page
-        NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
-            guard event.buttonNumber == 3, detailGame != nil else { return event }
-            closeDetail()
-            return nil
-        }
-        launcher.onRunningChanged = { running in controller.gameRunning = running }
-        controller.onQuitRequest = { launcher.stop() }
-        controller.onEvent = { event in handle(event) }
-        launcher.store = store
-        // PS button in game opens the game bar; there the gamepad controls the buttons
-        controller.onHomeInGame = { launcher.toggleGameBar() }
-        controller.barActive = { launcher.gameBar.isVisible && launcher.session?.focus != nil }
-        controller.onBarEvent = { event in
-            guard let session = launcher.session else { return }
-            switch event {
-            case .left, .previousSystem: session.moveFocus(-1)
-            case .right, .nextSystem: session.moveFocus(1)
-            case .confirm: session.activateFocus()
-            case .back: launcher.toggleGameBar()
-            default: break
-            }
-        }
-        skins.reload(libraryFolders: store.config.libraryFolders)
-        // Locally stored SteamGridDB key (never in the repository) – take it over once
-        if store.config.covers.steamGridDBKey.isEmpty && !LocalSecrets.steamGridDBKey.isEmpty {
-            store.config.covers.steamGridDBKey = LocalSecrets.steamGridDBKey
-            store.save()
-            CoverService.clearMisses()   // new source: look again for covers not found so far
-        }
-        applyControllerSettings()
-        // Once: remove old “not found” markers from the time of the cover server outage
-        if cacheGeneration < 3 {
-            CoverService.clearMisses()
-            MetadataService.clearMisses()
-            cacheGeneration = 3
-        }
-        library.onScanFinished = {
-            userData.merge(primaryOf: library.primaryOf)
-            // Put homebrew games where the system's games already are
-            var folders: [String: URL] = [:]
-            for (system, games) in library.games {
-                if let dir = games.map(\.baseDir).first(where: { $0.lastPathComponent != "Homebrew" }) { folders[system] = dir }
-            }
-            homebrew.knownFolders = folders
-            // Arcade: real titles instead of short names – load the database once, then rescan
-            if !(library.games["arcade"]?.isEmpty ?? true) && !ArcadeNames.isAvailable {
-                Task {
-                    if await ArcadeNames.download() { library.scan(config: store.config) }
-                }
-            }
-            enrichment.start(games: library.allGames, config: store.config)
-            AchievementService.shared.matchLibrary(library.allGames)
-        }
-        installer.detectAll(store: store)
-        news.refreshIfStale(config: store.config.news)
-        homebrew.loadIfNeeded(config: store.config.homebrew)
-        if !store.config.libraryFolders.isEmpty { library.scan(config: store.config) }
+        launch.start(LaunchCoordinator.Services(store: store, library: library, launcher: launcher, controller: controller,
+                                                userData: userData, enrichment: enrichment, installer: installer, skins: skins,
+                                                news: news, homebrew: homebrew),
+                     router: router)
     }
 
-    private func applyControllerSettings() {
-        controller.quitWithHome = store.config.controller.quitWithHomeButton
-        controller.quitWithShareOptions = store.config.controller.quitWithShareOptions
+    // MARK: Window width
+
+    private func updatePageWidth(_ width: CGFloat) {
+        let stepped: CGFloat = (width / 40).rounded() * 40
+        if stepped != pageWidth { pageWidth = stepped }
+    }
+}
+
+
+/// LayLow window layout with explicit frames for both columns. Origin = top of the window
+/// (title-bar area included); the page keeps its distance to the title bar, the panel starts just
+/// below the window buttons (full screen: small inset at the top).
+private struct LayLowColumns<Sidebar: View, Detail: View>: View {
+    let size: CGSize
+    let safeTop: CGFloat
+    let fullScreen: Bool
+    let sidebar: Sidebar
+    let detail: Detail
+
+    static var column: CGFloat { Theme.boxStage ? 283 : 284 }
+
+    var body: some View {
+        if Theme.boxStage { boxColumns } else { columns }
     }
 
-    /// Controller and arrow keys: spatial focus over everything visible (sidebar, tiles, buttons, tabs, lists).
-    private func handle(_ event: NavEvent) {
-        guard launcher.running == nil else { return }
-        if launcher.error != nil {
-            if event == .confirm || event == .back { launcher.error = nil }
-            return
+    /// LayLow v2: panel a little further in and lower; the page reaches up to the window top
+    /// (its safe area keeps the content below the title strip, headers may draw behind it).
+    private var boxColumns: some View {
+        let panelTop: CGFloat = fullScreen ? 8 : 42
+        let panelHeight = max(0, size.height - panelTop - 16)
+        let detailWidth = max(0, size.width - Self.column)
+        // Page below, panel on top: the home header's picture may run behind the panel (whole window width)
+        return ZStack(alignment: .topLeading) {
+            detail
+                .environment(\.windowTopInset, fullScreen ? 14 : max(safeTop, 28))
+                .environment(\.windowLeadingInset, Self.column)
+                .frame(width: detailWidth, height: size.height)
+                .padding(.leading, Self.column)
+            sidebar
+                .frame(width: 232, height: panelHeight)
+                .padding(.leading, 26)
+                .padding(.top, panelTop)
         }
-        let focus = FocusEngine.shared
-        if showKeyboard {
-            switch event {
-            case .back, .search: showKeyboard = false
-            case .favorite: if !search.isEmpty { search.removeLast() }
-            case .details: search.append(" ")
-            case .up, .down, .left, .right: focus.move(event)
-            case .confirm: focus.activate()
-            case .nextSystem, .previousSystem: break
-            }
-            return
-        }
-        switch event {
-        case .search:
-            if popup.isOpen { popup.close() }
-            showKeyboard = true
-        case .up, .down, .left, .right:
-            focus.move(event)
-        case .confirm:
-            focus.activate()
-        case .details:
-            if !focus.secondary(), let game = detailGame { play(game) }
-        case .favorite:
-            if !focus.favorite(), let game = detailGame { userData.toggleFavorite(game.id) }
-        case .back:
-            if popup.isOpen {
-                popup.close()
-            } else if detailGame != nil {
-                closeDetail()
-            } else if !search.isEmpty {
-                search = ""
-            } else {
-                focus.focusSidebar(routeKey(route ?? .home))
-            }
-        case .nextSystem, .previousSystem:
-            let step: Int = event == .nextSystem ? 1 : -1
-            if detailGame != nil { detailNav.stepTab(step) } else { stepRoute(step) }
-        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    /// Pages in sidebar order (for L1/R1 and the sidebar focus).
-    private var routeOrder: [Route] {
-        var routes: [Route] = [.home, .top100]
-        if store.config.homebrew?.enabled ?? false { routes.append(.homebrew) }
-        routes += [.favorites, .recent]
-        routes += systemsWithGames.map { Route.system($0.id) }
-        routes.append(.all)
-        if store.config.news?.enabled ?? false { routes.append(.news) }
-        if controller.connectedName != nil { routes.append(.settings) }
-        return routes
-    }
-
-    private func stepRoute(_ delta: Int) {
-        let routes = routeOrder
-        let current = routes.firstIndex(of: route ?? .home) ?? 0
-        route = routes[min(max(current + delta, 0), routes.count - 1)]
-    }
-
-    /// Focus the first tile of the current page after leaving the sidebar.
-    private func enterContent() {
-        if case .home = route ?? .home, search.isEmpty, !controller.focusRows.isEmpty {
-            controller.moveFocus(dx: 0, dy: 0)
-        } else if let first = visibleGames.first {
-            selection = first.id
+    private var columns: some View {
+        let inset = RootView.floatInset
+        // Window: below the window buttons (title bar ≈ 28 pt); full screen: small inset
+        let panelTop: CGFloat = fullScreen ? inset / 2 : max(safeTop, 28) + 6
+        let panelHeight = max(0, size.height - panelTop - inset)
+        let detailWidth = max(0, size.width - Self.column)
+        let detailHeight = max(0, size.height - safeTop)
+        return HStack(alignment: .top, spacing: 0) {
+            sidebar
+                .frame(width: Self.column - 2 * inset, height: panelHeight)
+                .padding(.horizontal, inset)
+                .padding(.top, panelTop)
+            detail
+                .frame(width: detailWidth, height: detailHeight)
+                .clipped()
+                .padding(.top, safeTop)
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
+}
+
+/// Click on a sidebar row: navigates itself (a tap gesture on macOS List rows swallows the selection) and also fires on the active row.
+private struct ReselectTap: ViewModifier {
+    let action: () -> Void
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(TapGesture().onEnded { action() })
+    }
+}
+
+/// Height of the window's title strip above a page that reaches up to the window top (LayLow v2); 0 elsewhere.
+private struct WindowTopInsetKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+
+private struct WindowLeadingInsetKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+
+extension EnvironmentValues {
+    /// Width of the window area left of the page (sidebar column), LayLow v2.
+    var windowLeadingInset: CGFloat {
+        get { self[WindowLeadingInsetKey.self] }
+        set { self[WindowLeadingInsetKey.self] = newValue }
+    }
+    var windowTopInset: CGFloat {
+        get { self[WindowTopInsetKey.self] }
+        set { self[WindowTopInsetKey.self] = newValue }
+    }
+}
+
+/// Keeps a page below the title strip; the home page of LayLow v2 handles it itself (its header band runs up to the top).
+private struct WindowTopPadding: ViewModifier {
+    @Environment(\.windowTopInset) private var inset
+    let skip: Bool
+    func body(content: Content) -> some View { content.padding(.top, skip ? 0 : inset) }
+}
+
+/// LayLow v2: the view also covers the sidebar column (whole window width; the panel lies on top).
+struct LeadingBleed: ViewModifier {
+    @Environment(\.windowLeadingInset) private var lead
+    func body(content: Content) -> some View { content.padding(.leading, -lead) }
 }

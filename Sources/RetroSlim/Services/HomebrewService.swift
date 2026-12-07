@@ -66,7 +66,7 @@ final class HomebrewService {
     /// Increases after every install (views check again)
     private(set) var revision = 0
 
-    private static var cacheFile: URL { AppPaths.caches.appendingPathComponent("homebrew.json") }
+    private static var cacheFile: JSONFileStore<Cache> { .cache("homebrew.json", dates: .iso8601) }
 
     private struct Cache: Codable {
         var updated: Date
@@ -74,10 +74,19 @@ final class HomebrewService {
     }
 
     init() {
-        if let data = try? Data(contentsOf: Self.cacheFile), let cache = try? JSONDecoder.news.decode(Cache.self, from: data) {
+        if let cache = Self.cacheFile.load() {
             games = cache.games
             lastUpdate = cache.updated
         }
+        HomebrewArtIndex.register(games)
+    }
+
+    /// The game as it would lie in the library once installed (for covers and 3D boxes before installing).
+    func libraryStandIn(for game: HomebrewGame, config: AppConfig) -> Game? {
+        guard let target = destination(for: game, config: config), let systemId = systemId(for: game, config: config) else { return nil }
+        return Game(id: target.path, url: target, title: game.title, fileName: target.lastPathComponent,
+                    stem: target.deletingPathExtension().lastPathComponent, systemId: systemId, size: 0,
+                    baseDir: target.deletingLastPathComponent())
     }
 
     // MARK: Katalog
@@ -122,6 +131,7 @@ final class HomebrewService {
                 let fresh = all.filter { config.platforms[$0.platform] != nil && seen.insert($0.slug).inserted }
                 guard !fresh.isEmpty else { throw SimpleError("no games received") }
                 games = fresh
+                HomebrewArtIndex.register(fresh)
                 let added = known.isEmpty ? [] : fresh.filter { !known.contains($0.slug) }
                 newSlugs = added.sorted { $0.sortDate > $1.sortDate }.map(\.slug)
                 lastResult = known.isEmpty ? "\(fresh.count) games loaded"
@@ -137,10 +147,7 @@ final class HomebrewService {
 
     private func save() {
         guard let lastUpdate else { return }
-        try? FileManager.default.createDirectory(at: AppPaths.caches, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder.news.encode(Cache(updated: lastUpdate, games: games)) {
-            try? data.write(to: Self.cacheFile, options: .atomic)
-        }
+        Self.cacheFile.save(Cache(updated: lastUpdate, games: games))
     }
 
     nonisolated static func page(_ number: Int, config: HomebrewConfig) async throws -> (games: [HomebrewGame], pages: Int) {
@@ -197,12 +204,6 @@ final class HomebrewService {
         return wanted.compactMap { bySlug[$0] }
     }
 
-    /// New in the catalog since the last check
-    var newlyAdded: [HomebrewGame] {
-        let bySlug = Dictionary(games.map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
-        return newSlugs.compactMap { bySlug[$0] }
-    }
-
     func newest(_ count: Int) -> [HomebrewGame] {
         Array(games.sorted { $0.sortDate > $1.sortDate }.prefix(count))
     }
@@ -225,12 +226,25 @@ final class HomebrewService {
               let system = config.systems.first(where: { $0.id == systemId }),
               let folder = knownFolders[systemId] ?? LibraryScanner.defaultFolderURL(for: system, libraryFolders: config.libraryFolders),
               let file = game.file else { return nil }
-        return folder.appendingPathComponent("Homebrew", isDirectory: true).appendingPathComponent(file)
+        // Some entries name their file with a folder (“files/orion-gb.gb”): the game lies flat in “Homebrew”,
+        // unless an earlier version already put it in the subfolder.
+        let base = folder.appendingPathComponent("Homebrew", isDirectory: true)
+        let nested = base.appendingPathComponent(file)
+        let flat = base.appendingPathComponent((file as NSString).lastPathComponent)
+        return nested != flat && FileManager.default.fileExists(atPath: nested.path) ? nested : flat
     }
 
     func isInstalled(_ game: HomebrewGame, config: AppConfig) -> Bool {
         _ = revision
         return destination(for: game, config: config).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
+
+    /// Moves the downloaded file to the Trash (saves and settings stay).
+    func remove(_ game: HomebrewGame, config: AppConfig) {
+        guard let target = destination(for: game, config: config) else { return }
+        try? FileManager.default.trashItem(at: target, resultingItemURL: nil)
+        states[game.slug] = nil
+        revision += 1
     }
 
     func install(_ game: HomebrewGame, config: AppConfig, onDone: @escaping () -> Void) {
@@ -242,7 +256,7 @@ final class HomebrewService {
         states[game.slug] = .loading
         Task {
             do {
-                let downloaded = try await EmulatorInstaller.download(source)
+                let downloaded = try await EmulatorInstaller.download(source, meterKey: "hb-" + game.slug)
                 defer { try? FileManager.default.removeItem(at: downloaded.deletingLastPathComponent()) }
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }

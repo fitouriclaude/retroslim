@@ -16,7 +16,7 @@ struct ControllerManagementView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "gamecontroller").font(.system(size: 26, weight: .light)).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("No controller connected").font(.system(size: 15, weight: .semibold))
+                        Text("No controller yet").font(.system(size: 15, weight: .semibold))
                         Text("Supported: PlayStation 4/5, Xbox One/Series, Switch Pro and Joy-Con, MFi, 8BitDo and most USB/Bluetooth gamepads. Pair in System Settings → Bluetooth or plug in via USB – everything else is automatic.")
                             .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }

@@ -59,11 +59,20 @@ enum LibraryScanner {
         var playlistRefs = Set<String>()
         var collected: [Game] = []
         let arcadeTitles = ArcadeNames.load()
+        let exoSystems = Set(systems.filter { $0.enabled && $0.exo != nil }.map(\.id))
 
         for folder in folders {
-            let root = URL(fileURLWithPath: folder.expandingTilde, isDirectory: true).standardizedFileURL
+            var root = URL(fileURLWithPath: folder.expandingTilde, isDirectory: true).standardizedFileURL
+            // An eXo collection (or a folder inside one, e.g. “eXo/eXoDOS”): its catalogue makes the games
+            if let collection = ExoCollection.root(containing: root) {
+                if seen.insert(collection.path).inserted {
+                    collected += ExoLibrary.games(root: collection, enabledSystems: exoSystems)
+                }
+                continue
+            }
+            root = root.standardizedFileURL
             scanRoot(root, matcher: matcher, arcadeTitles: arcadeTitles, seen: &seen, playlistRefs: &playlistRefs,
-                     games: &collected, unassigned: &result.unassigned)
+                     games: &collected, unassigned: &result.unassigned, exoSystems: exoSystems)
         }
 
         for game in collected where !playlistRefs.contains(game.url.standardizedFileURL.path) {
@@ -76,7 +85,7 @@ enum LibraryScanner {
     }
 
     private static func scanRoot(_ root: URL, matcher: Matcher, arcadeTitles: [String: String], seen: inout Set<String>, playlistRefs: inout Set<String>,
-                                 games: inout [Game], unassigned: inout Int) {
+                                 games: inout [Game], unassigned: inout Int, exoSystems: Set<String>) {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .isPackageKey]
         guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: keys,
@@ -103,6 +112,22 @@ enum LibraryScanner {
             if values?.isDirectory == true {
                 if values?.isPackage == true { enumerator.skipDescendants(); continue }
                 if matcher.isIgnored(folder: url.lastPathComponent) { enumerator.skipDescendants(); continue }
+                // eXo collection inside a library folder: read its catalogue, don't walk its 100,000 files
+                if ExoCollection.isRoot(url) {
+                    if seen.insert(url.path).inserted { games += ExoLibrary.games(root: url, enabledSystems: exoSystems) }
+                    enumerator.skipDescendants()
+                    continue
+                }
+                if let system = systemFor(directory: url), system.gameFolders == true,
+                   matcher.system(forFolder: url.lastPathComponent)?.id != system.id, containsFiles(url) {
+                    let name = url.lastPathComponent
+                    if seen.insert(url.path).inserted {
+                        games.append(Game(id: url.path, url: url, title: cleanTitle(name), fileName: name,
+                                          stem: name, systemId: system.id, size: 0, baseDir: url.deletingLastPathComponent()))
+                    }
+                    enumerator.skipDescendants()
+                    continue
+                }
                 if let system = systemFor(directory: url), let marker = system.directoryMarker {
                     let markerURL = url.appendingPathComponent(marker)
                     if fm.fileExists(atPath: markerURL.path) {
@@ -143,10 +168,20 @@ enum LibraryScanner {
             }
             let stem = url.deletingPathExtension().lastPathComponent
             // Arcade: short name (“sf2”) → real title from the FBNeo database
-            let title = cleanTitle(system.id == "arcade" ? (arcadeTitles[stem.lowercased()] ?? stem) : stem)
+            // Homebrew Hub downloads keep short file names (“tobudx.gb”) → the catalogue's real title
+            let homebrewTitle: String? = url.deletingLastPathComponent().lastPathComponent == "Homebrew"
+                ? HomebrewArtIndex.title(forFile: url.lastPathComponent) : nil
+            let title = homebrewTitle ?? cleanTitle(system.id == "arcade" ? (arcadeTitles[stem.lowercased()] ?? stem) : stem)
             games.append(Game(id: url.path, url: url, title: title, fileName: url.lastPathComponent, stem: stem,
                               systemId: system.id, size: Int64(values?.fileSize ?? 0), baseDir: url.deletingLastPathComponent()))
         }
+    }
+
+    /// Folder holds at least one regular (non-hidden) file – group folders with only subfolders don't count.
+    private static func containsFiles(_ url: URL) -> Bool {
+        let items = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey],
+                                                                 options: [.skipsHiddenFiles])) ?? []
+        return items.contains { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false }
     }
 
     private static let nonGameExtensions: Set<String> = [
@@ -179,7 +214,10 @@ enum LibraryScanner {
 @MainActor @Observable
 final class LibraryStore {
     /// Games shown per system – language versions of the same game are merged into one entry
-    var games: [String: [Game]] = [:]
+    var games: [String: [Game]] = [:] { didSet { allCache = nil; version &+= 1 } }
+    /// Counts every change of `games` (cache key for derived lists)
+    @ObservationIgnored private(set) var version = 0
+    @ObservationIgnored private var allCache: [Game]?
     var unassigned = 0
     var isScanning = false
     var hasScanned = false
@@ -192,9 +230,30 @@ final class LibraryStore {
     /// File ID → detected languages
     private(set) var fileLanguages: [String: [String]] = [:]
     /// Chosen language per game (main entry ID → language code)
-    private(set) var languageChoice: [String: String] = UserDefaults.standard.dictionary(forKey: "romLanguages") as? [String: String] ?? [:]
+    private(set) var languageChoice: [String: String] = GameSettingsStore.current.romLanguages
 
-    var allGames: [Game] { games.values.flatMap { $0 } }
+    /// All games in one list – built once per library change (Home asks for it many times per update).
+    var allGames: [Game] {
+        let current = games   // reading `games` keeps views observing the library
+        if let allCache { return allCache }
+        let flat: [Game] = current.values.flatMap { $0 }
+        allCache = flat
+        return flat
+    }
+    /// Something to show: the last library from disk, or a finished scan
+    var isReady: Bool { hasScanned || !games.isEmpty }
+
+    init() {
+        // Last library from disk – the window shows your games at once, the real scan follows in the background
+        if let snapshot = LibrarySnapshot.load() {
+            games = snapshot.games
+            files = snapshot.files
+            primaryOf = snapshot.primaryOf
+            fileLanguages = snapshot.languages
+            unassigned = snapshot.unassigned
+        }
+    }
+
     var totalCount: Int { games.values.reduce(0) { $0 + $1.count } }
 
     func game(id: String) -> Game? {
@@ -233,7 +292,7 @@ final class LibraryStore {
 
     func choose(language: String, for game: Game) {
         languageChoice[game.id] = language
-        UserDefaults.standard.set(languageChoice, forKey: "romLanguages")
+        GameSettingsStore.update { $0.romLanguages[game.id] = language }
     }
 
     /// File that's launched when playing (chosen language version)
@@ -247,9 +306,12 @@ final class LibraryStore {
         let folders = config.libraryFolders
         let systems = config.systems
         let ignore = config.ignoreFolders
+        let scummvm = config.emulators["scummvm"].flatMap { LaunchPlanner.executable(inApp: $0.path) }
+        ExoKind.configure(systems)
         Task {
             let (result, grouped) = await Task.detached(priority: .userInitiated) { () -> (ScanResult, GroupedLibrary) in
-                let result = LibraryScanner.scan(folders: folders, systems: systems, ignoreFolders: ignore)
+                var result = LibraryScanner.scan(folders: folders, systems: systems, ignoreFolders: ignore)
+                ScummVMDetect.retitle(&result, scummvm: scummvm)
                 return (result, GroupedLibrary.build(result.games))
             }.value
             self.games = grouped.games
@@ -260,6 +322,45 @@ final class LibraryStore {
             self.isScanning = false
             self.hasScanned = true
             self.onScanFinished?()
+            let snapshot = LibrarySnapshot(games: grouped.games, files: grouped.files, primaryOf: grouped.primaryOf,
+                                           languages: grouped.languages, unassigned: result.unassigned)
+            Task.detached(priority: .utility) { snapshot.save() }
         }
+    }
+}
+
+/// The scanned library on disk, so the next start doesn't wait for a scan.
+struct LibrarySnapshot: Codable, Sendable {
+    static let version = 1
+    var version = LibrarySnapshot.version
+    var games: [String: [Game]]
+    var files: [String: [Game]]
+    var primaryOf: [String: String]
+    var languages: [String: [String]]
+    var unassigned: Int
+
+    init(games: [String: [Game]], files: [String: [Game]], primaryOf: [String: String], languages: [String: [String]], unassigned: Int) {
+        self.games = games
+        self.files = files
+        self.primaryOf = primaryOf
+        self.languages = languages
+        self.unassigned = unassigned
+    }
+
+    static var url: URL { AppPaths.caches.appendingPathComponent("library-snapshot.plist") }
+
+    static func load() -> LibrarySnapshot? {
+        guard let data = try? Data(contentsOf: url),
+              let snapshot = try? PropertyListDecoder().decode(LibrarySnapshot.self, from: data),
+              snapshot.version == version else { return nil }
+        return snapshot
+    }
+
+    func save() {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        guard let data = try? encoder.encode(self) else { return }
+        try? FileManager.default.createDirectory(at: AppPaths.caches, withIntermediateDirectories: true)
+        try? data.write(to: Self.url, options: .atomic)
     }
 }

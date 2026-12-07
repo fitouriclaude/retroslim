@@ -26,7 +26,7 @@ struct TVHome: View {
             }
             .padding(.bottom, 80)
         }
-        .themePage()
+        .themePage(shared: true)
     }
 
     @ViewBuilder
@@ -35,12 +35,6 @@ struct TVHome: View {
         case .recent:
             if !data.recent.isEmpty {
                 TVRow(title: Theme.title("Continue playing"), items: data.recent, itemWidth: 352) { TVWideCard(game: $0) }
-            }
-        case .top100:
-            if !data.topOwned.isEmpty {
-                TVRow(title: Theme.title("Classics from the Top 100"), items: data.topOwned, action: ("Top 100", actions.openTop)) { TVPoster(game: $0) }
-            } else {
-                TopTeaser().padding(.horizontal, Self.inset)
             }
         case .favorites:
             if !data.favorites.isEmpty {
@@ -64,7 +58,7 @@ struct TVHome: View {
                 TVRow(title: Theme.title("Discover"), items: data.discover) { TVPoster(game: $0) }
             }
         case .homebrew:
-            HomebrewTeaser().padding(.horizontal, Self.inset)
+            FreeGamesCard().padding(.horizontal, Self.inset)
         case .news:
             NewsTeaser().padding(.horizontal, Self.inset)
         case .achievements:
@@ -77,6 +71,7 @@ struct TVHome: View {
 
 /// Full-width stage with screenshot, gentle camera zoom, console logo and page dots.
 private struct TVStage: View {
+    @Environment(\.pageCovered) private var covered
     @Environment(ConfigStore.self) private var store
     @Environment(UserDataStore.self) private var userData
     @Environment(\.gameActions) private var actions
@@ -113,7 +108,7 @@ private struct TVStage: View {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(9))
                     if Task.isCancelled { break }
-                    if !hovering && games.count > 1 { step(1) }
+                    if !hovering && games.count > 1 && AppActivity.shared.live && !covered { step(1) }
                 }
             }
     }
@@ -151,7 +146,7 @@ private struct TVStage: View {
         .allowsHitTesting(false)
         .onAppear {
             zoom = false
-            withAnimation(.linear(duration: 14)) { zoom = true }
+            withAnimation(.linear(duration: 9)) { zoom = true }   // ends with the 9 s slide – no endless animation
         }
     }
 
@@ -306,7 +301,7 @@ private struct TVRow<Item: Identifiable, Content: View>: View {
                 }
             }
             .padding(.horizontal, TVHome.inset)
-            PagedRow(items: items, spacing: 28, itemWidth: itemWidth, inset: TVHome.inset) { item in
+            PagedRow(items: items, spacing: 28, itemWidth: itemWidth, inset: TVHome.inset, fitsWhole: false) { item in
                 content(item).padding(.vertical, 14)
             }
         }

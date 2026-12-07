@@ -3,7 +3,7 @@ import Foundation
 /// Complete configuration – read from config.json.
 /// Everything about paths, systems, emulators and controllers lives there, not in code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 16
+    static let currentVersion = 28
 
     var version: Int
     var hinweise: [String]?
@@ -59,6 +59,11 @@ struct EmulatorConfig: Codable, Equatable {
     var experimental: Bool?
     var warning: String?
     var install: InstallSpec?
+    /// Game bar for emulators RetroSlim can't steer: "edge" = only when the mouse comes to the bar (games played
+    /// with the mouse), "none" = no bar (the emulator brings its own menu). Default: the bar on every mouse move.
+    var gameBar: String?
+    /// Short line in the slim bar, e.g. the emulator's own fullscreen key.
+    var barHint: String?
 }
 
 struct EmulatorAsset: Codable, Equatable, Hashable {
@@ -126,17 +131,9 @@ struct ControllerConfig: Codable, Equatable {
 }
 
 struct CoverConfig: Codable, Equatable {
-    /// Order of sources: "local", "libretro", "steamgriddb", "screenscraper"
+    /// Order of sources: "local", "libretro", "launchbox", "hasheous", "steamgriddb"
     var sources: [String]
     var steamGridDBKey: String
-    var screenScraper: ScreenScraperConfig
-}
-
-struct ScreenScraperConfig: Codable, Equatable {
-    var devId: String
-    var devPassword: String
-    var user: String
-    var password: String
 }
 
 struct HomebrewConfig: Codable, Equatable {
@@ -190,19 +187,28 @@ struct SystemConfig: Codable, Equatable, Hashable, Identifiable {
     var core: String?
     var options: [EmulatorOption]?
     var libretroName: String?
-    var screenScraperId: Int?
+    /// Platform name in the LaunchBox Games Database
+    var launchBoxPlatform: String?
     var wikiTitle: String?
     var wikidataPlatform: String?
     /// Own logo files on Wikimedia Commons (tried in order), otherwise the Wikidata logo
     var logoFiles: [String]?
     /// Adjust the logo's visual size (1 = normal)
     var logoScale: Double?
+    /// "light": only the light parts of the logo count as ink (logos with dark outlines, e.g. ScummVM)
+    var logoInk: String?
     var enabled: Bool
     /// BIOS check (warning only). "a|b" = one of the files, trailing "/" = folder must not be empty.
     var bios: [String]?
     var extraArgs: [String]?
     /// A folder counts as a game if this file is inside (e.g. PS3: PS3_GAME/USRDIR/EBOOT.BIN).
     var directoryMarker: String?
+    /// Every folder with files inside the system folder is one game (ScummVM: the folder is the game).
+    var gameFolders: Bool?
+    /// eXo collection layout for this system (eXoDOS, eXoWin3x) – found and read in place
+    var exo: ExoSpec?
+    /// Free games for this system that only their makers' stores hand out (links, never downloads by RetroSlim)
+    var freeElsewhere: [FreeElsewhere]?
     var upscale: Bool?
     var iniPatches: [IniPatch]?
     /// Always at launch (e.g. video driver for cores that need OpenGL)
@@ -212,7 +218,6 @@ struct SystemConfig: Codable, Equatable, Hashable, Identifiable {
     /// This system's internal resolution, otherwise `upscaling.factor`
     var factor: Int?
 
-    var shortName: String { short ?? String(name.prefix(4)).uppercased() }
 }
 
 extension String {
@@ -264,4 +269,13 @@ enum AppPaths {
     static var userApplications: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
     }
+}
+
+/// A free game on its maker's or store's own page (e.g. GOG), shown in Free games as a link.
+struct FreeElsewhere: Codable, Equatable, Hashable, Sendable {
+    var title: String
+    var year: String?
+    var store: String
+    var url: String
+    var note: String?
 }

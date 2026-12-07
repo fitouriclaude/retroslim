@@ -4,3 +4,7 @@ build/
 build.log
 Support/local-secrets.json
 Sources/RetroSlim/Core/LocalSecrets.swift
+Sources/RetroSlim/Private/
+AUFGABEN.md
+PAKET8.md
+PRUEFUNG.md

@@ -10,10 +10,52 @@ struct LaunchPlan {
     /// File written before launch (e.g. RetroArch --appendconfig).
     var generatedFile: (url: URL, content: String)?
     var warnings: [String]
+    /// Folder the emulator starts in (DOSBox: eXo configs name host paths relative to the collection's “eXo” folder)
+    var workingDirectory: URL? = nil
 }
 
 /// Builds the concrete command line from configuration + game. Purely functional, hence testable.
 enum LaunchPlanner {
+    /// RetroArch as a quiet engine room: Vulkan (RetroArch 1.22's Metal driver on macOS 14+ hangs a few seconds in –
+    /// its display link sits on a view that's never in the window, so nothing wakes the main loop; Vulkan keeps
+    /// running. Vulkan fixes its pixel density when the window is created, so the game window opens straight on its
+    /// screen and a move to a screen with other density gets a restart hint, see EmulatorLauncher.watchScreen),
+    /// shaders switched on (they only apply when enabled), no load animation, no chatter. What's left – achievement unlocks
+    /// and the rare important note – shows small at the bottom. The RetroArch menu has no controller combo
+    /// (the app's game bar does that job); F1 still opens it for experts.
+    static let quietRetroArchLines: [String] = [
+        "video_driver = \"vulkan\"",
+        "video_shader_enable = \"true\"",
+        "menu_show_load_content_animation = \"false\"",
+        "menu_widget_scale_auto = \"false\"",
+        "menu_widget_scale_factor = \"0.62\"",
+        "menu_widget_scale_factor_windowed = \"0.62\"",
+        "video_font_size = \"16\"",
+        "video_msg_pos_x = \"0.025\"",
+        "video_msg_pos_y = \"0.04\"",
+        "notification_show_cheats_applied = \"false\"",
+        "notification_show_patch_applied = \"false\"",
+        "notification_show_save_state = \"false\"",
+        "notification_show_screenshot = \"false\"",
+        "notification_show_screenshot_flash = \"0\"",
+        "notification_show_fast_forward = \"false\"",
+        "notification_show_refresh_rate = \"false\"",
+        "notification_show_set_initial_disk = \"false\"",
+        "notification_show_disk_control = \"false\"",
+        "notification_show_autoconfig_fails = \"false\"",
+        "notification_show_netplay_extra = \"false\"",
+        "cheevos_visibility_summary = \"0\"",
+        "cheevos_visibility_account = \"false\"",
+        "cheevos_visibility_progress_tracker = \"false\"",
+        "cheevos_visibility_lboard_start = \"false\"",
+        "cheevos_visibility_lboard_submit = \"false\"",
+        "cheevos_visibility_lboard_cancel = \"false\"",
+        "cheevos_visibility_lboard_trackers = \"false\"",
+        "cheevos_challenge_indicators = \"false\"",
+        "cheevos_appearance_anchor = \"5\"",
+        "input_menu_toggle_gamepad_combo = \"0\""
+    ]
+
     // MARK: Emulator finden
 
     static func executable(inApp path: String) -> URL? {
@@ -25,9 +67,6 @@ enum LaunchPlanner {
         }
         return FileManager.default.isExecutableFile(atPath: expanded) ? URL(fileURLWithPath: expanded) : nil
     }
-
-    /// Compatibility: checks the configured path only.
-    static func resolveExecutable(_ path: String) -> URL? { executable(inApp: path) }
 
     /// Finds an emulator: configured path → /Applications, ~/Applications → bundle ID → Spotlight.
     /// Returns the path of the .app (or binary).
@@ -141,15 +180,16 @@ enum LaunchPlanner {
         ]
     }
 
-    static func plan(game: Game, system: SystemConfig, config: AppConfig, extra: [String: String] = [:]) throws -> LaunchPlan {
+    static func plan(game: Game, system: SystemConfig, config: AppConfig, extra: [String: String] = [:],
+                     launchArgs: [String] = [], workingDirectory: URL? = nil) throws -> LaunchPlan {
         guard let emu = config.emulators[system.emulator] else {
             throw SimpleError("Emulator “\(system.emulator)” is not defined in config.json.")
         }
         guard let exe = executable(inApp: emu.path) else {
-            throw SimpleError("\(emu.name) is not installed.\n\nTip: Settings → Emulators → “Install” – or click “Install \(emu.name)” on the system page.")
+            throw SimpleError("\(emu.name) isn’t installed yet.\n\nOne click on “Set up now” and RetroSlim fetches it from the official site.")
         }
         guard FileManager.default.fileExists(atPath: game.url.path) else {
-            throw SimpleError("The game file no longer exists:\n\(game.url.path)")
+            throw SimpleError("The game file has gone missing:\n\(game.url.path)\n\nMoved or renamed? A rescan (⌘R) sorts it out.")
         }
 
         var vars = variables(for: system, config: config).merging(extra) { _, new in new }
@@ -166,11 +206,29 @@ enum LaunchPlanner {
         for (key, fallback) in [("winX", "120"), ("winY", "80"), ("winW", "1280"), ("winH", "960")] where vars[key] == nil {
             vars[key] = fallback
         }
+        // RetroArch: always starts in a window – framed, or borderless over the whole screen for fullscreen (RetroSlim
+        // switches it to fullscreen once the game runs, on that screen; RetroArch's own start goes to the first screen
+        // and plays its zoom from a small window).
+        let fs = fullscreen && vars["fsW"] != nil
+        vars["raX"] = fs ? vars["fsX"] : vars["winX"]
+        vars["raY"] = fs ? vars["fsY"] : (vars["raWinY"] ?? vars["winY"])
+        vars["raW"] = fs ? vars["fsW"] : vars["winW"]
+        vars["raH"] = fs ? vars["fsH"] : vars["winH"]
+        // fullscreen starts borderless over the screen; window mode is a normal macOS window (move, resize, minimize)
+        vars["raDecorations"] = fs ? "false" : "true"
+        vars["raFullscreen"] = fullscreen && !fs ? "true" : "false"
         // Window size for Qt programs (PCSX2): stored window geometry in Qt format
         vars["qtGeometry"] = IniPatcher.qtGeometry(x: Int(vars["winX"] ?? "") ?? 120, y: Int(vars["winY"] ?? "") ?? 80,
                                         width: Int(vars["winW"] ?? "") ?? 1280, height: Int(vars["winH"] ?? "") ?? 960)
         vars["romDir"] = game.url.deletingLastPathComponent().path
         vars["romName"] = game.stem
+        if (system.gameFolders == true && system.emulator == "scummvm") || game.url.pathExtension.lowercased() == "scummvm" {
+            let target = ScummVMDetect.target(for: game)
+            vars["gameDir"] = target.dir
+            vars["scummTarget"] = target.id ?? "--auto-detect"
+            // Catalog games: start in the downloaded language (English versions don't need it)
+            if let language = ScummVMDetect.language(for: game), language != "en" { vars["scummLang"] = "--language=\(language)" }
+        }
         var warnings = biosWarnings(for: system, vars: vars)
 
         if let core = system.core {
@@ -224,6 +282,7 @@ enum LaunchPlanner {
                           "apply_cheats_after_toggle = \"true\"",
                           "savestate_thumbnail_enable = \"true\""]
                 lines += AchievementService.retroArchLines()
+                lines += Self.quietRetroArchLines
                 // Developer machine only: RetroArch log next to the build helper (diagnosis of cheats etc.)
                 let devLogs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("RetroLauncherDev/logs")
                 if FileManager.default.fileExists(atPath: devLogs.path) {
@@ -252,18 +311,20 @@ enum LaunchPlanner {
             case "{shaderArgs}": args += shaderArgs.map(expandAll)
             case "{fullscreenArgs}": args += fullscreenArgs.map(expandAll)
             case "{extra}": args += (system.extraArgs ?? []).map(expandAll)
+            case "{launchArgs}": args += launchArgs
             default:
                 let value = expandAll(arg)
                 if !value.isEmpty && !(value.hasPrefix("{") && value.hasSuffix("}")) { args.append(value) }
             }
         }
-        if !emu.args.contains(where: { $0.contains("{rom}") }) { args.append(game.url.path) }
+        // Append the game unless the arguments already name it ({rom}, or {gameDir} for ScummVM – the target must be last there)
+        if !emu.args.contains(where: { $0.contains("{rom}") || $0.contains("{gameDir}") || $0 == "{launchArgs}" }) { args.append(game.url.path) }
 
         var env: [String: String] = [:]
         for (k, v) in emu.env ?? [:] { env[k] = expandAll(v) }
 
         return LaunchPlan(emulatorName: emu.name, executable: exe, arguments: args, environment: env,
-                          iniPatches: patches, generatedFile: generated, warnings: warnings)
+                          iniPatches: patches, generatedFile: generated, warnings: warnings, workingDirectory: workingDirectory)
     }
 
     static func expand(_ s: String, _ vars: [String: String]) -> String {
@@ -350,9 +411,14 @@ enum IniPatcher {
         u16(3); u16(0)
         rect(x, y, width, height + titleBar)          // Rahmen
         rect(x, y + titleBar, width, height)          // normal geometry
-        i32(0)                                        // screen
+        // Qt moves a restored window onto the screen with this number – it has to be the game's screen, otherwise
+        // PCSX2 opened on the first screen (6.12., second monitor). Qt's order matches NSScreen.screens (primary first).
+        let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
+        let center = NSPoint(x: CGFloat(x + width / 2), y: primaryTop - CGFloat(y + height / 2))
+        let index = NSScreen.screens.firstIndex { NSMouseInRect(center, $0.frame, false) } ?? 0
+        i32(index)                                    // screen
         data.append(0); data.append(0)                // not maximized, not fullscreen
-        i32(Int(NSScreen.main?.frame.width ?? 1920))
+        i32(Int(NSScreen.screens.indices.contains(index) ? NSScreen.screens[index].frame.width : (NSScreen.main?.frame.width ?? 1920)))
         rect(x, y + titleBar, width, height)          // Geometrie
         return data.base64EncodedString()
     }

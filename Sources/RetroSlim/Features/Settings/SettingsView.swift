@@ -16,13 +16,20 @@ struct SettingsView: View {
             AchievementSettings().tabItem { Label("Achievements", systemImage: "trophy") }
             CoverSettings().tabItem { Label("Covers & info", systemImage: "photo.on.rectangle") }
             TextureSettings().tabItem { Label("Textures", systemImage: "square.stack.3d.up") }
+            BackupSettings().tabItem { Label("Backup", systemImage: "clock.arrow.circlepath") }
+            AboutSettings().tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 820, height: 640)
-        .onChange(of: store.config) { store.save() }
+        .frame(width: 900, height: 660)
+        // Typing in a field changes the config with every key – write it once things calm down (and when the window closes)
+        .task(id: store.config) {
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { store.save() }
+        }
+        .onDisappear { store.save() }
     }
 }
 
-private func choosePath(directory: Bool, startAt: String? = nil, multiple: Bool = false) -> [String] {
+func choosePath(directory: Bool, startAt: String? = nil, multiple: Bool = false) -> [String] {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = directory
     panel.canChooseFiles = !directory
@@ -40,6 +47,7 @@ struct GeneralSettings: View {
     @Environment(UserDataStore.self) private var userData
     @State private var importMessage: String?
     @AppStorage(SaveSync.enabledKey) private var iCloudSync = false
+    @AppStorage("box3D") private var box3D = true
     @State private var importing = false
 
     var body: some View {
@@ -69,6 +77,8 @@ struct GeneralSettings: View {
                 Text("Any structure works: systems are detected by folder names (e.g. “PS2”, “Nintendo - Super Nintendo Entertainment System”) and unique file extensions.\(library.unassigned > 0 ? " \(library.unassigned) unassigned files." : "")")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            ExoCollectionsSection()
 
             Section("BIOS") {
                 LabeledContent("BIOS folder") {
@@ -108,6 +118,7 @@ struct GeneralSettings: View {
                     Text("System").tag("system")
                 }
                 .pickerStyle(.segmented)
+                Toggle("Animated 3D box on the game page (drag or right stick to turn)", isOn: $box3D)
             }
 
             Section("Import from other apps") {
@@ -131,7 +142,7 @@ struct GeneralSettings: View {
                     Button("Open in editor") { store.openInEditor() }
                     Button("Reload") { store.load() }
                     Spacer()
-                    Button("Defaults", role: .destructive) { store.resetToDefaults() }
+                    Button("Reset this file", role: .destructive) { store.resetToDefaults() }
                 }
                 if let error = store.loadError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout)
@@ -299,18 +310,18 @@ struct EmulatorSettings: View {
                 }
                 Spacer()
                 if emulator.install != nil {
-                    Button(found ? "Refresh" : "Install") {
+                    Button(sized(found ? "Refresh" : "Install", installer.size(emulator: key, store: store))) {
                         installer.startInstall(key: key, store: store)
                     }
                     .disabled(installer.isBusy)
                 }
                 if key == "retroarch" && found {
-                    Button("Download cores") {
-                        let cores = Array(Set(store.config.systems.filter { $0.enabled && $0.emulator == "retroarch" }.compactMap(\.core))).sorted()
+                    let cores = Array(Set(store.config.systems.filter { $0.enabled && $0.emulator == "retroarch" }.compactMap(\.core))).sorted()
+                    Button(sized("Download cores", installer.size(cores: cores, store: store))) {
                         installer.startCores(cores, store: store)
                     }
                     .disabled(installer.isBusy)
-                    Button("Download assets") {
+                    Button(sized("Download assets", installer.sizeOfAssets(store: store))) {
                         installer.startAssets(store: store)
                     }
                     .disabled(installer.isBusy)
@@ -322,6 +333,11 @@ struct EmulatorSettings: View {
         } header: {
             Text(emulator.name)
         }
+    }
+
+    /// “Install · 142 MB” once the size is known.
+    private func sized(_ title: String, _ bytes: Int64?) -> String {
+        bytes.map { "\(title) · \(Bytes.text($0))" } ?? title
     }
 
     private func pathBinding(_ key: String) -> Binding<String> {
@@ -384,7 +400,9 @@ struct CoverSettings: View {
 
     private let sources: [(id: String, name: String)] = [
         ("local", "Local (image next to the ROM)"), ("libretro", "libretro thumbnails (no sign-in)"),
-        ("steamgriddb", "SteamGridDB (API key)"), ("screenscraper", "ScreenScraper (dev access)"),
+        ("launchbox", "LaunchBox Games DB (no sign-in, one-time download)"),
+        ("hasheous", "Hasheous (matches by file hash, no sign-in)"),
+        ("steamgriddb", "SteamGridDB (API key)"),
     ]
 
     var body: some View {
@@ -402,14 +420,8 @@ struct CoverSettings: View {
                 SecureField("API-Key", text: $store.config.covers.steamGridDBKey)
                 Link("Create API key", destination: URL(string: "https://www.steamgriddb.com/profile/preferences/api")!).font(.caption)
             }
-            Section("ScreenScraper") {
-                TextField("Dev-ID", text: $store.config.covers.screenScraper.devId)
-                SecureField("Dev password", text: $store.config.covers.screenScraper.devPassword)
-                TextField("User", text: $store.config.covers.screenScraper.user)
-                SecureField("Password", text: $store.config.covers.screenScraper.password)
-            }
             Section {
-                Text("Covers, info and trivia are loaded once for all games and kept permanently; speedruns load when you open the details. Reloading only happens on request: here for everything, or in a game’s details with “Refresh”.")
+                Text("Covers, info and trivia are loaded once for all games and kept permanently; speedruns load when you open the details. Reloading only happens on request: here for everything, or in a game’s details with “Refresh”. A cover you pick yourself in a game’s details always wins. Images belong to their rights holders; they are only cached on this Mac and never shipped with the app.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Storage") {
@@ -535,9 +547,11 @@ struct TextureSettings: View {
                     }
                     Spacer()
                     if textures.status[pack.id]?.isBusy == true {
-                        ProgressView().controlSize(.small)
+                        let meter = DownloadMeter.shared.progress("texture:" + pack.id)
+                        DownloadStatus(progress: meter, label: meter == nil ? "Extracting" : nil, barWidth: 90)
                     } else {
-                        Button("Load") { textures.download(pack) }
+                        let size = DownloadMeter.shared.size(of: URL(string: pack.url))
+                        Button(size.map { "Load · \(Bytes.text($0))" } ?? "Load") { textures.download(pack) }
                     }
                     Button { store.config.textures.packs.removeAll { $0.id == pack.id } } label: { Image(systemName: "trash") }
                         .buttonStyle(.borderless)
@@ -686,7 +700,7 @@ struct SkinPreview: View {
             }
         case .steam:
             LinearGradient(colors: [ThemeStyles.steamGlow, ThemeStyles.steamBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .nostalgi:
+        case .laylow:
             ZStack {
                 RadialGradient(colors: [skin.colors.accent.color.opacity(0.55), Color.clear], center: .topLeading, startRadius: 0, endRadius: 150)
                 RadialGradient(colors: [(skin.colors.accent2 ?? skin.colors.accent).color.opacity(0.45), Color.clear], center: .bottomTrailing, startRadius: 0, endRadius: 140)
@@ -812,4 +826,76 @@ struct GameSettings: View {
             }
         )
     }
+}
+
+// MARK: - About
+
+/// Version and where the data comes from (the pages themselves stay free of source labels).
+struct AboutSettings: View {
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
+        return "Version " + short
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("RetroSlim").font(.title2.weight(.bold))
+                    Text(version).foregroundStyle(.secondary)
+                    Text("A slim home for your retro games. Made with love for pixels.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+            Section("Ratings") {
+                Text("The stars on a game page come from the first of these sources that knows the game, rounded to half stars.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(RatingService.sources, id: \.name) { source in
+                    LabeledContent(source.name) { Text(source.note).foregroundStyle(.secondary) }
+                }
+            }
+            Section("Where everything comes from") {
+                Text("Credit where credit’s due – these folks keep the retro world going. The rest of the app stays quiet about it so you can look at the games.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(AboutCredits.rows, id: \.0) { row in
+                    LabeledContent(row.0) { Text(row.1).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                }
+            }
+            Section("Retronews") {
+                Text(NewsService.builtInFeeds.map(\.name).joined(separator: " · "))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Section("Free games") {
+                ForEach(AboutCredits.freeGames, id: \.0) { row in
+                    LabeledContent(row.0) { Text(row.1).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                }
+                Text("Only games their makers give away on purpose. Ports and clones of other people’s games stay out – we checked.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// Sources the app uses – listed once here instead of all over the UI.
+enum AboutCredits {
+    static let rows: [(String, String)] = [
+        ("Game info & backstory", "Wikipedia · Wikidata"),
+        ("Covers", "libretro thumbnails · LaunchBox Games DB · Hasheous · SteamGridDB"),
+        ("Achievements", "RetroAchievements"),
+        ("Speedruns", "speedrun.com (updated weekly)"),
+        ("Cheats", "libretro cheat database"),
+        ("Emulation", "RetroArch & libretro cores"),
+        ("DOS & Windows 3.x", "DOSBox Staging (GPL-2.0+), installed separately – eXo collections stay yours, we only read them"),
+    ]
+    static let freeGames: [(String, String)] = [
+        ("Homebrew Hub", "Game Boy, GBC, GBA and NES homebrew from gbdev.io and nesdev.org"),
+        ("SMS Power!", "Master System and Game Gear homebrew"),
+        ("Retrobrews", "SNES, Mega Drive and Atari 2600 – shared with the makers' approval"),
+        ("ScummVM", "Adventures their makers released as freeware"),
+        ("Internet Archive", "Hand-picked uploads by the makers, each with a licence"),
+    ]
 }

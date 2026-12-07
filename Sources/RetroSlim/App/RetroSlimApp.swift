@@ -8,6 +8,7 @@ enum EntryPoint {
         // English app: number and date formats follow en_US regardless of the system region
         UserDefaults.standard.setVolatileDomain(["AppleLocale": "en_US"], forName: UserDefaults.argumentDomain)
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
+        if CommandLine.arguments.contains("--snapshot") { exit(StyleSnapshot.run(CommandLine.arguments)) }
         RetroSlimApp.main()
     }
 }
@@ -16,10 +17,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        MainActor.assumeIsolated { FirstMouse.install() }
+        MainActor.assumeIsolated {
+            FirstMouse.install()
+            BuiltInScreenPin.install()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        BackgroundWriter.flush()   // play time and favorites written in the background must land before quitting
+    }
 }
 
 struct RetroSlimApp: App {
@@ -37,7 +45,8 @@ struct RetroSlimApp: App {
     @State private var homebrew = HomebrewService()
 
     var body: some Scene {
-        WindowGroup("RetroSlim") {
+        // One main window: a second one (⌘N) would wire up launcher, controller and scan a second time
+        Window("RetroSlim", id: "main") {
             RootView()
                 .frame(minWidth: 1000, minHeight: 680)
                 .preferredColorScheme(colorScheme)

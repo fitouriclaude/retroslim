@@ -1,15 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "vaporwave",
-  "order": 4,
   "name": "Vaporwave",
   "description": "Sunset, neon grid, pink and turquoise – A E S T H E T I C.",
+  "order": 4,
   "appearance": "dark",
-  "font": "default",
-  "cornerRadius": 6,
-  "shadowOpacity": 0.55,
-  "layout": "showcase",
-  "effect": "vaporwave",
-  "headline": "upper",
   "colors": {
     "page": "#1A0B2E",
     "card": "#2A1250",
@@ -18,5 +14,19 @@
     "secondaryText": "#C9A6E8",
     "accent": "#FF4FD8",
     "accent2": "#22F2FF"
+  },
+  "fonts": {
+    "body": "default",
+    "headlineCase": "upper"
+  },
+  "shape": {
+    "cornerRadius": 6,
+    "shadowOpacity": 0.55
+  },
+  "layout": {
+    "style": "showcase"
+  },
+  "effects": {
+    "background": "vaporwave"
   }
 }

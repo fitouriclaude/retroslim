@@ -2,18 +2,17 @@ import SwiftUI
 
 /// Home page sections below the hero – order and visibility are set in Settings.
 enum HomeSection: String, CaseIterable, Identifiable {
-    case recent, top100, favorites, achievements, systems, discover, homebrew, news
+    case recent, favorites, achievements, systems, discover, homebrew, news
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .recent: return "Recently played"
-        case .top100: return "Top 100"
         case .favorites: return "Favorites"
         case .systems: return "Systems"
         case .discover: return "Discover"
-        case .homebrew: return "Homebrew"
+        case .homebrew: return "Free games"
         case .news: return "Retronews"
         case .achievements: return "Achievements"
         }
@@ -22,20 +21,18 @@ enum HomeSection: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .recent: return "Pick up right where you left off"
-        case .top100: return "The best games of all time from your collection"
         case .favorites: return "Your favorites"
         case .systems: return "Your collection by console"
         case .discover: return "A new pick every day"
-        case .homebrew: return "New games for old consoles"
-        case .news: return "From the retro scene"
+        case .homebrew: return "A small door to the Free games portal"
+        case .news: return "Four headlines from Retronews"
         case .achievements: return "Recently unlocked on RetroAchievements"
         }
     }
 
     var icon: String {
         switch self {
-        case .recent: return "clock.arrow.circlepath"
-        case .top100: return "trophy.fill"
+        case .recent: return "clock.fill"
         case .favorites: return "heart.fill"
         case .systems: return "square.grid.2x2.fill"
         case .discover: return "sparkles"
@@ -48,7 +45,6 @@ enum HomeSection: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .recent: return .blue
-        case .top100: return .orange
         case .favorites: return .pink
         case .systems: return .indigo
         case .discover: return .teal
@@ -65,7 +61,8 @@ struct HomeSectionEntry: Identifiable, Equatable {
     var id: String { section.id }
 }
 
-/// Stored as text in the user defaults, e.g. "recent,top100,-favorites,…" (“-” = hidden).
+/// Stored as text in the user defaults, e.g. "recent,systems,-favorites,…" (“-” = hidden).
+/// Old entries (the Top 100 teaser, gone since 6.20 – Top 100 lives in the sidebar only) are skipped.
 enum HomeSectionOrder {
     static let key = "homeSections"
 

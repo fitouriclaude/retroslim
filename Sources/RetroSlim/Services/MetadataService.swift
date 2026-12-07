@@ -26,15 +26,20 @@ actor MetadataService {
         var clean = info
         clean.summary = nil
         clean.facts = []
+        clean.stories = []
         clean.wikipediaURL = nil
         return clean
     }
 
+    /// Stored info, completed with the eXo catalogue for games from an eXo collection (offline, always there).
     static func stored(for game: Game) -> GameInfo? {
+        ExoLibrary.merged(storedOnline(for: game), for: game)
+    }
+
+    private static func storedOnline(for game: Game) -> GameInfo? {
         if let hit = memo.object(forKey: game.id as NSString) { return hit.info }
         if absent.object(forKey: game.id as NSString) != nil { return nil }
-        guard let data = try? Data(contentsOf: file(for: game)),
-              var info = try? JSONDecoder().decode(GameInfo.self, from: data) else {
+        guard var info = JSONFileStore<GameInfo>(file(for: game)).load() else {
             absent.setObject(1, forKey: game.id as NSString)
             return nil
         }
@@ -43,10 +48,13 @@ actor MetadataService {
         return info
     }
 
-    func info(for game: Game, system: SystemConfig, language: String) async -> GameInfo? {
+    /// Newest record layout (4: backstory per topic)
+    static let schema = 4
+
+    func info(for game: Game, system: SystemConfig, language: String, minSchema: Int = 2) async -> GameInfo? {
         let file = Self.file(for: game)
         let miss = file.appendingPathExtension("miss")
-        if let stored = Self.stored(for: game), (stored.schema ?? 1) >= 2 { return stored }
+        if let stored = Self.stored(for: game), (stored.schema ?? 1) >= minSchema { return stored }
         if FileManager.default.fileExists(atPath: miss.path) { return nil }
         if let running = inFlight[game.id] { return await running.value }
 
@@ -54,8 +62,8 @@ actor MetadataService {
             do {
                 let info = try await Self.lookup(game: game, system: system, language: language)
                 try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if let info, let data = try? JSONEncoder().encode(info) {
-                    try? data.write(to: file, options: .atomic)
+                if let info {
+                    JSONFileStore<GameInfo>(file).saveNow(info)
                     Self.memo.setObject(Box(info), forKey: game.id as NSString)
                     Self.absent.removeObject(forKey: game.id as NSString)
                 } else {
@@ -69,7 +77,7 @@ actor MetadataService {
         inFlight[game.id] = task
         let result = await task.value
         inFlight[game.id] = nil
-        return result
+        return ExoLibrary.merged(result, for: game)
     }
 
     func invalidate(_ game: Game) {
@@ -168,7 +176,7 @@ actor MetadataService {
         info.genre = names(genres)?.capitalizedFirst
         info.players = names(modes)?.capitalizedFirst
         info.wikidataId = chosen.id
-        info.schema = 3
+        info.schema = Self.schema
         info.credits = creditIds.compactMap { entry in names(entry.1).map { GameCredit(label: entry.0, value: $0) } }
 
         // 4. Summary from the English Wikipedia
@@ -181,16 +189,16 @@ actor MetadataService {
                     break
                 }
             }
-            // 5. Trivia: sections on development, reception, legacy
+            // 5. Backstory: the most telling sentences of the article, by topic
             for lang in ["en"] {
                 guard let link = sitelinks["\(lang)wiki"] as? [String: Any], let title = link["title"] as? String else { continue }
-                if let facts = try? await wikipediaFacts(title: title, language: lang), !facts.isEmpty {
-                    info.facts = facts
+                if let stories = try? await wikipediaStories(title: title, language: lang), !stories.isEmpty {
+                    info.stories = stories
                     break
                 }
             }
         }
-        if info.facts == nil { info.facts = [] }
+        if info.stories == nil { info.stories = [] }
         return info
     }
 
@@ -259,8 +267,8 @@ actor MetadataService {
         return Summary(extract: extract, url: pageURL)
     }
 
-    /// Interesting sentences from a Wikipedia article (the first sentences of each section).
-    static func wikipediaFacts(title: String, language: String) async throws -> [String] {
+    /// The article's most telling sentences, by topic.
+    static func wikipediaStories(title: String, language: String) async throws -> [GameStory] {
         var comps = URLComponents(string: "https://\(language).wikipedia.org/w/api.php")
         comps?.queryItems = [
             .init(name: "action", value: "query"), .init(name: "prop", value: "extracts"),
@@ -271,23 +279,33 @@ actor MetadataService {
         let result = try await json(url)
         guard let pages = (result["query"] as? [String: Any])?["pages"] as? [String: Any],
               let page = pages.values.first as? [String: Any], let text = page["extract"] as? String else { return [] }
-        return extractFacts(from: text, language: language)
+        return extractStories(from: text)
     }
 
-    /// Picks sections like “Development”, “Reception”, “Trivia” and takes concise sentences from them.
-    static func extractFacts(from text: String, language: String) -> [String] {
-        let keywords = ["trivia", "wissenswert", "entwicklung", "development", "produktion", "production", "rezeption", "reception",
-                        "nachwirkung", "vermächtnis", "legacy", "erfolg", "verkauf", "sales", "musik", "music", "soundtrack",
-                        "auszeichnung", "award", "rekord", "record", "speedrun", "easter egg", "kurios"]
-        var facts: [String] = []
+    /// Topics of the backstory and the section headings that feed them (in reading order).
+    nonisolated static let storyTopics: [(topic: String, keys: [String])] = [
+        ("Making of", ["development", "production", "design", "conception", "history", "origin", "creation", "programming", "technical"]),
+        ("Music", ["music", "soundtrack", "audio", "sound"]),
+        ("Release", ["release", "marketing", "promotion", "localization", "localisation", "regional", "censorship", "ports", "versions", "re-release"]),
+        ("Did you know", ["trivia", "easter egg", "secret", "glitch", "speedrun", "record", "unused", "cut content", "controversy"]),
+        ("Reception", ["reception", "sales", "commercial", "critical", "accolades", "awards"]),
+        ("Legacy", ["legacy", "impact", "influence", "sequel", "remake", "adaptation", "cancelled", "fan", "homebrew", "preservation"]),
+    ]
+
+    /// Picks only sentences with substance – numbers, firsts, surprises, people, things that were cut –
+    /// and leaves out the routine ones (“received positive reviews”, “was released in”). Nothing good, nothing shown.
+    static func extractStories(from text: String) -> [GameStory] {
+        var byTopic: [String: [(String, Int)]] = [:]
         var heading = ""
         var buffer = ""
         func flush() {
-            let lower = heading.lowercased()
-            guard !heading.isEmpty, keywords.contains(where: { lower.contains($0) }) else { buffer = ""; return }
-            let sentences = splitSentences(buffer).filter { $0.count >= 50 && $0.count <= 320 }
-            facts += sentences.prefix(lower.contains("trivia") || lower.contains("wissenswert") ? 4 : 2)
-            buffer = ""
+            defer { buffer = "" }
+            let lower: String = heading.lowercased()
+            guard !heading.isEmpty, let topic = storyTopics.first(where: { entry in entry.keys.contains { lower.contains($0) } })?.topic else { return }
+            for sentence in splitSentences(buffer) where sentence.count >= 60 && sentence.count <= 300 {
+                let score: Int = interest(sentence)
+                if score >= 3 { byTopic[topic, default: []].append((sentence, score)) }
+            }
         }
         for line in text.components(separatedBy: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -299,8 +317,41 @@ actor MetadataService {
             }
         }
         flush()
+        var result: [GameStory] = []
         var seen = Set<String>()
-        return facts.filter { seen.insert($0).inserted }.prefix(8).map { $0 }
+        for entry in storyTopics {
+            let best = (byTopic[entry.topic] ?? []).sorted { $0.1 > $1.1 }.prefix(2)
+            for (sentence, _) in best where seen.insert(sentence).inserted {
+                result.append(GameStory(topic: entry.topic, text: sentence))
+            }
+        }
+        return Array(result.prefix(9))
+    }
+
+    /// How much a sentence tells (higher = more interesting).
+    static func interest(_ sentence: String) -> Int {
+        let s: String = sentence.lowercased()
+        var score = 0
+        let strong: [String] = ["first ", "only ", "originally", "never ", "cancel", "scrapped", "secret", "hidden", "unused", "prototype",
+                                "inspired by", "based on", "named after", "easter egg", "banned", "censor", "glitch", "bug ", "rushed",
+                                "record", "world's", "best-selling", "best selling", "million", "copies", "sold ", "budget", "team of",
+                                "in just", "only took", "weeks", "months", "years later", "rewrote", "removed", "cut from", "leaked",
+                                "lawsuit", "sued", "rival", "accidentally", "surprisingly", "despite", "although", "instead of",
+                                "porting", "ported", "hardware limitation", "memory", "kilobyte", "chip", "cartridge", "favorite", "favourite"]
+        for word in strong where s.contains(word) { score += 2 }
+        if sentence.range(of: "[0-9]", options: .regularExpression) != nil { score += 1 }
+        if sentence.range(of: "\"[^\"]{8,}\"|“[^”]{8,}”", options: .regularExpression) != nil { score += 2 }
+        // Names of people (two capitalised words in a row, not at the start)
+        if sentence.dropFirst(3).range(of: "[A-Z][a-z]+ [A-Z][a-z]+", options: .regularExpression) != nil { score += 1 }
+        let routine: [String] = ["received generally", "received positive", "received mixed", "received negative", "critical acclaim",
+                                 "was praised", "were praised", "praised the", "criticized the", "criticised the", "reviewers",
+                                 "metacritic", "gamerankings", "out of 10", "out of five", "out of 5", "gave the game", "gave it",
+                                 "scored", "rated", "review aggregator", "was released for", "was released on", "was released in",
+                                 "is a ", "the game is", "the player", "players can", "the gameplay", "it was announced",
+                                 "was also released", "was re-released", "virtual console", "nintendo switch online", "is available"]
+        for phrase in routine where s.contains(phrase) { score -= 3 }
+        if s.hasPrefix("it ") || s.hasPrefix("this ") || s.hasPrefix("the game ") { score -= 1 }
+        return score
     }
 
     static func splitSentences(_ text: String) -> [String] {
@@ -350,8 +401,11 @@ actor MetadataService {
     /// in the app depending on the appearance. Created once, permanently cached.
     /// The system's own Commons files (`logoFiles`) come first, otherwise the Wikidata logo.
     static func systemLogoMono(for system: SystemConfig) async -> URL? {
+        // Own drawing bundled with the app (already white on transparent) wins
+        if let own = Bundle.main.url(forResource: system.id, withExtension: "png", subdirectory: "logos") { return own }
         let dir = AppPaths.caches.appendingPathComponent("systems", isDirectory: true)
-        let file = dir.appendingPathComponent("logo-\(system.id)-mono6.png")
+        let light = system.logoInk == "light"
+        let file = dir.appendingPathComponent("logo-\(system.id)-mono6\(light ? "l2" : "").png")
         if FileManager.default.fileExists(atPath: file.path) { return file }
         // remove earlier versions
         for old in ["mono3", "mono4", "mono5"] {
@@ -371,7 +425,7 @@ actor MetadataService {
         if raw == nil, let id = system.wikidataPlatform { raw = await systemLogo(wikidataId: id) }
         guard let raw else { return nil }
         let target = provisional ? dir.appendingPathComponent("logo-\(system.id)-provisional.png") : file
-        let ok = await Task.detached(priority: .utility) { LogoProcessor.monochrome(from: raw, to: target) }.value
+        let ok = await Task.detached(priority: .utility) { LogoProcessor.monochrome(from: raw, to: target, lightInk: light) }.value
         return ok ? target : nil
     }
 

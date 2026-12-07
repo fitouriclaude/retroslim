@@ -25,8 +25,8 @@ actor SpeedrunService {
             do {
                 let info = try await Self.lookup(title: game.title)
                 try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if let info, let data = try? JSONEncoder().encode(info) {
-                    try? data.write(to: file, options: .atomic)
+                if let info {
+                    JSONFileStore<SpeedrunInfo>(file).saveNow(info)
                     try? FileManager.default.removeItem(at: miss)
                 } else {
                     FileManager.default.createFile(atPath: miss.path, contents: Data())
@@ -34,8 +34,7 @@ actor SpeedrunService {
                 return info
             } catch {
                 // Network error: show the old state if there is one
-                guard let data = try? Data(contentsOf: file) else { return nil }
-                return try? JSONDecoder().decode(SpeedrunInfo.self, from: data)
+                return JSONFileStore<SpeedrunInfo>(file).load()
             }
         }
         inFlight[game.id] = task
@@ -45,14 +44,7 @@ actor SpeedrunService {
     }
 
     static func stored(for game: Game) -> SpeedrunInfo? {
-        guard let data = try? Data(contentsOf: file(for: game)) else { return nil }
-        return try? JSONDecoder().decode(SpeedrunInfo.self, from: data)
-    }
-
-    /// Already searched (hit or “doesn't exist”)?
-    static func isKnown(_ game: Game) -> Bool {
-        let url = Self.file(for: game)
-        return FileManager.default.fileExists(atPath: url.path) || FileManager.default.fileExists(atPath: url.appendingPathExtension("miss").path)
+        JSONFileStore<SpeedrunInfo>(file(for: game)).load()
     }
 
     func invalidate(_ game: Game) {

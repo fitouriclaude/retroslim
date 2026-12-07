@@ -1,14 +1,11 @@
 {
+  "format": "retroslim-theme",
+  "version": 2,
   "id": "showcase",
-  "order": 2,
   "name": "Showcase",
   "description": "Cinema stage: big cover carousel, dark room, soft auroras.",
+  "order": 2,
   "appearance": "dark",
-  "font": "default",
-  "cornerRadius": 20,
-  "shadowOpacity": 0.45,
-  "layout": "showcase",
-  "effect": "aurora",
   "colors": {
     "page": "#07080C",
     "card": "#14161D",
@@ -17,5 +14,18 @@
     "secondaryText": "#8D93A5",
     "accent": "#5E8BFF",
     "accent2": "#B05CFF"
+  },
+  "fonts": {
+    "body": "default"
+  },
+  "shape": {
+    "cornerRadius": 20,
+    "shadowOpacity": 0.45
+  },
+  "layout": {
+    "style": "showcase"
+  },
+  "effects": {
+    "background": "aurora"
   }
 }

@@ -53,12 +53,12 @@ struct AchievementsTab: View {
                             .id("row-\(i)")
                     }
                 }
-                Text("Data: retroachievements.org · rarity = share of players who unlocked it.")
+                Text("Rarity = share of players who unlocked it.")
                     .font(Theme.font(12)).foregroundStyle(Theme.secondaryText)
             } else {
                 HStack(spacing: 14) {
                     Image(systemName: "trophy").font(.system(size: 22, weight: .light)).foregroundStyle(Theme.secondaryText)
-                    Text("No achievement set found for this game. RetroAchievements supports verified dumps – a different revision or region of the ROM may have one.")
+                    Text("No achievements for this version. RetroAchievements only knows verified dumps – another revision or region of the ROM may have a set.")
                         .foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(22).frame(maxWidth: .infinity, alignment: .leading).card(radius: 16)
@@ -239,16 +239,13 @@ struct RecentAchievementsShelf: View {
         if AchievementService.enabled && !service.recent.isEmpty {
             VStack(alignment: .leading, spacing: 18) {
                 SectionHeader(title: Theme.title("Achievements"), subtitle: "Unlocked in the last 30 days.")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) {
-                        ForEach(service.recent.prefix(30)) { item in
-                            Button { open(item) } label: { RecentAchievementCard(item: item) }
-                                .buttonStyle(.plain).controllerFocusable()
-                        }
-                    }
-                    .padding(.vertical, 12)
-                    .padding(.horizontal, 4)
+                // Whole cards only, flush with both column edges (no card cut off at the right)
+                PagedRow(items: Array(service.recent.prefix(30)), spacing: 16, itemWidth: 282, stretches: true) { item in
+                    Button { open(item) } label: { RecentAchievementCard(item: item) }
+                        .buttonStyle(.plain).controllerFocusable()
                 }
+                .padding(.horizontal, -14)
+                .padding(.vertical, -16)
             }
         }
     }
@@ -281,9 +278,10 @@ private struct RecentAchievementCard: View {
                     if let d = item.date { Text(d.formatted(.relative(presentation: .named))).font(Theme.font(11.5)).foregroundStyle(Theme.secondaryText) }
                 }
             }
-            .frame(width: 190, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
+        .frame(maxWidth: .infinity)
         .card(radius: 14)
         .scaleEffect(hovering ? 1.05 : 1)
         .shadow(color: Color.black.opacity(hovering ? 0.3 : 0), radius: 14, y: 8)

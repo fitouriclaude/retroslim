@@ -221,6 +221,7 @@ final class HIDGamepads {
         guard let manager else { return }
         let names: [(String, NavEvent?)] = [("a", .confirm), ("b", .back), ("y", .details), ("x", .favorite),
                                             ("leftshoulder", .previousSystem), ("rightshoulder", .nextSystem),
+                                            ("lefttrigger", .previousLetter), ("righttrigger", .nextLetter),
                                             ("start", .search), ("guide", nil), ("back", nil)]
         var now = Set<String>()
         for (name, _) in names where value(name, pad) > 0.5 { now.insert(name) }

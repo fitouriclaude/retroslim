@@ -111,7 +111,7 @@ enum SelfTest {
                 check(content.contains("network_cmd_enable = \"true\"") && content.contains("network_cmd_port = \"55355\""),
                       "Game bar: network control active")
                 check(content.contains("video_fullscreen = \"false\"") && content.contains("video_window_show_decorations = \"true\"")
-                      && content.contains("video_windowed_position_width = \"800\""), "Framed window with calculated size")
+                      && content.contains("video_windowed_position_width = \"800\""), "Normal window with calculated size")
             } catch {
                 check(false, "Startaufruf RetroArch", error.localizedDescription)
             }
@@ -129,6 +129,17 @@ enum SelfTest {
             full.game = GameWindowConfig(mode: "fullscreen", showGameBar: true, defaultShader: "none", showFPS: false, retroarchPort: 55355)
             check((try? LaunchPlanner.plan(game: game, system: snes, config: full))?.generatedFile?.content.contains("video_fullscreen = \"true\"") == true,
                   "Fullscreen mode umschaltbar")
+            // Fullscreen with a known screen: borderless window over the whole screen first, RetroSlim switches later
+            let fsContent = (try? LaunchPlanner.plan(game: game, system: snes, config: full,
+                                                     extra: ["winX": "10", "winY": "20", "winW": "800", "winH": "600", "raWinY": "30",
+                                                             "fsX": "1728", "fsY": "37", "fsW": "1920", "fsH": "1050"]))?.generatedFile?.content ?? ""
+            check(fsContent.contains("video_fullscreen = \"false\"") && fsContent.contains("video_window_show_decorations = \"false\"")
+                  && fsContent.contains("video_windowed_position_x = \"1728\"") && fsContent.contains("video_windowed_position_height = \"1050\""),
+                  "RetroArch fullscreen starts as a borderless window on the game's screen", fsContent)
+            // Exclusive fullscreen makes RetroArch grab the mouse: the pointer freezes and the game bar can't be used
+            check(fsContent.contains("video_windowed_fullscreen = \"true\""), "RetroArch fullscreen leaves the mouse free for the game bar", fsContent)
+            // The bar's volume starts at 0 dB, unmuted – RetroArch must start there too, or the slider is off
+            check(fsContent.contains("audio_volume = \"0.0\"") && fsContent.contains("audio_mute_enable = \"false\""), "Game bar volume starts in step with RetroArch", fsContent)
             let holdProfile = RetroArchHold.parse("input_device = \"mFi Controller\"\ninput_l2_axis = \"+4\"\ninput_r2_btn = \"7\"\n")
             let holdL2 = RetroArchHold.binding("l2", in: holdProfile), holdR2 = RetroArchHold.binding("r2", in: holdProfile)
             check(holdL2?.kind == "axis" && holdL2?.value == "+4" && holdR2?.kind == "btn" && holdR2?.value == "7",
@@ -205,6 +216,18 @@ enum SelfTest {
                                                systemId: "x", size: 0, baseDir: base)) == "Street Fighter Alpha 3: Saturn", "Search term for game info")
         check("abc".stableHash == "abc".stableHash && "abc".stableHash != "abd".stableHash, "Stabiler Hash")
 
+        // 6a. Artwork sources
+        check(ThumbnailService.key("Final Fantasy VII (USA)") == ThumbnailService.key("Final Fantasy 7"), "Cover matching: Roman numerals")
+        check(ThumbnailService.key("Mega Man X") != ThumbnailService.key("Mega Man 10"), "Cover matching: X stays X")
+        check(ArtworkRegistry.all.map { $0.id } == ["libretro", "launchbox", "hasheous", "steamgriddb"], "Artwork providers registered")
+        let defaults = DefaultConfig.make()
+        check(!defaults.covers.sources.contains("screenscraper") && defaults.covers.sources.contains("launchbox"), "Cover sources without ScreenScraper")
+        check(defaults.systems.filter { $0.enabled }.allSatisfy { $0.launchBoxPlatform != nil }, "LaunchBox platform for every system")
+        let coverGame = Game(id: "x", url: base, title: "T", fileName: "T.nes", stem: "T", systemId: "nes", size: 0, baseDir: base)
+        check(ManualCover.file(for: coverGame) == ManualCover.file(for: coverGame)
+              && ManualCover.file(for: coverGame) != ManualCover.file(for: Game(id: "y", url: base, title: "T", fileName: "U.nes", stem: "U", systemId: "nes", size: 0, baseDir: base)),
+              "Manual cover file name is stable and per game")
+
         // 6b. Cover search, arcade names, top list
         check(ThumbnailService.key("Legend of Zelda, The - A Link to the Past (USA)") == ThumbnailService.key("The Legend of Zelda: A Link to the Past"),
               "Cover matching ignores region, articles and punctuation")
@@ -224,16 +247,23 @@ enum SelfTest {
         check((try? JSONDecoder().decode(Skin.self, from: Data(custom.utf8)))?.colors.card.dark == "#000000", "Custom skin file (short and long color form)")
         check(Set(ShaderPreset.all.map(\.id)).count == ShaderPreset.all.count, "Shader-IDs eindeutig")
         check(config.systems.allSatisfy { ShaderPreset.find(config.shaderID(for: $0)) != nil }, "Every system has a valid shader")
-        let article = "Intro.\n== Development ==\nThe game was developed in only nine months by a small team in Kyoto and was delayed several times. More followed.\n== External links ==\nNothing here, this is a long sentence without any meaning for facts here at all."
-        let facts = MetadataService.extractFacts(from: article, language: "en")
-        check(facts.count == 1 && facts[0].hasPrefix("The game was"), "Trivia from matching sections", "\(facts)")
+        let article = "Intro.\n== Development ==\nThe game was developed in only nine months by a small team in Kyoto and was delayed several times. More followed.\n== Reception ==\nThe game received generally positive reviews from critics, who praised its graphics and sound.\n== External links ==\nNothing here, this is a long sentence without any meaning for facts here at all."
+        let stories = MetadataService.extractStories(from: article)
+        check(stories.count == 1 && stories[0].topic == "Making of" && stories[0].text.hasPrefix("The game was"),
+              "Backstory: telling sentences only, routine ones dropped", "\(stories)")
+        let curated: [NewsItem] = NewsService.curate([
+            NewsItem(title: "Black Friday deals on retro handhelds", link: "a", date: Date(), summary: "", body: "", sourceId: "x", sourceName: "X", category: "retro"),
+            NewsItem(title: "Lost prototype found", link: "b", date: Date(), summary: "", body: "", sourceId: "y", sourceName: "Y", category: "history"),
+            NewsItem(title: "Lost Prototype Found!", link: "c", date: Date(), summary: "", body: "", sourceId: "z", sourceName: "Z", category: "history"),
+        ])
+        check(curated.count == 1 && curated[0].link != "a", "News: deals and duplicate stories dropped", "\(curated.map(\.link))")
         check(SpeedrunService.format(4521.25) == "1:15:21.250" && SpeedrunService.format(83) == "1:23", "Speedrun-Zeiten formatiert")
 
         // 6d. Themes with their own layout
         let layouts = Set(SkinCatalog.builtIn.map(\.themeLayout))
         check(layouts == Set(ThemeLayout.allCases), "Themes cover all layouts", "\(layouts)")
         check(Set(SkinCatalog.builtIn.map(\.id)).isSuperset(of: ["classic", "showcase", "tv", "vaporwave", "midnight", "darkmeta", "glas", "steam", "steam-bigpicture"]),
-              "Themes: Classic, Showcase, TV, Vaporwave, Midnight, Darkmeta, Glass, Steam, Big Picture, Nostalgi", "\(SkinCatalog.builtIn.map(\.id))")
+              "Themes: Classic, Showcase, TV, Vaporwave, Midnight, Darkmeta, Glass, Steam, Big Picture, LayLow", "\(SkinCatalog.builtIn.map(\.id))")
         check(SkinCatalog.builtIn.first { $0.id == "vaporwave" }?.themeEffect == .vaporwave, "Vaporwave with its own background")
         let darkmeta: Skin? = SkinCatalog.builtIn.first { $0.id == "darkmeta" }
         let darkmetaOK: Bool = darkmeta?.themeEffect == ThemeEffect.meta && darkmeta?.headlineFont == "helvetica"
@@ -243,7 +273,13 @@ enum SelfTest {
         check(glas?.themeEffect == ThemeEffect.frost && glas?.colorScheme == ColorScheme.light, "Glas: helles Glas-Theme")
         check(SkinCatalog.builtIn.first { $0.id == "steam" }?.themeEffect == ThemeEffect.steam, "Steam theme")
         check(SkinCatalog.builtIn.first { $0.id == "steam-bigpicture" }?.themeLayout == ThemeLayout.tv, "Steam Big Picture uses the TV layout")
-        check(SkinCatalog.builtIn.filter { $0.themeEffect == ThemeEffect.nostalgi }.count >= 6, "Nostalgi theme with color variants")
+        check(Set(SkinCatalog.builtIn.filter { $0.themeEffect == ThemeEffect.laylow }.map(\.id)) == ["laylow", "laylow-v2", "laylow-v3"], "LayLow themes (original + v2 + v3)")
+        let v2 = SkinCatalog.builtIn.first { $0.id == "laylow-v2" }
+        let v1 = SkinCatalog.builtIn.first { $0.id == "laylow" }
+        check(v2?.boxes3D == true && v2?.heroStage == "box" && v2?.headlineFont == "futura" && v1?.boxes3D == nil && v1?.headlineFont == nil,
+              "LayLow v2: 3D boxes, box header, Futura – original LayLow unchanged")
+        let v3 = SkinCatalog.builtIn.first { $0.id == "laylow-v3" }
+        check(v3?.calm == true && v3?.boxes3D == true && v3?.colors.accent2 == v3?.colors.accent, "LayLow v3: calm, single hue")
         // RetroAchievements: hashing like rcheevos, title matching
         var nes = Data([0x4E, 0x45, 0x53, 0x1A] + [UInt8](repeating: 0, count: 12) + [1, 2, 3])
         check(AchievementService.hashROM(&nes, system: "nes") == AchievementService.md5(Data([1, 2, 3])), "RA: NES hash skips the iNES header")
@@ -288,11 +324,11 @@ enum SelfTest {
         let mediaVideos: [String] = HTMLText.videos(html)
         check(mediaImages == ["https://a.de/wp-content/uploads/bild.jpg", "https://a.de/b.png"] && mediaVideos == ["yt:dQw4w9WgXcQ", "vimeo:123456789"],
               "Retro news: images without tracking pixels, videos detected", "\(mediaImages) \(mediaVideos)")
-        check(HomeSectionOrder.entries("news,-recent,unbekannt").map { "\($0.visible ? "" : "-")\($0.section.rawValue)" }.prefix(3) == ["news", "-recent", "top100"]
+        check(HomeSectionOrder.entries("news,-recent,unbekannt").map { "\($0.visible ? "" : "-")\($0.section.rawValue)" }.prefix(3) == ["news", "-recent", "favorites"]
               && HomeSectionOrder.entries("").count == HomeSection.allCases.count, "Home sections: order and hiding")
         let newsOrder: [String] = PageSectionOrder.visible(.news, "latest,-top,quatsch")
         let detailAll: Int = PageSectionOrder.entries(.detail, "").count
-        check(newsOrder == ["latest"] && detailAll == SectionPage.detail.sections.count
+        check(newsOrder == ["latest", "deepcuts", "homebrew"] && detailAll == SectionPage.detail.sections.count
               && SectionPage.allCases.allSatisfy { !$0.sections.isEmpty }, "Page sections: order and hiding", "\(newsOrder)")
         let rss = """
         <?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -470,7 +506,7 @@ enum SelfTest {
                 ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 60))
                 ctx.setFillColor(red: 0.85, green: 0.1, blue: 0.1, alpha: 1); ctx.fill(CGRect(x: 20, y: 10, width: 60, height: 40))
                 ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1); ctx.fill(CGRect(x: 40, y: 25, width: 20, height: 10))
-                let mono = ctx.makeImage().flatMap(LogoProcessor.monochrome)
+                let mono = ctx.makeImage().flatMap { LogoProcessor.monochrome($0) }
                 var ok = false
                 if let mono, let read = CGContext(data: nil, width: mono.width, height: mono.height, bitsPerComponent: 8,
                                                   bytesPerRow: mono.width * 4, space: space,
@@ -489,7 +525,7 @@ enum SelfTest {
                     tight.clear(CGRect(x: 0, y: 0, width: 80, height: 20))
                     tight.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
                     tight.fill(CGRect(x: 0, y: 0, width: 6, height: 20)); tight.fill(CGRect(x: 30, y: 4, width: 10, height: 12))
-                    check(tight.makeImage().flatMap(LogoProcessor.monochrome) != nil, "Tightly cropped logos are detected")
+                    check(tight.makeImage().flatMap { LogoProcessor.monochrome($0) } != nil, "Tightly cropped logos are detected")
                 }
             }
         }
@@ -561,6 +597,117 @@ enum SelfTest {
         let imported = ImportService.GamelistParser.parse(Data(gamelist.utf8))
         check(imported.count == 1 && imported[0].fileName == "Super Test (USA).sfc" && imported[0].favorite && imported[0].playCount == 3
               && imported[0].lastPlayed != nil, "Import: ES-DE gamelist is parsed", "\(imported)")
+
+        check(config.systems.allSatisfy { BoxForm.form(for: $0.id).depthFactor > 0.05 && BoxForm.form(for: $0.id).chamferFactor < 0.05 },
+              "3D box: every system has a case form")
+        check(BoxForm.form(for: "ps2") == .keepCase && BoxForm.form(for: "psx") == .jewel && BoxForm.form(for: "snes") == .cardboard
+              && BoxForm.form(for: "megadrive") == .clamshell && BoxForm.form(for: "nds") == .smallCase, "3D box: case forms per system")
+
+        // Package 7: ScummVM, BIOS-free launch, new emulators
+        let scummRoot = base.appendingPathComponent("p7/ScummVM")
+        for file in ["Monkey Island/MONKEY.000", "LucasArts/Loom/LOOM.LFL", "LucasArts/Loom/Extras/readme.txt", "dott.scummvm"] {
+            let url = scummRoot.appendingPathComponent(file)
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            fm.createFile(atPath: url.path, contents: Data("tentacle\n".utf8))
+        }
+        let scummScan = LibraryScanner.scan(folders: [scummRoot.deletingLastPathComponent().path], systems: config.systems, ignoreFolders: config.ignoreFolders)
+        let scummNames = (scummScan.games["scummvm"] ?? []).map(\.fileName).sorted()
+        check(scummNames == ["Loom", "Monkey Island", "dott.scummvm"], "ScummVM: game folders and .scummvm files are games", "\(scummNames)")
+        let detectOut = """
+        GameID                         Description                                                Full Path
+        ------------------------------ ---------------------------------------------------------- ---------
+        scumm:monkey                   The Secret of Monkey Island (CD/DOS/English)               /x
+        """
+        let scummParsed = ScummVMDetect.parse(detectOut)
+        check(scummParsed?.id == "scumm:monkey" && scummParsed?.title == "The Secret of Monkey Island (CD/DOS/English)"
+              && ScummVMDetect.plainId("scumm:monkey") == "monkey", "ScummVM: detection table is read", "\(String(describing: scummParsed))")
+        if let dott = scummScan.games["scummvm"]?.first(where: { $0.fileName == "dott.scummvm" }) {
+            let target = ScummVMDetect.target(for: dott)
+            check(target.id == "tentacle" && URL(fileURLWithPath: target.dir).resolvingSymlinksInPath().path == scummRoot.resolvingSymlinksInPath().path, "ScummVM: .scummvm file gives the game ID", "\(target)")
+        }
+        check(config.emulators["scummvm"] != nil && config.emulators["flycast"] != nil && config.emulators["vita3k"] != nil
+              && config.systems.contains { $0.id == "scummvm" && $0.gameFolders == true } && config.systems.contains { $0.id == "vita" },
+              "New emulators: ScummVM, Flycast, Vita3K")
+        var noBios = config
+        noBios.biosDir = base.appendingPathComponent("p7/empty-bios").path
+        noBios.libraryFolders = []
+        if let psx = noBios.systems.first(where: { $0.id == "psx" }), let saturn = noBios.systems.first(where: { $0.id == "saturn" }),
+           let ps2 = noBios.systems.first(where: { $0.id == "ps2" }) {
+            let a = BiosFallback.adjust(psx, config: noBios)
+            let b = BiosFallback.adjust(saturn, config: noBios)
+            check(a.system.core == "pcsx_rearmed" && a.system.bios == nil && a.note != nil
+                  && b.system.core == "yabasanshiro" && BiosFallback.adjust(ps2, config: noBios).note == nil,
+                  "Without BIOS: PS1/Saturn start with built-in replacement, PS2 unchanged", "\(a.system.core ?? "-") \(b.system.core ?? "-")")
+            let biosDir = base.appendingPathComponent("p7/bios")
+            try? fm.createDirectory(at: biosDir, withIntermediateDirectories: true)
+            fm.createFile(atPath: biosDir.appendingPathComponent("scph5501.bin").path, contents: Data(count: 8))
+            noBios.biosDir = biosDir.path
+            check(BiosFallback.adjust(psx, config: noBios).system.core == psx.core, "With own BIOS: configured core stays")
+        }
+        check(BiosFallback.extraCores(for: config.systems).contains("pcsx_rearmed"), "Fallback cores are installed with the rest")
+        if let scumm = config.systems.first(where: { $0.id == "scummvm" }), let loom = scummScan.games["scummvm"]?.first(where: { $0.fileName == "Loom" }) {
+            var scummConfig = config
+            scummConfig.emulators["scummvm"]?.path = "/bin/echo"
+            if let plan = try? LaunchPlanner.plan(game: loom, system: scumm, config: scummConfig) {
+                check(plan.arguments.last == "--auto-detect" && plan.arguments.first?.hasPrefix("--path=") == true && plan.arguments.count == 2,
+                      "ScummVM: game folder via --path, target last", "\(plan.arguments)")
+            } else {
+                check(false, "ScummVM: launch plan")
+            }
+        }
+
+        // Free adventures
+        let advCatalog = FreeAdventure.catalog
+        check(Set(advCatalog.map { $0.id }).count == advCatalog.count && advCatalog.allSatisfy { !$0.variants.isEmpty && $0.scummId.contains(":") },
+              "Free adventures: catalog complete (\(advCatalog.count) games)")
+        let draUrl = FreeAdventures.url(FreeAdventures.base, "Drascula_ The Vampire Strikes Back/drascula-1.0.zip")?.absoluteString ?? ""
+        check(draUrl == "https://downloads.scummvm.org/frs/extras/Drascula_%20The%20Vampire%20Strikes%20Back/drascula-1.0.zip",
+              "Free adventures: download address", draUrl)
+        let kinds = Set(advCatalog.map { $0.kind })
+        check(kinds == Set(FreeAdventure.Kind.allCases) && advCatalog.filter { $0.kind == .demo }.allSatisfy { !$0.launchById && $0.folderName.hasSuffix("(Demo)") },
+              "Free adventures: classics, indie games and demos")
+        let demoUrls = FreeAdventures.urls(for: "/frs/demos/scumm/ft-dos-demo-en.zip").map { $0.absoluteString }
+        check(demoUrls == ["https://downloads.scummvm.org/frs/demos/scumm/ft-dos-demo-en.zip",
+                           "https://downloads.sourceforge.net/project/scummvm/demos/scumm/ft-dos-demo-en.zip"],
+              "Free adventures: demo download addresses", "\(demoUrls)")
+        check(LibraryScanner.cleanTitle("Full Throttle (Demo)") == "Full Throttle", "Demo folders keep the real title")
+        let yaml = """
+        -
+            category: games
+            game_id: lure:lure
+            url: 'Lure of the Temptress/lure-de-1.2.zip'
+        -
+            game_id: sky:sky
+            url: "Beneath a Steel Sky/bass-cd-1.2.zip"
+        """
+        let paths = FreeAdventures.catalogPaths(yaml)
+        check(paths["lure:lure"] == ["Lure of the Temptress/lure-de-1.2.zip"] && paths["sky:sky"]?.count == 1,
+              "Free adventures: ScummVM download list is read", "\(paths)")
+
+        let rbXML = """
+        <gameList><game><path>./oldtowers.bin</path><name>Old Towers</name><desc>Climb &amp; collect.</desc>
+        <image>./oldtowers.png</image><releasedate>20180000T000000</releasedate><developer>RetroSouls</developer></game>
+        <game><path>./ultimatetetris.bin</path><name>Ultimate Tetris</name></game>
+        <game><path>./bucket.smc</path><name>Bucket</name><releasedate>00000000T000000</releasedate><developer>HOMEBREW ROM</developer></game></gameList>
+        """
+        let rbMD = Retrobrews.parse(rbXML, repo: "md-games", allowed: ["oldtowers"])
+        check(rbMD.count == 1 && rbMD[0].title == "Old Towers" && rbMD[0].year == "2018" && rbMD[0].summary == "Climb & collect."
+              && rbMD[0].shot == "oldtowers.png" && rbMD[0].systemId == "megadrive",
+              "Retrobrews: list read, only curated games", "\(rbMD)")
+        let rbSN = Retrobrews.parse(rbXML, repo: "snes-games", allowed: ["bucket"])
+        check(rbSN.first?.developer == nil && rbSN.first?.year == nil && rbSN.first?.platform == "SNES", "Retrobrews: placeholders dropped")
+        check(Retrobrews.curated.allSatisfy { !$0.stems.contains("ultimatetetris") && !$0.stems.contains("dkarcade2600") },
+              "Retrobrews: no ports of other companies' games")
+        let mixed = "Historia / Story\n\nEn la selva vive Cheril, una chica sencilla y normal como todas las demás chicas de su edad.\n\ncart 201501051550470\n\nIn the jungle lives Cheril, a common girl, just like every other girl of her age. She eats coconuts and hunts panthers with her bare teeth."
+        let cleaned = ArchiveGames.englishOnly(mixed)
+        check(cleaned == "In the jungle lives Cheril, a common girl, just like every other girl of her age. She eats coconuts and hunts panthers with her bare teeth.",
+              "Internet Archive: only the English half of two-language texts", cleaned)
+
+        // Package 8: DOS & eXo
+        dosTests(base: base, config: config) { condition, name, detail in check(condition, name, detail) }
+
+        // Foundation 2026: storage, theme format, catalogs, router
+        foundationTests(base: base) { condition, name, detail in check(condition, name, detail) }
 
         print(failures == 0 ? "All tests passed." : "\(failures) test(s) failed.")
         return failures == 0 ? 0 : 1

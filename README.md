@@ -24,7 +24,7 @@ Homebrew (tap in preparation): see `packaging/homebrew/retroslim.rb`.
 | Detect systems | Any folder structure. Systems are recognized by folder names (“PS2”, “Playstation”, “Nintendo - Super Nintendo Entertainment System” …) or unique file extensions. BIOS, texture and DAT folders are skipped. |
 | Emulators | Installed ones are found (Applications, Spotlight). Missing ones are downloaded from the official sources into `~/Applications`, plus RetroArch cores, controller profiles and shaders. |
 | BIOS check | BIOS files are verified against known MD5 checksums (PlayStation, Saturn, Dreamcast, GBA, DS, PC Engine CD; PS2 by folder). |
-| Covers | local → libretro thumbnails → SteamGridDB. Arcade short names are translated via the FBNeo database. |
+| Covers | your own pick → local file → libretro thumbnails → LaunchBox Games DB → Hasheous (hash match) → SteamGridDB (optional key); title screen/screenshot as last resort. Images are only cached on your Mac, never shipped. Arcade short names are translated via the FBNeo database. |
 | Game info | Description and trivia from Wikipedia, year, developer, publisher, genre from Wikidata – no API key needed. |
 | Controller | Full navigation with a gamepad (PlayStation, Xbox, Switch Pro, MFi). PS button or Share + Options quits a game. |
 | Resume | RetroArch and PCSX2 save on quit and load on the next launch. |

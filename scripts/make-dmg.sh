@@ -10,7 +10,12 @@ STAGE=build/dmg
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-cp "Support/Read Me First.txt" "$STAGE/"
+# Window in the app's look: background + icon spots (layout saved once by "DMG-Fenster einrichten.command")
+if [ -f Support/dmg-background.png ] && [ -f Support/dmg-DS_Store ]; then
+  mkdir -p "$STAGE/.background"
+  cp Support/dmg-background.png "$STAGE/.background/background.png"
+  cp Support/dmg-DS_Store "$STAGE/.DS_Store"
+fi
 
 DMG="build/RetroSlim-$VERSION.dmg"
 rm -f "$DMG"

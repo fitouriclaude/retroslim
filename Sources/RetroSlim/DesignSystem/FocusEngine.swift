@@ -33,7 +33,7 @@ final class FocusEngine {
     private init() {
         // Mouse or trackpad in use again → hide the controller focus
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]) { event in
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 let engine = FocusEngine.shared
                 if engine.active { engine.active = false; engine.focusedID = nil }
             }
@@ -166,6 +166,15 @@ final class FocusEngine {
 private struct FocusLayerKey: EnvironmentKey { static let defaultValue = 0 }
 private struct FocusEnabledKey: EnvironmentKey { static let defaultValue = false }
 private struct FocusIDOverrideKey: EnvironmentKey { static let defaultValue: String? = nil }
+private struct HaloLitKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// The element sits in the focus/hover glow – its text should turn white.
+    var haloLit: Bool {
+        get { self[HaloLitKey.self] }
+        set { self[HaloLitKey.self] = newValue }
+    }
+}
 
 extension EnvironmentValues {
     /// Popups and the game page lie above the page: only the top layer can be focused.
@@ -196,22 +205,23 @@ private struct ControllerFocusModifier: ViewModifier {
     let secondary: (() -> Void)?
     let favorite: (() -> Void)?
     @State private var autoID = UUID().uuidString
+    @State private var hovering = false
 
     func body(content: Content) -> some View {
         let key: String = id ?? autoID
         let engine = FocusEngine.shared
         let focused: Bool = engine.active && engine.focusedID == key
+        let showHover: Bool = hovering && !Theme.calm   // LayLow v3: no pink glow on hover
+        let lit: Bool = ring && (focused || showHover)
         content
-            .overlay {
-                if focused && ring {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(Theme.accent, lineWidth: 3)
-                        .shadow(color: Theme.accent.opacity(0.6), radius: 8)
-                        .padding(-4)
-                        .allowsHitTesting(false)
-                }
+            // Text turns white inside the glow (for contrast): sidebar rows directly, other views read `haloLit`
+            .modifier(SidebarTint(enabled: zone == .sidebar, lit: lit))
+            .environment(\.haloLit, lit)
+            .background {
+                if ring && (focused || showHover) { FocusHalo(radius: radius, strong: focused) }
             }
-            .scaleEffect(focused && ring ? 1.04 : 1)
+            .onHover { hovering = $0 }
+            .scaleEffect(focused && ring ? 1.03 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.8), value: focused)
             .background {
                 if enabled {
@@ -230,6 +240,49 @@ private struct ControllerFocusModifier: ViewModifier {
     private func report(_ key: String, _ frame: CGRect) {
         FocusEngine.shared.register(key, FocusEngine.Item(frame: frame, layer: layer, zone: zone,
                                                           primary: primary, secondary: secondary, favorite: favorite))
+    }
+}
+
+/// Sidebar rows have no colour of their own: white inside the glow, otherwise the normal primary colour.
+/// `enabled` never changes for a view, so the view keeps its identity.
+private struct SidebarTint: ViewModifier {
+    let enabled: Bool
+    let lit: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.foregroundStyle(lit ? AnyShapeStyle(Color.white) : AnyShapeStyle(HierarchicalShapeStyle.primary))
+        } else {
+            content
+        }
+    }
+}
+
+/// Focus/hover marker: a soft pink glow behind the element that follows its shape
+/// (concentric corners, capsule for pills) – stronger for the controller focus, light on mouse hover.
+private struct FocusHalo: View {
+    let radius: CGFloat
+    let strong: Bool
+    private let gap: CGFloat = 5
+    static var pink: Color { Theme.calm ? Theme.accent : Color(red: 1.0, green: 0.45, blue: 0.82) }
+
+    var body: some View {
+        Group {
+            if radius >= 100 {
+                halo(Capsule(style: .continuous))
+            } else {
+                halo(RoundedRectangle(cornerRadius: radius + gap, style: .continuous))
+            }
+        }
+        .padding(-gap)
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
+
+    private func halo<S: InsettableShape>(_ shape: S) -> some View {
+        shape.fill(Self.pink.opacity(strong ? 0.2 : 0.11))
+            .overlay(shape.strokeBorder(Self.pink.opacity(strong ? 0.35 : 0), lineWidth: 1))
+            .shadow(color: Self.pink.opacity(strong ? 0.55 : 0.3), radius: strong ? 16 : 10)
     }
 }
 

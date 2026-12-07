@@ -13,7 +13,7 @@ struct ThemeBackdrop: View {
             case .meta: EmptyView()
             case .frost: FrostBackdrop()
             case .steam: SteamBackdrop()
-            case .nostalgi: LivingBackdrop()
+            case .laylow: LivingBackdrop()
             }
         }
         .ignoresSafeArea()
@@ -21,9 +21,34 @@ struct ThemeBackdrop: View {
     }
 }
 
+private struct SharedBackdropKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// The main window draws one backdrop behind sidebar and content – pages then leave theirs out,
+    /// so the background runs through without a seam.
+    var sharedBackdrop: Bool {
+        get { self[SharedBackdropKey.self] }
+        set { self[SharedBackdropKey.self] = newValue }
+    }
+}
+
+private struct ThemePageBackground: ViewModifier {
+    @Environment(\.sharedBackdrop) private var windowDraws
+    @Environment(\.windowLeadingInset) private var lead
+    let shared: Bool
+
+    func body(content: Content) -> some View {
+        content.background {
+            // LayLow v2: also behind the sidebar column (whole window width)
+            if !(shared && windowDraws) { ThemeBackdrop().padding(.leading, -lead) }
+        }
+    }
+}
+
 extension View {
-    /// Page background of the active theme.
-    func themePage() -> some View { background { ThemeBackdrop() } }
+    /// Page background of the active theme. `shared`: a page of the main window, which may use the window's backdrop.
+    /// Views lying over a page (game page, detail sheets) keep their own, opaque background.
+    func themePage(shared: Bool = false) -> some View { modifier(ThemePageBackground(shared: shared)) }
 }
 
 // MARK: - Vaporwave
@@ -66,7 +91,7 @@ private struct VaporwaveBackdrop: View {
                     .opacity(0.9)
 
                 // Moving grid
-                TimelineView(.animation(minimumInterval: 1.0 / 24)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !AppActivity.shared.live)) { timeline in
                     let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
                     Canvas { context, canvas in
                         let groundHeight = canvas.height - horizon
@@ -176,7 +201,7 @@ private struct SteamBackdrop: View {
     }
 }
 
-// MARK: - Nostalgi (living background)
+// MARK: - LayLow (living background)
 
 /// Soft wash of the hovered/opened game's artwork plus the theme's accent gradient – no blur filter
 /// (tiny image scaled up softly), cross-faded when the game changes.
@@ -187,15 +212,16 @@ private struct LivingBackdrop: View {
             let w: CGFloat = geo.size.width
             let h: CGFloat = geo.size.height
             let long: CGFloat = max(w, h)
-            let a1: [Color] = [Theme.accent.opacity(0.28), Theme.accent.opacity(0)]
-            let a2: [Color] = [Theme.accent2.opacity(0.22), Theme.accent2.opacity(0)]
-            let veil: [Color] = [Theme.page.opacity(0.25), Theme.page.opacity(0.8)]
+            let calm: Bool = Theme.calm
+            let a1: [Color] = [Theme.accent.opacity(calm ? 0.13 : 0.28), Theme.accent.opacity(0)]
+            let a2: [Color] = [Theme.accent2.opacity(calm ? 0 : 0.22), Theme.accent2.opacity(0)]
+            let veil: [Color] = [Theme.page.opacity(calm ? 0.45 : 0.25), Theme.page.opacity(calm ? 0.9 : 0.8)]
             ZStack {
                 if let game {
                     CoverArt(game: game, style: .glow)
                         .frame(width: w, height: h)
                         .scaleEffect(1.25)
-                        .opacity(0.55)
+                        .opacity(calm ? 0.32 : 0.55)
                         .id(game.id)
                         .transition(.opacity)
                 }
@@ -230,5 +256,42 @@ private struct FrostBackdrop: View {
             .frame(width: w, height: h)
             .drawingGroup()
         }
+    }
+}
+
+// MARK: - LayLow: glass sidebar
+
+/// Frosted glass for the sidebar (LayLow): the artwork of the current game glows through a dark material,
+/// tinted with the accent colours, with a light top edge and a fine highlight towards the content.
+/// Drawn inside the window, so it also looks right in full screen.
+struct GlassSidebar: View {
+    private static let sheen: LinearGradient = LinearGradient(
+        colors: [Color.white.opacity(0.08), Color.white.opacity(0)], startPoint: .top, endPoint: .center)
+
+    var body: some View {
+        let game: Game? = AmbientArt.shared.game
+        let calm: Bool = Theme.calm
+        let tint: [Color] = [Theme.accent.opacity(calm ? 0.1 : 0.26), Color.clear, Theme.accent2.opacity(calm ? 0 : 0.16)]
+        ZStack {
+            Theme.page
+            if let game {
+                CoverArt(game: game, style: .glow)
+                    .scaleEffect(1.8)
+                    .opacity(calm ? 0.35 : 0.6)
+                    .id(game.id)
+                    .transition(.opacity)
+            }
+            LinearGradient(colors: tint, startPoint: .topLeading, endPoint: .bottomTrailing)
+            Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+            Theme.page.opacity(0.28)
+            Self.sheen
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1)
+        }
+        .clipped()
+        .animation(.easeInOut(duration: 0.9), value: game?.id)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }

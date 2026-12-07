@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 enum ArtKind: String, Sendable {
     case boxart = "Named_Boxarts"
@@ -21,6 +22,8 @@ actor CoverService {
     }
 
     func coverURL(for game: Game, system: SystemConfig, covers: CoverConfig) async -> URL? {
+        if let manual = ManualCover.url(for: game) { return manual }   // chosen by the user: always wins
+        if Self.hasOwnArt(game) { Self.refreshHomebrewCache(game) }
         if covers.sources.contains("local"), let local = Self.localCover(for: game) { return local }
         return await cached(game: game, kind: .boxart) {
             await Self.fetchCover(game: game, system: system, covers: covers)
@@ -30,13 +33,15 @@ actor CoverService {
     /// Screenshot or title screen (libretro thumbnails).
     func artURL(for game: Game, system: SystemConfig, kind: ArtKind) async -> URL? {
         await cached(game: game, kind: kind) {
-            do { return (try await Self.libretro(game: game, system: system, kind: kind), false) } catch { return (nil, true) }
+            await Self.fetchArt(game: game, system: system, kind: kind)
         }
     }
 
     private func cached(game: Game, kind: ArtKind, fetch: @escaping @Sendable () async -> (Data?, Bool)) async -> URL? {
         let file = Self.cacheFile(for: game, kind: kind)
-        let miss = file.appendingPathExtension("miss")
+        // Games with their own pictures (Homebrew Hub, free catalogues) keep their “not found” apart: misses
+        // remembered before their catalogue was known must not hide them.
+        let miss = file.appendingPathExtension(Self.hasOwnArt(game) ? "ownmiss" : "miss")
         let fm = FileManager.default
         if fm.fileExists(atPath: file.path) { return file }
         if fm.fileExists(atPath: miss.path) { return nil }
@@ -58,6 +63,18 @@ actor CoverService {
         let result = await task.value
         inFlight[key] = nil
         return result
+    }
+
+    /// Homebrew games cached before generated covers existed (screenshot or “not found”): look again once.
+    private static func refreshHomebrewCache(_ game: Game) {
+        let file = cacheFile(for: game)
+        let marker = file.appendingPathExtension("own7")
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: marker.path) else { return }
+        try? fm.removeItem(at: file)
+        try? fm.removeItem(at: file.appendingPathExtension("miss"))
+        try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        fm.createFile(atPath: marker.path, contents: Data())
     }
 
     func invalidate(_ game: Game) {
@@ -94,25 +111,123 @@ actor CoverService {
         return nil
     }
 
+    /// Cover: every source in the set order, then (as a last resort) a title screen or screenshot from libretro.
     private static func fetchCover(game: Game, system: SystemConfig, covers: CoverConfig) async -> (Data?, Bool) {
+        // Homebrew: a cover built from the game's own Homebrew Hub screenshot (before name searches,
+        // which would find commercial games with similar titles)
+        // eXo collections bring their own box scans
+        if let local = ExoMedia.image(for: game, types: ExoMedia.coverTypes), let data = try? Data(contentsOf: local) {
+            return (data, false)
+        }
+        if let entry = HomebrewArtIndex.entry(for: game) {
+            // no picture right now: don't remember a miss and don't search by name either
+            return (await HomebrewCoverMaker.data(for: entry), true)
+        }
+        // Free games from other sources (SMS Power!, Retrobrews, Internet Archive): their own art
+        if let entry = FreeArtIndex.entry(for: game) {
+            return (await entry.cover(), true)
+        }
         var networkFailed = false
-        for source in covers.sources {
-            do {
-                let data: Data?
-                switch source {
-                case "libretro": data = try await libretro(game: game, system: system, kind: .boxart)
-                case "steamgriddb": data = try await steamGridDB(game: game, key: covers.steamGridDBKey)
-                case "screenscraper": data = try await screenScraper(game: game, system: system, cfg: covers.screenScraper)
-                default: data = nil
-                }
-                if let data, isImage(data) { return (data, false) }
-            } catch is URLError {
-                networkFailed = true
-            } catch {
-                continue
+        for source in covers.sources where source != "local" {
+            let (data, failed) = await firstImage(from: source, game: game, system: system, kind: .boxart, covers: covers)
+            if failed { networkFailed = true }
+            if let data { return (data, false) }
+        }
+        if covers.sources.contains("libretro") {
+            for kind in [ArtKind.title, .snap] {
+                let (data, failed) = await firstImage(from: "libretro", game: game, system: system, kind: kind, covers: covers)
+                if failed { networkFailed = true }
+                if let data { return (data, false) }
             }
         }
         return (nil, networkFailed)
+    }
+
+    /// Screenshot / title screen: libretro first, LaunchBox only when its index already exists (never starts a download here).
+    static func hasOwnArt(_ game: Game) -> Bool {
+        HomebrewArtIndex.entry(for: game) != nil || FreeArtIndex.entry(for: game) != nil
+            || ExoMedia.image(for: game, types: ExoMedia.shotTypes) != nil
+    }
+
+    /// In-game picture of a homebrew or free game from its own catalogue entry.
+    private static func ownShot(game: Game, kind: ArtKind) async -> Data? {
+        if kind != .boxart, let local = ExoMedia.image(for: game, types: kind == .title ? ExoMedia.titleTypes : ExoMedia.shotTypes),
+           let data = try? Data(contentsOf: local) {
+            return data
+        }
+        if let entry = HomebrewArtIndex.entry(for: game) {
+            if kind == .title, let url = entry.screenshotURLs.first, let (data, code) = try? await get(url), code == 200, isImage(data) {
+                return data
+            }
+            guard let best = await HomebrewCoverMaker.shots(for: entry).first else { return nil }
+            let rep = NSBitmapImageRep(cgImage: best)
+            return rep.representation(using: .png, properties: [:])
+        }
+        if let url = FreeArtIndex.entry(for: game)?.shot, let (data, code) = try? await get(url), code == 200, isImage(data) {
+            return data
+        }
+        return nil
+    }
+
+    private static func fetchArt(game: Game, system: SystemConfig, kind: ArtKind) async -> (Data?, Bool) {
+        if let own = await ownShot(game: game, kind: kind) { return (own, false) }
+        let covers = CoverConfig(sources: [], steamGridDBKey: "")
+        var networkFailed = false
+        var ids = ["libretro"]
+        if await LaunchBoxIndex.shared.isReady { ids.append("launchbox") }
+        for id in ids {
+            let (data, failed) = await firstImage(from: id, game: game, system: system, kind: kind, covers: covers)
+            if failed { networkFailed = true }
+            if let data { return (data, false) }
+        }
+        return (nil, networkFailed)
+    }
+
+    /// First usable image of one source. Second value: the network failed (so “not found” must not be remembered).
+    private static func firstImage(from id: String, game: Game, system: SystemConfig, kind: ArtKind, covers: CoverConfig) async -> (Data?, Bool) {
+        guard let provider = ArtworkRegistry.provider(id) else { return (nil, false) }
+        var networkFailed = false
+        do {
+            for candidate in try await provider.candidates(for: game, system: system, kind: kind, config: covers).prefix(3) {
+                if let data = candidate.data, isImage(data) { return (data, false) }
+                do {
+                    let (data, code) = try await get(candidate.url)
+                    if code == 200, isImage(data) { return (data, false) }
+                } catch is URLError {
+                    networkFailed = true
+                } catch {
+                    continue
+                }
+            }
+        } catch is URLError {
+            networkFailed = true
+        } catch {
+            return (nil, false)
+        }
+        return (nil, networkFailed)
+    }
+
+    /// All box art options from the enabled sources (for “Choose from sources…”).
+    func variants(for game: Game, system: SystemConfig, covers: CoverConfig) async -> [ArtworkCandidate] {
+        var result: [ArtworkCandidate] = []
+        var seen = Set<URL>()
+        for source in covers.sources where source != "local" {
+            guard let provider = ArtworkRegistry.provider(source) else { continue }
+            let found = (try? await provider.candidates(for: game, system: system, kind: .boxart, config: covers)) ?? []
+            for candidate in found where seen.insert(candidate.url).inserted { result.append(candidate) }
+        }
+        return result
+    }
+
+    /// Once after the source list changed: forget old “not found” marks so the new sources get a chance.
+    @discardableResult
+    static func migrateSourcesIfNeeded() -> Bool {
+        let key = "artworkSourcesVersion"
+        guard UserDefaults.standard.integer(forKey: key) < 2 else { return false }
+        clearMisses()
+        EnrichmentService.attemptedFile.remove()
+        UserDefaults.standard.set(2, forKey: key)
+        return true
     }
 
     static func get(_ url: URL, headers: [String: String] = [:]) async throws -> (Data, Int) {
@@ -139,6 +254,10 @@ actor CoverService {
     }
 
     static func libretro(game: Game, system: SystemConfig, kind: ArtKind) async throws -> Data? {
+        try await libretroFetch(game: game, system: system, kind: kind)?.data
+    }
+
+    static func libretroFetch(game: Game, system: SystemConfig, kind: ArtKind) async throws -> (data: Data, url: URL)? {
         guard let repo = system.libretroName else { return nil }
         // 1. Hit from the archive index (tolerant of region/version), also via the title
         var names = await ThumbnailService.shared.candidates(for: game.stem, libretroName: repo)
@@ -158,7 +277,7 @@ actor CoverService {
             for url in [ThumbnailService.rawURL(repo: repo, kind: kind, name: name), ThumbnailService.legacyURL(repo: repo, kind: kind, name: name)].compactMap({ $0 }) {
                 do {
                     let (data, code) = try await get(url)
-                    if code == 200, isImage(data) { return data }
+                    if code == 200, isImage(data) { return (data, url) }
                     if code == 200 || code == 404 { break } // the file doesn't exist – no fallback server needed
                 } catch {
                     networkError = error
@@ -174,51 +293,6 @@ actor CoverService {
         let fm = FileManager.default
         guard let en = fm.enumerator(at: cacheRoot, includingPropertiesForKeys: nil) else { return }
         for case let url as URL in en where url.pathExtension == "miss" { try? fm.removeItem(at: url) }
-    }
-
-    private struct SGDBSearch: Decodable { let data: [Item]; struct Item: Decodable { let id: Int } }
-    private struct SGDBGrids: Decodable { let data: [Item]; struct Item: Decodable { let url: String } }
-
-    private static func steamGridDB(game: Game, key: String) async throws -> Data? {
-        guard !key.isEmpty else { return nil }
-        let auth = ["Authorization": "Bearer \(key)"]
-        guard let searchURL = URL(string: "https://www.steamgriddb.com/api/v2/search/autocomplete/\(encode(game.title))") else { return nil }
-        let (searchData, code) = try await get(searchURL, headers: auth)
-        guard code == 200, let id = try JSONDecoder().decode(SGDBSearch.self, from: searchData).data.first?.id,
-              let gridURL = URL(string: "https://www.steamgriddb.com/api/v2/grids/game/\(id)?dimensions=600x900,342x482,660x930&types=static")
-        else { return nil }
-        let (gridData, gridCode) = try await get(gridURL, headers: auth)
-        guard gridCode == 200, let imageString = try JSONDecoder().decode(SGDBGrids.self, from: gridData).data.first?.url,
-              let imageURL = URL(string: imageString) else { return nil }
-        let (image, imageCode) = try await get(imageURL)
-        return imageCode == 200 ? image : nil
-    }
-
-    private static func screenScraper(game: Game, system: SystemConfig, cfg: ScreenScraperConfig) async throws -> Data? {
-        guard !cfg.devId.isEmpty, let systemId = system.screenScraperId,
-              var comps = URLComponents(string: "https://api.screenscraper.fr/api2/jeuInfos.php") else { return nil }
-        comps.queryItems = [
-            .init(name: "devid", value: cfg.devId), .init(name: "devpassword", value: cfg.devPassword),
-            .init(name: "softname", value: "RetroLauncher"), .init(name: "output", value: "json"),
-            .init(name: "ssid", value: cfg.user), .init(name: "sspassword", value: cfg.password),
-            .init(name: "systemeid", value: String(systemId)), .init(name: "romtype", value: "rom"),
-            .init(name: "romnom", value: game.fileName),
-        ]
-        guard let url = comps.url else { return nil }
-        let (data, code) = try await get(url)
-        guard code == 200,
-              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let response = root["response"] as? [String: Any],
-              let jeu = response["jeu"] as? [String: Any],
-              let medias = jeu["medias"] as? [[String: Any]] else { return nil }
-        let boxes = medias.filter { ($0["type"] as? String) == "box-2D" }
-        let regionOrder = ["us", "wor", "eu", "ss", "de", "jp"]
-        let best = boxes.min { a, b in
-            (regionOrder.firstIndex(of: a["region"] as? String ?? "") ?? 99) < (regionOrder.firstIndex(of: b["region"] as? String ?? "") ?? 99)
-        }
-        guard let urlString = best?["url"] as? String, let imageURL = URL(string: urlString) else { return nil }
-        let (image, imageCode) = try await get(imageURL)
-        return imageCode == 200 ? image : nil
     }
 
     static func isImage(_ data: Data) -> Bool {

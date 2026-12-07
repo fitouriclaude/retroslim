@@ -7,8 +7,7 @@ enum DetailTab: String, CaseIterable, Identifiable {
     case achievements = "Achievements"
     case cheats = "Cheats"
     case saves = "Save States"
-    case gallery = "Images"
-    case facts = "Trivia"
+    case facts = "Backstory"
     case speedruns = "Speedruns"
     var id: String { rawValue }
 }
@@ -44,7 +43,7 @@ final class DetailNav {
     }
 }
 
-/// Game whose artwork tints the background (theme “Nostalgi”: living background).
+/// Game whose artwork tints the background (theme “LayLow”: living background).
 @MainActor @Observable
 final class AmbientArt {
     static let shared = AmbientArt()
@@ -53,7 +52,7 @@ final class AmbientArt {
 
     /// Short delay so sweeping the mouse over many tiles doesn't flicker.
     func show(_ game: Game) {
-        guard Theme.effect == .nostalgi, self.game?.id != game.id else { return }
+        guard Theme.effect == .laylow, !Theme.calm, self.game?.id != game.id else { return }
         pending?.cancel()
         pending = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)

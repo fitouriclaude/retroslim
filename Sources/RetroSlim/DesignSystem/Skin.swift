@@ -3,10 +3,17 @@ import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A skin describes the launcher's colors, font and shapes. Skins are JSON files:
-/// built-in ones live in Support/Skins, own ones in Application Support/RetroSlim/Skins
+/// A skin (theme) describes the launcher's colors, fonts, shapes, layout, effects and assets – all in ONE
+/// JSON file. Built-in ones live in Support/Skins, own ones in Application Support/RetroSlim/Skins
 /// or in a “Skins” folder next to the ROM folder.
+///
+/// Format 2 (Foundation 2026, see THEME-FORMAT.md) groups the settings: `colors`, `fonts`, `shape`,
+/// `layout`, `effects`, `assets`. Format 1 (all keys flat) is still read, so older and own skins keep working.
+/// In memory a skin stays flat – the design system (`Theme`) reads the same properties as before.
 struct Skin: Codable, Identifiable, Equatable {
+    static let format = "retroslim-theme"
+    static let currentVersion = 2
+
     var id: String
     var name: String
     var description: String?
@@ -21,12 +28,131 @@ struct Skin: Codable, Identifiable, Equatable {
     var order: Int?
     /// Layout of the interface: "classic" | "showcase" | "tv"
     var layout: String?
-    /// Background effect: "none" | "vaporwave" | "aurora" | "meta" (glass drops) | "frost" (light glass) | "steam" | "nostalgi" (living artwork background)
+    /// Background effect: "none" | "vaporwave" | "aurora" | "meta" (glass drops) | "frost" (light glass) | "steam" | "laylow" (living artwork background)
     var effect: String?
     /// Upper-case headings, marquee header etc. – see ThemeLayout
     var headline: String?
     /// Own font for large headings only: "helvetica" (bold) | "serif" | "rounded" | "monospaced" (otherwise like `font`)
     var headlineFont: String?
+    /// 3D boxes instead of flat covers on tiles (LayLow v2)
+    var boxes3D: Bool?
+    /// Home header: "box" = big floating 3D box (LayLow v2/v3)
+    var heroStage: String?
+    /// Calm variant: one accent hue only, no second gradient colour, quieter backgrounds (LayLow v3)
+    var calm: Bool?
+    /// Pictures and other files of the theme, relative to the theme file (format 2; not drawn yet –
+    /// the base for the theme kit)
+    var assets: SkinAssets?
+    /// Folder of the theme file (own skins) – assets are resolved against it; not stored
+    var folder: URL?
+
+    init(id: String, name: String, description: String? = nil, author: String? = nil, appearance: String? = nil,
+         font: String? = nil, cornerRadius: Double? = nil, shadowOpacity: Double? = nil, colors: SkinColors, order: Int? = nil,
+         layout: String? = nil, effect: String? = nil, headline: String? = nil, headlineFont: String? = nil,
+         boxes3D: Bool? = nil, heroStage: String? = nil, calm: Bool? = nil, assets: SkinAssets? = nil) {
+        self.id = id; self.name = name; self.description = description; self.author = author
+        self.appearance = appearance; self.font = font; self.cornerRadius = cornerRadius; self.shadowOpacity = shadowOpacity
+        self.colors = colors; self.order = order; self.layout = layout; self.effect = effect; self.headline = headline
+        self.headlineFont = headlineFont; self.boxes3D = boxes3D; self.heroStage = heroStage; self.calm = calm; self.assets = assets
+    }
+
+    // MARK: File format
+
+    private enum Key: String, CodingKey {
+        case format, version, id, name, description, author, order, appearance, colors
+        case fonts, shape, layout, effects, assets
+        // format 1 (flat)
+        case font, cornerRadius, shadowOpacity, effect, headline, headlineFont, boxes3D, heroStage, calm
+    }
+    private enum FontKey: String, CodingKey { case body, headline, headlineCase }
+    private enum ShapeKey: String, CodingKey { case cornerRadius, shadowOpacity }
+    private enum LayoutKey: String, CodingKey { case style, boxes3D, heroStage }
+    private enum EffectKey: String, CodingKey { case background, calm }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        author = try c.decodeIfPresent(String.self, forKey: .author)
+        order = try c.decodeIfPresent(Int.self, forKey: .order)
+        appearance = try c.decodeIfPresent(String.self, forKey: .appearance)
+        colors = try c.decode(SkinColors.self, forKey: .colors)
+        assets = try c.decodeIfPresent(SkinAssets.self, forKey: .assets)
+        // Grouped (format 2) wins; the flat keys of format 1 fill in what a group doesn't have
+        let fonts = try? c.nestedContainer(keyedBy: FontKey.self, forKey: .fonts)
+        font = try fonts?.decodeIfPresent(String.self, forKey: .body) ?? c.decodeIfPresent(String.self, forKey: .font)
+        headlineFont = try fonts?.decodeIfPresent(String.self, forKey: .headline) ?? c.decodeIfPresent(String.self, forKey: .headlineFont)
+        headline = try fonts?.decodeIfPresent(String.self, forKey: .headlineCase) ?? c.decodeIfPresent(String.self, forKey: .headline)
+        let shape = try? c.nestedContainer(keyedBy: ShapeKey.self, forKey: .shape)
+        cornerRadius = try shape?.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? c.decodeIfPresent(Double.self, forKey: .cornerRadius)
+        shadowOpacity = try shape?.decodeIfPresent(Double.self, forKey: .shadowOpacity) ?? c.decodeIfPresent(Double.self, forKey: .shadowOpacity)
+        if let group = try? c.nestedContainer(keyedBy: LayoutKey.self, forKey: .layout) {
+            layout = try group.decodeIfPresent(String.self, forKey: .style)
+            boxes3D = try group.decodeIfPresent(Bool.self, forKey: .boxes3D) ?? c.decodeIfPresent(Bool.self, forKey: .boxes3D)
+            heroStage = try group.decodeIfPresent(String.self, forKey: .heroStage) ?? c.decodeIfPresent(String.self, forKey: .heroStage)
+        } else {
+            layout = try c.decodeIfPresent(String.self, forKey: .layout)
+            boxes3D = try c.decodeIfPresent(Bool.self, forKey: .boxes3D)
+            heroStage = try c.decodeIfPresent(String.self, forKey: .heroStage)
+        }
+        if let group = try? c.nestedContainer(keyedBy: EffectKey.self, forKey: .effects) {
+            effect = try group.decodeIfPresent(String.self, forKey: .background) ?? c.decodeIfPresent(String.self, forKey: .effect)
+            calm = try group.decodeIfPresent(Bool.self, forKey: .calm) ?? c.decodeIfPresent(Bool.self, forKey: .calm)
+        } else {
+            effect = try c.decodeIfPresent(String.self, forKey: .effect)
+            calm = try c.decodeIfPresent(Bool.self, forKey: .calm)
+        }
+    }
+
+    /// Always writes format 2.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(Self.format, forKey: .format)
+        try c.encode(Self.currentVersion, forKey: .version)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(description, forKey: .description)
+        try c.encodeIfPresent(author, forKey: .author)
+        try c.encodeIfPresent(order, forKey: .order)
+        try c.encodeIfPresent(appearance, forKey: .appearance)
+        try c.encode(colors, forKey: .colors)
+        if font != nil || headlineFont != nil || headline != nil {
+            var group = c.nestedContainer(keyedBy: FontKey.self, forKey: .fonts)
+            try group.encodeIfPresent(font, forKey: .body)
+            try group.encodeIfPresent(headlineFont, forKey: .headline)
+            try group.encodeIfPresent(headline, forKey: .headlineCase)
+        }
+        if cornerRadius != nil || shadowOpacity != nil {
+            var group = c.nestedContainer(keyedBy: ShapeKey.self, forKey: .shape)
+            try group.encodeIfPresent(cornerRadius, forKey: .cornerRadius)
+            try group.encodeIfPresent(shadowOpacity, forKey: .shadowOpacity)
+        }
+        if layout != nil || boxes3D != nil || heroStage != nil {
+            var group = c.nestedContainer(keyedBy: LayoutKey.self, forKey: .layout)
+            try group.encodeIfPresent(layout, forKey: .style)
+            try group.encodeIfPresent(boxes3D, forKey: .boxes3D)
+            try group.encodeIfPresent(heroStage, forKey: .heroStage)
+        }
+        if effect != nil || calm != nil {
+            var group = c.nestedContainer(keyedBy: EffectKey.self, forKey: .effects)
+            try group.encodeIfPresent(effect, forKey: .background)
+            try group.encodeIfPresent(calm, forKey: .calm)
+        }
+        try c.encodeIfPresent(assets, forKey: .assets)
+    }
+
+    /// Asset file of this theme (nil if not set or the theme has no folder).
+    func asset(_ path: String?) -> URL? {
+        guard let path, !path.isEmpty, let folder else { return nil }
+        return folder.appendingPathComponent(path)
+    }
+
+    /// Assets the theme names that aren't there (shown as a hint when importing).
+    var missingAssets: [String] {
+        guard let assets, folder != nil else { return [] }
+        return assets.allPaths.filter { path in asset(path).map { !FileManager.default.fileExists(atPath: $0.path) } ?? false }
+    }
 
     var themeLayout: ThemeLayout { ThemeLayout(rawValue: layout ?? "") ?? .classic }
     var themeEffect: ThemeEffect { ThemeEffect(rawValue: effect ?? "") ?? .none }
@@ -59,6 +185,23 @@ struct Skin: Codable, Identifiable, Equatable {
     }
 }
 
+/// Files of a theme (format 2), relative to the theme file. Unknown keys are ignored, so later
+/// app versions can add more without breaking older themes.
+struct SkinAssets: Codable, Equatable {
+    /// Picture behind the pages
+    var background: String?
+    /// Own logo in the sidebar
+    var logo: String?
+    /// Font files the theme brings along (.ttf/.otf)
+    var fonts: [String]?
+    /// Sounds by event name (e.g. "launch", "select")
+    var sounds: [String: String]?
+
+    var allPaths: [String] {
+        [background, logo].compactMap { $0 } + (fonts ?? []) + (sounds.map { Array($0.values) } ?? [])
+    }
+}
+
 /// Basic layout of the interface – a theme is layout + colors + effect.
 enum ThemeLayout: String, CaseIterable {
     case classic, showcase, tv
@@ -72,7 +215,7 @@ enum ThemeLayout: String, CaseIterable {
 }
 
 enum ThemeEffect: String {
-    case none, vaporwave, aurora, meta, frost, steam, nostalgi
+    case none, vaporwave, aurora, meta, frost, steam, laylow
 }
 
 struct SkinColors: Codable, Equatable {
@@ -115,13 +258,22 @@ struct SkinColor: Codable, Equatable {
         try container.encodeIfPresent(dark, forKey: .dark)
     }
 
+    /// Cached per hex pair: the theme reads its colours on every view update, and a fresh dynamic colour
+    /// each time would also look like a change to SwiftUI.
     var color: Color {
+        let key: String = light + "|" + (dark ?? "")
+        Self.cacheLock.lock(); defer { Self.cacheLock.unlock() }
+        if let cached = Self.cache[key] { return cached }
         let lightColor = Self.nsColor(light)
         let darkColor = Self.nsColor(dark ?? light)
-        return Color(nsColor: NSColor(name: nil) { appearance in
+        let made = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? darkColor : lightColor
         })
+        Self.cache[key] = made
+        return made
     }
+    nonisolated(unsafe) private static var cache: [String: Color] = [:]
+    private static let cacheLock = NSLock()
 
     static func nsColor(_ hex: String) -> NSColor {
         var text = hex.trimmingCharacters(in: .whitespaces)
@@ -171,6 +323,10 @@ final class SkinManager {
         // Cleanup (5.6.0): Liquid and its color slider are gone – whoever used it gets “Glass”.
         UserDefaults.standard.removeObject(forKey: "customAccent")
         if UserDefaults.standard.string(forKey: defaultsKey) == "liquid" { UserDefaults.standard.set("glas", forKey: defaultsKey) }
+        // 6.2.0: the colour variants of the living-background theme were merged into “LayLow”
+        if let id = UserDefaults.standard.string(forKey: defaultsKey), id.hasPrefix("nos" + "talgi") {
+            UserDefaults.standard.set("laylow", forKey: defaultsKey)
+        }
         reload(libraryFolders: [])
     }
 
@@ -188,7 +344,8 @@ final class SkinManager {
             let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             for file in files where file.pathExtension.lowercased() == "json" {
                 do {
-                    let skin = try JSONDecoder().decode(Skin.self, from: Data(contentsOf: file))
+                    var skin = try JSONDecoder().decode(Skin.self, from: Data(contentsOf: file))
+                    skin.folder = folder
                     list.removeAll { $0.id == skin.id }
                     list.append(skin)
                 } catch {
@@ -228,6 +385,8 @@ final class SkinManager {
                 let target = Self.userFolder.appendingPathComponent("\(skin.id).json")
                 if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
                 try FileManager.default.copyItem(at: url, to: target)
+                // The theme's own files (format 2 assets) come along, same relative paths
+                Self.copyAssets(of: skin, from: url.deletingLastPathComponent())
                 imported = skin
             } catch {
                 lastError = "\(url.lastPathComponent) is not a valid skin: \(error.localizedDescription)"
@@ -236,6 +395,19 @@ final class SkinManager {
         let wanted = imported?.id
         reload(libraryFolders: [])
         if let wanted, let skin = skins.first(where: { $0.id == wanted }) { select(skin) }
+    }
+
+    /// Copies a theme's asset files next to its imported JSON (only paths inside the theme's folder).
+    private static func copyAssets(of skin: Skin, from source: URL) {
+        let fm = FileManager.default
+        for path in skin.assets?.allPaths ?? [] where !path.hasPrefix("/") && !path.contains("..") {
+            let from = source.appendingPathComponent(path)
+            let to = userFolder.appendingPathComponent(path)
+            guard fm.fileExists(atPath: from.path), from.standardizedFileURL != to.standardizedFileURL else { continue }
+            try? fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? fm.removeItem(at: to)
+            try? fm.copyItem(at: from, to: to)
+        }
     }
 
     func openFolder() {

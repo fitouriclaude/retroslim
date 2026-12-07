@@ -92,8 +92,8 @@ final class AchievementService {
                                       "gamegear", "sega32x", "pcengine", "atari2600", "arcade"]
 
     private init() {
-        matches = (try? JSONDecoder().decode([String: Int].self, from: Data(contentsOf: Self.matchFile))) ?? [:]
-        if let data = try? Data(contentsOf: Self.profileFile) { profile = try? JSONDecoder().decode(RAProfile.self, from: data) }
+        matches = Self.matchFile.load() ?? [:]
+        profile = Self.profileFile.load()
     }
 
     // MARK: Settings
@@ -132,8 +132,8 @@ final class AchievementService {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
-    private static var matchFile: URL { folder.appendingPathComponent("matches.json") }
-    private static var profileFile: URL { folder.appendingPathComponent("profile.json") }
+    private static var matchFile: JSONFileStore<[String: Int]> { JSONFileStore(folder.appendingPathComponent("matches.json")) }
+    private static var profileFile: JSONFileStore<RAProfile> { JSONFileStore(folder.appendingPathComponent("profile.json")) }
 
     // MARK: Login (RetroArch)
 
@@ -193,7 +193,7 @@ final class AchievementService {
                                   rank: s["Rank"].map { int($0) }, totalRanked: s["TotalRanked"].map { int($0) },
                                   pic: s["UserPic"] as? String, motto: s["Motto"] as? String)
             profile = fresh
-            try? JSONEncoder().encode(fresh).write(to: Self.profileFile)
+            Self.profileFile.save(fresh)
         }
         if let list = await api("API_GetUserRecentAchievements", ["u": user, "m": "43200"]) as? [[String: Any]] {
             recent = list.map { a in
@@ -279,7 +279,7 @@ final class AchievementService {
     }
 
     private func saveMatches() {
-        try? JSONEncoder().encode(matches).write(to: Self.matchFile)
+        Self.matchFile.save(matches)
     }
 
     private func gameList(_ console: Int) async -> [[String: Any]]? {

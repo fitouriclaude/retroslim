@@ -6,11 +6,15 @@ VERSION=$(cat VERSION)
 
 if command -v python3 >/dev/null; then python3 scripts/gen-resources.py; fi
 
+# Private extras (Sources/RetroSlim/Private, gitignored) only in the owner's local build
+EXTRA_FLAGS=""
+if [ -d Sources/RetroSlim/Private ]; then EXTRA_FLAGS="-D PRIVATE_FEATURES"; fi
+
 # Compile directly with swiftc (bypasses SwiftPM, which is broken in some Command Line Tools installs).
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 mkdir -p build/obj
 find Sources -name '*.swift' -print0 | xargs -0 xcrun --sdk macosx swiftc \
-  -O -parse-as-library -swift-version 5 \
+  -O -parse-as-library -swift-version 5 $EXTRA_FLAGS \
   -Xfrontend -solver-expression-time-threshold=40 \
   -Xfrontend -warn-long-expression-type-checking=1500 \
   -Xfrontend -warn-long-function-bodies=3000 \
@@ -27,6 +31,12 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 if [ -d Support/AppIcon.iconset ]; then
   iconutil -c icns Support/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
+fi
+
+# Own system logos (white on transparent, e.g. the PC Engine “Speedline” wordmark) – used before any downloaded logo
+if [ -d Support/Logos ]; then
+  mkdir -p "$APP/Contents/Resources/logos"
+  cp Support/Logos/*.png "$APP/Contents/Resources/logos/"
 fi
 
 # N64 core with the GLideN64 fix (for HD textures), built once with “Build N64 Core.command”

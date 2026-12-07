@@ -63,14 +63,13 @@ struct SaveStateSection: View {
     }
 
     private var previewStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(previews, id: \.self) { state in
-                    SaveStatePreview(state: state)
-                }
+        // Wraps into rows that fill the column – nothing runs out of the window
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], alignment: .leading, spacing: 14) {
+            ForEach(previews, id: \.self) { state in
+                SaveStatePreview(state: state)
             }
-            .padding(.vertical, 4)
         }
+        .padding(.vertical, 4)
     }
 
     private var summary: String {
@@ -97,7 +96,8 @@ struct SaveStateSection: View {
     }
 
     private func runExport() {
-        message = SaveStateService.export(found, game: game)
+        let list = found
+        Task { message = await SaveStateService.export(list, game: game) }
     }
 
     private func runImport() {
@@ -125,7 +125,8 @@ private struct SaveStatePreview: View {
                 Color.black.opacity(0.2)
                 if let image { Image(nsImage: image).resizable().interpolation(.none).aspectRatio(contentMode: .fit) }
             }
-            .frame(width: 160, height: 120)
+            .aspectRatio(4.0 / 3.0, contentMode: .fit)
+            .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text(label).font(Theme.font(12, .medium)).foregroundStyle(Theme.secondaryText)
         }

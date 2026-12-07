@@ -49,9 +49,14 @@ struct TexturePackRow: View {
     private func controls(state: TextureService.State, installed: URL?) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
             switch state {
-            case .downloading(let fraction, _):
+            case .downloading(let fraction, let text):
+                // bar and “203 MB / 1.6 GB” – the same status as every other download
                 HStack(spacing: 8) {
-                    if let fraction { ProgressView(value: fraction).frame(width: 110) } else { ProgressView().controlSize(.small) }
+                    Group {
+                        if let fraction { ProgressView(value: fraction) } else { ProgressView().progressViewStyle(.linear) }
+                    }
+                    .controlSize(.small).tint(Theme.accent).frame(width: 110)
+                    Text(text).font(Theme.font(12, .medium)).monospacedDigit().foregroundStyle(Theme.secondaryText).lineLimit(1)
                     Button { textures.cancel(pack) } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.borderless).help("Cancel")
                 }
@@ -71,7 +76,7 @@ struct TexturePackRow: View {
                         .help(reason)
                 } else {
                     Button { textures.install(pack, for: game, config: store.config) } label: {
-                        Label("Install", systemImage: "arrow.down.circle.fill")
+                        Label(pack.sizeMB.map { "Install · \(Bytes.text(Int64($0) * 1_000_000))" } ?? "Install", systemImage: "arrow.down.circle.fill")
                     }
                     .buttonStyle(PillButtonStyle())
                 }
@@ -94,8 +99,8 @@ struct TextureStateText: View {
         switch state {
         case .idle, .installing:
             EmptyView()
-        case .downloading(_, let text):
-            Text(text).font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+        case .downloading:
+            EmptyView()   // shown next to the bar
         case .done(let message):
             Text(message).font(.caption).foregroundStyle(.green).fixedSize(horizontal: false, vertical: true)
         case .failed(let message):

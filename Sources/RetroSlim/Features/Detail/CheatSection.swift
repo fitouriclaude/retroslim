@@ -40,7 +40,7 @@ struct CheatSection: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Cheats").font(Theme.font(20, .bold))
                     if !cheats.isEmpty {
-                        Text("\(cheats.count) from the libretro database").font(Theme.font(12)).foregroundStyle(Theme.secondaryText)
+                        Text("\(cheats.count) codes").font(Theme.font(12)).foregroundStyle(Theme.secondaryText)
                     }
                     Spacer()
                     if !enabled.isEmpty {
@@ -57,11 +57,11 @@ struct CheatSection: View {
                 if loading {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
-                        Text("Looking for cheats …").foregroundStyle(Theme.secondaryText)
+                        Text("Looking for cheats … we won’t tell anyone.").foregroundStyle(Theme.secondaryText)
                     }
                     .padding(.vertical, 6)
                 } else if cheats.isEmpty {
-                    Text("There are no cheats for this game in the database.")
+                    Text("No cheats for this one. Looks like you’ll have to get good.")
                         .font(Theme.font(14)).foregroundStyle(Theme.secondaryText)
                 } else {
                     HStack(spacing: 10) {
@@ -201,7 +201,7 @@ struct CheatSection: View {
                             .foregroundStyle(Theme.secondaryText)
                             .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 6)
                         case .cheat(let cheat):
-                            CheatRow(title: cheat.title, on: enabled.contains(cheat.index)) { toggle(cheat) }
+                            CheatRow(title: cheat.title, on: enabled.contains(cheat.index), info: cheat) { toggle(cheat) }
                         }
                     }
                 }
@@ -302,13 +302,18 @@ struct CheatSection: View {
         }
     }
 
+    private static let twoColumns: [GridItem] = [GridItem(.flexible(), spacing: 0, alignment: .leading),
+                                                 GridItem(.flexible(), spacing: 0, alignment: .leading)]
+
     private var list: some View {
         let groups = groups
         let total: Int = groups.reduce(0) { $0 + $1.1.count }
         let showHeaders = groups.count > 1
         // Height by content, at most ~9 rows – the rest scrolls (only what's visible is drawn)
         let headerHeight: Int = showHeaders ? groups.count * 34 : 0
-        let height: CGFloat = min(CGFloat(total * 37 + headerHeight + 12), 380)
+        // two columns: rows = half the cheats per group, rounded up
+        let rows: Int = groups.reduce(0) { $0 + ($1.1.count + 1) / 2 }
+        let height: CGFloat = min(CGFloat(rows * 37 + headerHeight + 12), 420)
         return Group {
             if total == 0 {
                 Text(emptyText)
@@ -321,8 +326,10 @@ struct CheatSection: View {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                         ForEach(groups, id: \.0) { category, items in
                             Section {
-                                ForEach(items) { cheat in
-                                    CheatRow(title: cheat.title, on: enabled.contains(cheat.index)) { toggle(cheat) }
+                                LazyVGrid(columns: Self.twoColumns, alignment: .leading, spacing: 0) {
+                                    ForEach(items) { cheat in
+                                        CheatRow(title: cheat.title, on: enabled.contains(cheat.index), info: cheat) { toggle(cheat) }
+                                    }
                                 }
                             } header: {
                                 if showHeaders {
@@ -384,31 +391,90 @@ private struct CheatRow: View {
     let title: String
     let on: Bool
     var focused = false
+    /// Cheat for the small info bubble (full name, category, code).
+    var info: CheatEntry? = nil
     let action: () -> Void
     @State private var hovering = false
+    @State private var infoHover = false
+    @State private var focusID = UUID().uuidString
+
+    /// Bubble shows while the pointer is on the i – or while the controller rests on this row.
+    private var showInfo: Bool {
+        guard info != nil else { return false }
+        return infoHover || focused || (FocusEngine.shared.active && FocusEngine.shared.focusedID == focusID)
+    }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 11) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 15))
-                    .foregroundStyle(on ? Theme.accent : Theme.secondaryText.opacity(0.6))
-                Text(title)
-                    .font(Theme.font(13.5, on ? .semibold : .regular))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
+        HStack(spacing: 0) {
+            Button(action: action) {
+                HStack(spacing: 11) {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15))
+                        .foregroundStyle(on ? Theme.accent : Theme.secondaryText.opacity(0.6))
+                    Text(title)
+                        .font(Theme.font(13.5, on ? .semibold : .regular))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 18)
+                .frame(height: 37)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 18)
-            .frame(height: 37)
-            .background(focused ? Theme.accent.opacity(0.18) : (hovering ? Theme.text.opacity(0.05) : Color.clear))
-            .overlay { if focused { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, lineWidth: 2) } }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            if info != nil {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText.opacity(infoHover || showInfo ? 1 : (hovering ? 0.8 : 0.45)))
+                    .frame(width: 34, height: 37)
+                    .contentShape(Rectangle())
+                    .onHover { infoHover = $0 }
+                    .popover(isPresented: Binding(get: { showInfo }, set: { if !$0 { infoHover = false } }), arrowEdge: .trailing) {
+                        if let info { CheatInfo(cheat: info) }
+                    }
+            } else {
+                Spacer().frame(width: 18)
+            }
         }
-        .buttonStyle(.plain).controllerFocusable()
+        .background(focused ? Theme.accent.opacity(0.18) : (hovering ? Theme.text.opacity(0.05) : Color.clear))
+        .overlay { if focused { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, lineWidth: 2) } }
+        .controllerFocusable(id: focusID, primary: action)
         .onHover { hovering = $0 }
-        .help(title)
+        .help(info == nil ? title : "")
+    }
+}
+
+/// Small bubble with what the cheat file knows about a cheat.
+private struct CheatInfo: View {
+    let cheat: CheatEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(cheat.title)
+                .font(Theme.font(13, .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            Label(cheat.category.label, systemImage: cheat.category.icon)
+                .font(Theme.font(11.5, .medium))
+                .foregroundStyle(Theme.secondaryText)
+            if cheat.category == .master {
+                Text("Master code – usually has to stay on for the other cheats to work.")
+                    .font(Theme.font(11.5))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !cheat.code.isEmpty {
+                Text(cheat.code.replacingOccurrences(of: "+", with: " + "))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.text.opacity(0.8))
+                    .lineLimit(4)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(Theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+        }
+        .padding(14)
+        .frame(width: 260, alignment: .leading)
     }
 }
 

@@ -5,12 +5,15 @@ struct CheatEntry: Hashable, Sendable, Identifiable {
     let index: Int
     let title: String
     let category: CheatCategory
+    /// Raw code(s) from the cheat file (shown in the info bubble).
+    var code: String = ""
     var id: Int { index }
 
-    init(index: Int, title: String) {
+    init(index: Int, title: String, code: String = "") {
         self.index = index
         self.title = title
         self.category = CheatCategory.of(title)
+        self.code = code
     }
 }
 
@@ -92,7 +95,8 @@ struct CheatFile: Sendable {
         entries.enumerated().map { i, fields in
             let raw = fields.first { $0.key == "desc" }?.value ?? ""
             let title = CheatFile.unquote(raw).trimmingCharacters(in: .whitespaces)
-            return CheatEntry(index: i, title: title.isEmpty ? "Cheat \(i + 1)" : title)
+            let code = CheatFile.unquote(fields.first { $0.key == "code" }?.value ?? "").trimmingCharacters(in: .whitespaces)
+            return CheatEntry(index: i, title: title.isEmpty ? "Cheat \(i + 1)" : title, code: code)
         }
     }
 
@@ -196,7 +200,7 @@ actor CheatService {
     /// Folder RetroArch searches for cheats at launch (refilled for every launch).
     static var activeFolder: URL { AppPaths.support.appendingPathComponent("cheats-active", isDirectory: true) }
     static var cacheFolder: URL { AppPaths.caches.appendingPathComponent("cheats", isDirectory: true) }
-    private static var selectionFile: URL { AppPaths.support.appendingPathComponent("cheats-enabled.json") }
+    private static var selectionFile: JSONFileStore<[String: [Int]]> { .support("cheats-enabled.json") }
 
     private var indexes: [String: [String]] = [:]
     private var inFlight: [String: Task<CheatFile?, Never>] = [:]
@@ -278,15 +282,13 @@ actor CheatService {
     /// File names (without .cht) of a system folder – once via the GitHub API, then stored permanently.
     private func index(_ folder: String) async -> [String]? {
         if let known = indexes[folder] { return known }
-        let file = AppPaths.caches.appendingPathComponent("cheat-index", isDirectory: true)
-            .appendingPathComponent(folder.replacingOccurrences(of: " ", with: "_") + ".json")
-        if let data = try? Data(contentsOf: file), let names = try? JSONDecoder().decode([String].self, from: data) {
+        let file = JSONFileStore<[String]>.cache("cheat-index/" + folder.replacingOccurrences(of: " ", with: "_") + ".json")
+        if let names = file.load() {
             indexes[folder] = names
             return names
         }
         guard let names = try? await Self.fetchIndex(folder) else { return nil }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(names).write(to: file, options: .atomic)
+        file.save(names)
         indexes[folder] = names
         return names
     }
@@ -322,9 +324,7 @@ actor CheatService {
     }
 
     private static func readEnabled(_ id: String) -> Set<Int> {
-        guard let data = try? Data(contentsOf: selectionFile),
-              let all = try? JSONDecoder().decode([String: [Int]].self, from: data) else { return [] }
-        return Set(all[id] ?? [])
+        Set(selectionFile.load()?[id] ?? [])
     }
 
     static func setEnabled(_ indices: Set<Int>, for game: Game) {
@@ -333,12 +333,9 @@ actor CheatService {
     }
 
     private static func writeEnabled(_ indices: Set<Int>, id: String) {
-        var all: [String: [Int]] = [:]
-        if let data = try? Data(contentsOf: selectionFile),
-           let stored = try? JSONDecoder().decode([String: [Int]].self, from: data) { all = stored }
+        var all = selectionFile.load() ?? [:]
         all[id] = indices.isEmpty ? nil : indices.sorted()
-        try? FileManager.default.createDirectory(at: selectionFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(all).write(to: selectionFile, options: .atomic)
+        selectionFile.saveNow(all)   // on the selection queue: the next read must see it
     }
 
     // MARK: Start

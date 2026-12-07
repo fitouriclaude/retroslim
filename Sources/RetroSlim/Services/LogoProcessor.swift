@@ -10,17 +10,17 @@ enum LogoProcessor {
     enum Mode { case darkInk, lightInk, alphaOnly }
 
     @discardableResult
-    static func monochrome(from source: URL, to destination: URL) -> Bool {
+    static func monochrome(from source: URL, to destination: URL, lightInk: Bool = false) -> Bool {
         guard let src = CGImageSourceCreateWithURL(source as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(src, 0, nil),
-              let result = monochrome(image) else { return false }
+              let result = monochrome(image, lightInk: lightInk) else { return false }
         try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let dest = CGImageDestinationCreateWithURL(destination as CFURL, UTType.png.identifier as CFString, 1, nil) else { return false }
         CGImageDestinationAddImage(dest, result, nil)
         return CGImageDestinationFinalize(dest)
     }
 
-    static func monochrome(_ image: CGImage) -> CGImage? {
+    static func monochrome(_ image: CGImage, lightInk: Bool = false) -> CGImage? {
         let width = image.width, height = image.height
         guard width > 0, height > 0 else { return nil }
         let space = CGColorSpaceCreateDeviceRGB()
@@ -64,6 +64,8 @@ enum LogoProcessor {
                 i += 16 // every fourth pixel is enough
             }
             if weight > 0 && sum / weight > 0.82 { mode = .alphaOnly }
+            // Logo with dark outlines around light letters: the outlines become the gaps
+            if lightInk { mode = .lightInk; backgroundLum = 0.3 }
         } else {
             // Background brightness = median of the opaque edge pixels
             let lums = edge.filter { $0.a >= 0.1 }.map(luminance).sorted()
@@ -86,7 +88,9 @@ enum LogoProcessor {
                     let sat = max(p.r, p.g, p.b) - min(p.r, p.g, p.b)
                     ink = p.a * min(1, max(0, max((0.92 - lum) * 2.6, (sat - 0.08) * 1.7)))
                 case .lightInk:
-                    ink = p.a * min(1, max(0, (luminance(p) - backgroundLum - 0.08) * 2.4))
+                    // Outlined logos (lightInk flag): a hard edge so every letter gets the same full tone
+                    let slope: Double = lightInk ? 7 : 2.4
+                    ink = p.a * min(1, max(0, (luminance(p) - backgroundLum - 0.08) * slope))
                 }
                 let v = UInt8(max(0, min(255, (ink * 255).rounded())))
                 pixels[i] = v; pixels[i + 1] = v; pixels[i + 2] = v; pixels[i + 3] = v

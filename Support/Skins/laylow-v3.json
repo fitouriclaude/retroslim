@@ -1,0 +1,35 @@
+{
+  "format": "retroslim-theme",
+  "version": 2,
+  "id": "laylow-v3",
+  "name": "LayLow v3",
+  "description": "LayLow, calmer: one soft violet accent, quiet background light, 3D boxes and box header.",
+  "order": 13,
+  "appearance": "dark",
+  "colors": {
+    "page": "#14101A",
+    "card": "#201A29CC",
+    "sidebar": "#100C15",
+    "text": "#F2F0F7",
+    "secondaryText": "#A39FAE",
+    "accent": "#8B7BFF",
+    "accent2": "#8B7BFF"
+  },
+  "fonts": {
+    "body": "default",
+    "headline": "futura"
+  },
+  "shape": {
+    "cornerRadius": 12,
+    "shadowOpacity": 0.45
+  },
+  "layout": {
+    "style": "classic",
+    "boxes3D": true,
+    "heroStage": "box"
+  },
+  "effects": {
+    "background": "laylow",
+    "calm": true
+  }
+}

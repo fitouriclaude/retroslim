@@ -85,9 +85,7 @@ final class TextureService {
                 let url = try await Self.directDownloadURL(for: page)
                 let archive = try await EmulatorInstaller.download(url) { written, total in
                     let fraction = total > 0 ? Double(written) / Double(total) : nil
-                    let text = total > 0
-                        ? "\(Self.megabytes(written)) of \(Self.megabytes(total))"
-                        : "\(Self.megabytes(written)) loaded"
+                    let text = Bytes.progress(written, total)
                     Task { @MainActor [weak self] in
                         if case .downloading = self?.states[pack.id] { self?.states[pack.id] = .downloading(fraction, text) }
                     }
@@ -386,7 +384,7 @@ final class TextureService {
                 guard let url = URL(string: pack.url), ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
                     throw SimpleError("Invalid URL: \(pack.url)")
                 }
-                let archive = try await EmulatorInstaller.download(url)
+                let archive = try await EmulatorInstaller.download(url, meterKey: "texture:" + pack.id)
                 let target = URL(fileURLWithPath: pack.targetDir.expandingTilde, isDirectory: true)
                 let message: String = try await Task.detached {
                     defer { try? FileManager.default.removeItem(at: archive.deletingLastPathComponent()) }

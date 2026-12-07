@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// RetroArch stores them as “<ROM name>.srm” or “<ROM name>.state1” … – depending on the settings
 /// right in the saves folder, in a subfolder per core or next to the game.
 enum SaveStateService {
-    struct Found: Hashable {
+    struct Found: Hashable, Sendable {
         let url: URL
         /// Suffix after the ROM name, e.g. “srm”, “state1”, “state.auto”
         let suffix: String
@@ -91,30 +91,34 @@ enum SaveStateService {
 
     /// Back up saves as ZIP (folders “saves” and “states”).
     @MainActor
-    static func export(_ found: [Found], game: Game) -> String? {
+    static func export(_ found: [Found], game: Game) async -> String? {
         guard !found.isEmpty else { return "No saves yet." }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(game.title) – Saves.zip".replacingOccurrences(of: "/", with: "-")
         panel.allowedContentTypes = [.zip]
         panel.message = "Export saves of “\(game.title)”"
         guard panel.runModal() == .OK, let destination = panel.url else { return nil }
-        let fm = FileManager.default
-        let temp = fm.temporaryDirectory.appendingPathComponent("retroslim-export-\(UUID().uuidString)", isDirectory: true)
-        defer { try? fm.removeItem(at: temp) }
-        let root = temp.appendingPathComponent(game.url.deletingPathExtension().lastPathComponent, isDirectory: true)
-        do {
-            for item in found {
-                let sub = root.appendingPathComponent(item.isState ? "states" : "saves", isDirectory: true)
-                try fm.createDirectory(at: sub, withIntermediateDirectories: true)
-                let target = sub.appendingPathComponent(item.url.lastPathComponent)
-                if !fm.fileExists(atPath: target.path) { try fm.copyItem(at: item.url, to: target) }
+        let folderName: String = game.url.deletingPathExtension().lastPathComponent
+        // copying and zipping off the main thread
+        return await Task.detached(priority: .userInitiated) { () -> String in
+            let fm = FileManager.default
+            let temp = fm.temporaryDirectory.appendingPathComponent("retroslim-export-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fm.removeItem(at: temp) }
+            let root = temp.appendingPathComponent(folderName, isDirectory: true)
+            do {
+                for item in found {
+                    let sub = root.appendingPathComponent(item.isState ? "states" : "saves", isDirectory: true)
+                    try fm.createDirectory(at: sub, withIntermediateDirectories: true)
+                    let target = sub.appendingPathComponent(item.url.lastPathComponent)
+                    if !fm.fileExists(atPath: target.path) { try fm.copyItem(at: item.url, to: target) }
+                }
+                if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
+                try run("/usr/bin/ditto", ["-c", "-k", "--keepParent", root.path, destination.path])
+                return "\(found.count) files exported."
+            } catch {
+                return "Export failed: \(error.localizedDescription)"
             }
-            if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-            try run("/usr/bin/ditto", ["-c", "-k", "--keepParent", root.path, destination.path])
-            return "\(found.count) files exported."
-        } catch {
-            return "Export failed: \(error.localizedDescription)"
-        }
+        }.value
     }
 
     // MARK: Import
