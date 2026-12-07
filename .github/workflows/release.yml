@@ -1,0 +1,96 @@
+# Publishes a GitHub release from a "release drop" branch – no tag push needed.
+# Push a branch named release/<version> that adds release/<version>/ with:
+#   RetroSlim-<version>.dmg, appcast.xml (from scripts/make-release.sh), notes.md (release text)
+# Optional: an empty file DRYRUN in that folder = check everything, publish nothing.
+# The workflow checks the files, tags the main commit the drop is based on as v<version>,
+# creates the release (latest) and then deletes the drop branch, so DMGs never land on main.
+# If the release already exists it only deletes the branch.
+name: Release
+on:
+  push:
+    branches: ['release/**']
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read version
+        id: v
+        run: |
+          V="${GITHUB_REF_NAME#release/}"
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "::error::Branch must be release/<version>, got $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "dir=release/$V" >> "$GITHUB_OUTPUT"
+          [ -f "release/$V/DRYRUN" ] && echo "dry=1" >> "$GITHUB_OUTPUT" || echo "dry=0" >> "$GITHUB_OUTPUT"
+      - name: Release already there?
+        id: exists
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            echo "Release v${{ steps.v.outputs.version }} exists – nothing to publish."; echo "yes=1" >> "$GITHUB_OUTPUT"
+          else echo "yes=0" >> "$GITHUB_OUTPUT"; fi
+      - name: Check files
+        if: steps.exists.outputs.yes == '0'
+        run: |
+          set -euo pipefail
+          V="${{ steps.v.outputs.version }}"; D="${{ steps.v.outputs.dir }}"
+          for f in "RetroSlim-$V.dmg" appcast.xml notes.md; do [ -s "$D/$f" ] || { echo "::error::$D/$f missing"; exit 1; }; done
+          BASE=$(git merge-base HEAD origin/main)
+          echo "Code commit (from main): $BASE"
+          if git diff --name-only "$BASE" HEAD | grep -v "^$D/"; then echo "::error::The drop branch may only add $D/ – code goes through main."; exit 1; fi
+          python3 -m pip install -q cryptography >/dev/null 2>&1 || true
+          python3 - "$V" "$D" "$BASE" <<'PY'
+          import base64, os, re, subprocess, sys, xml.etree.ElementTree as ET
+          v, d, base = sys.argv[1:]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          dmg = f"{d}/RetroSlim-{v}.dmg"
+          ns = {"sparkle": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
+          item = ET.parse(f"{d}/appcast.xml").getroot().find("channel/item")
+          enc = item.find("enclosure")
+          S = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+          want = f"https://github.com/{repo}/releases/download/v{v}/RetroSlim-{v}.dmg"
+          errs = []
+          if item.findtext("sparkle:shortVersionString", namespaces=ns) != v: errs.append("appcast version != branch version")
+          if enc.get("url") != want: errs.append(f"enclosure url {enc.get('url')} != {want}")
+          if int(enc.get("length", -1)) != os.path.getsize(dmg): errs.append("enclosure length != DMG size")
+          plist = subprocess.run(["git", "show", f"{base}:Support/Info.plist"], capture_output=True, text=True).stdout
+          m = re.search(r"SUPublicEDKey</key>\s*<string>([^<]+)", plist)
+          if not m: errs.append("SUPublicEDKey not found in Info.plist on main")
+          else:
+              from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+              try:
+                  Ed25519PublicKey.from_public_bytes(base64.b64decode(m.group(1))).verify(base64.b64decode(enc.get(S + "edSignature")), open(dmg, "rb").read())
+                  print("EdDSA signature OK")
+              except Exception as e: errs.append(f"EdDSA signature does not match the DMG ({e!r})")
+          for e in errs: print(f"::error::{e}")
+          sys.exit(1 if errs else 0)
+          PY
+          echo "base=$BASE" >> "$GITHUB_ENV"
+      - name: Publish
+        if: steps.exists.outputs.yes == '0' && steps.v.outputs.dry == '0'
+        run: |
+          V="${{ steps.v.outputs.version }}"; D="${{ steps.v.outputs.dir }}"
+          gh release create "v$V" --target "$base" --title "RetroSlim $V" --notes-file "$D/notes.md" --latest \
+            "$D/RetroSlim-$V.dmg" "$D/appcast.xml"
+          echo "Published: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$V"
+      - name: Dry run summary
+        if: steps.v.outputs.dry == '1'
+        run: echo "DRYRUN – all checks passed, would publish v${{ steps.v.outputs.version }} on $base. Nothing published."
+      - name: Verify download links
+        if: steps.exists.outputs.yes == '0' && steps.v.outputs.dry == '0'
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          for u in "releases/download/v$V/RetroSlim-$V.dmg" "releases/latest/download/appcast.xml"; do
+            code=$(curl -sIL -o /dev/null -w '%{http_code}' "https://github.com/$GITHUB_REPOSITORY/$u"); echo "$u → $code"
+            [ "$code" = 200 ] || { echo "::warning::$u not reachable yet ($code)"; }
+          done
+      - name: Remove drop branch
+        if: success()
+        run: git push origin --delete "$GITHUB_REF_NAME"
