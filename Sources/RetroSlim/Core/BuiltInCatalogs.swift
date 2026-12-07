@@ -1060,6 +1060,36 @@ enum BuiltInCatalogs {
     }
   ]
 }
+"""###,
+        "whats-new": ###"""
+{
+  "catalog": "whats-new",
+  "version": 1,
+  "updated": "2026-12-07",
+  "items": [
+    {
+      "version": "6.21.0",
+      "headline": "Fresh out of the cartridge.",
+      "items": [
+        {
+          "symbol": "arrow.triangle.2.circlepath",
+          "title": "One place for every update",
+          "text": "Settings → Updates keeps RetroSlim, emulators, cores and lists current. You do nothing, it does the rest."
+        },
+        {
+          "symbol": "arrow.uturn.backward",
+          "title": "Previous version, one click away",
+          "text": "An emulator update went sideways? Go back to the one before. Or repair it with a clean copy."
+        },
+        {
+          "symbol": "cube",
+          "title": "GameCube homebrew",
+          "text": "Loose .dol files now show up in your library and start in Dolphin."
+        }
+      ]
+    }
+  ]
+}
 """###
     ]
 }

@@ -83,14 +83,8 @@ private struct AdventureOptions: View {
             if adventure.languages.count > 1 {
                 Menu {
                     ForEach(adventure.languages, id: \.self) { code in
-                        Button {
+                        MenuCheck(title: Self.name(code), checked: code == chosen) {
                             service.setLanguage(code, for: adventure)
-                        } label: {
-                            if code == chosen {
-                                Label(Self.name(code), systemImage: "checkmark")
-                            } else {
-                                Text(Self.name(code))
-                            }
                         }
                     }
                 } label: {

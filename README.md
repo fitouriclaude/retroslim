@@ -49,6 +49,7 @@ Homebrew (tap in preparation): see `packaging/homebrew/retroslim.rb`.
 - **Retro news** from Time Extension, Retro Dodo, RetroRGB, Hackaday, Nicole Express, Indie Retro News and Libretro – no ads, no trackers.
 - **Homebrew**: free new games for Game Boy, GBC, GBA and NES from Homebrew Hub, installed with one click.
 - **HD textures**: verified packs for PCSX2, Dolphin, PPSSPP and N64, downloaded, extracted and placed automatically.
+- **Updates in one place** (Settings → Updates): RetroSlim updates itself quietly (Sparkle, signed) – the new version moves in when you quit, “What’s new” greets you next time. Emulators, RetroArch cores and the built-in lists stay current too, never during a game. An update went wrong? **Back to …** brings the previous RetroSlim, **Previous version** or **Repair** in the emulator’s ⋯ menu the previous emulator.
 
 ## Controls
 
@@ -64,7 +65,7 @@ Homebrew (tap in preparation): see `packaging/homebrew/retroslim.rb`.
 
 ## Build
 
-Double-click **Build.command** (once beforehand: `xcode-select --install`). Result: `build/RetroSlim.app` and `build/RetroSlim-<version>.dmg`. The self-test runs automatically; the log is in `build.log`.
+Double-click **Build.command** (once beforehand: `xcode-select --install`). For self-updates run `scripts/fetch-sparkle.sh` once (Sparkle 2.10.1, checksum-pinned); without it the app builds without them. Result: `build/RetroSlim.app` and `build/RetroSlim-<version>.dmg`. The self-test runs automatically; the log is in `build.log`.
 
 ## Configuration
 

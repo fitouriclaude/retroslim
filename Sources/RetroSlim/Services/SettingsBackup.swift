@@ -28,7 +28,7 @@ enum SettingsBackup {
     /// Personal data – kept on a factory reset unless the user asks otherwise
     static let personalItems = ["userdata.json", "saved-news.json", "manual-covers", "cheats-enabled.json"]
     /// Never part of a backup: BIOS dumps (default BIOS folder lives here), generated launch files, temporary cheat files
-    static let skippedItems: Set<String> = ["BIOS", "bios", "generated", "cheats-active"]
+    static let skippedItems: Set<String> = ["BIOS", "bios", "generated", "cheats-active", "Emulators", "Previous"]   // kept app copies: big, never part of a backup
 
     private static var bundleId: String { Bundle.main.bundleIdentifier ?? "local.retrolauncher.app" }
 

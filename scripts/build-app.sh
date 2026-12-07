@@ -10,11 +10,18 @@ if command -v python3 >/dev/null; then python3 scripts/gen-resources.py; fi
 EXTRA_FLAGS=""
 if [ -d Sources/RetroSlim/Private ]; then EXTRA_FLAGS="-D PRIVATE_FEATURES"; fi
 
+# App self-updates (Sparkle, MIT): linked when Vendor/Sparkle.framework is there (scripts/fetch-sparkle.sh).
+# Without it the app builds too – Settings → Updates then says this copy can't update itself.
+SPARKLE_FLAGS=""
+if [ -d Vendor/Sparkle.framework ]; then
+  SPARKLE_FLAGS="-F Vendor -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks"
+fi
+
 # Compile directly with swiftc (bypasses SwiftPM, which is broken in some Command Line Tools installs).
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 mkdir -p build/obj
 find Sources -name '*.swift' -print0 | xargs -0 xcrun --sdk macosx swiftc \
-  -O -parse-as-library -swift-version 5 $EXTRA_FLAGS \
+  -O -parse-as-library -swift-version 5 $EXTRA_FLAGS $SPARKLE_FLAGS \
   -Xfrontend -solver-expression-time-threshold=40 \
   -Xfrontend -warn-long-expression-type-checking=1500 \
   -Xfrontend -warn-long-function-bodies=3000 \
@@ -27,6 +34,13 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp build/obj/RetroSlim "$APP/Contents/MacOS/RetroSlim"
 sed "s/__VERSION__/$VERSION/g" Support/Info.plist > "$APP/Contents/Info.plist"
+if [ -d Vendor/Sparkle.framework ]; then
+  mkdir -p "$APP/Contents/Frameworks"
+  ditto Vendor/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
+else
+  # No updater in this copy: drop the feed so the app doesn't pretend it can update
+  /usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$APP/Contents/Info.plist" 2>/dev/null || true
+fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 if [ -d Support/AppIcon.iconset ]; then

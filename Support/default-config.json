@@ -1,5 +1,5 @@
 {
-    "version": 28,
+    "version": 30,
     "hinweise": [
         "RetroSlim configuration. Lives at ~/Library/Application Support/RetroSlim/config.json.",
         "New systems: add an entry to 'systems' and point it to an emulator from 'emulators'. No code needed.",
@@ -114,6 +114,9 @@
                 "category": "emulation"
             }
         ]
+    },
+    "updates": {
+        "catalogUrl": "https://raw.githubusercontent.com/fitouriclaude/retroslim/main/Support/Catalogs/{name}.json"
     },
     "homebrew": {
         "enabled": true,
@@ -724,31 +727,10 @@
             },
             "basePatches": [
                 {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowXPos",
-                    "value": "{winX}",
-                    "create": true
-                },
-                {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowYPos",
-                    "value": "{winY}",
-                    "create": true
-                },
-                {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowWidth",
-                    "value": "{winW}",
-                    "create": true
-                },
-                {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowHeight",
-                    "value": "{winH}",
+                    "file": "~/Library/Application Support/Dolphin/Config/Qt.ini",
+                    "section": "renderwidget",
+                    "key": "geometry",
+                    "value": "{qtGeometryIni}",
                     "create": true
                 }
             ]
@@ -1633,7 +1615,8 @@
                 "gcm",
                 "rvz",
                 "ciso",
-                "gcz"
+                "gcz",
+                "dol"
             ],
             "emulator": "dolphin",
             "libretroName": "Nintendo - GameCube",

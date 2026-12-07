@@ -171,10 +171,22 @@ enum LibraryScanner {
             // Homebrew Hub downloads keep short file names (“tobudx.gb”) → the catalogue's real title
             let homebrewTitle: String? = url.deletingLastPathComponent().lastPathComponent == "Homebrew"
                 ? HomebrewArtIndex.title(forFile: url.lastPathComponent) : nil
-            let title = homebrewTitle ?? cleanTitle(system.id == "arcade" ? (arcadeTitles[stem.lowercased()] ?? stem) : stem)
+            let named = system.id == "arcade" ? (arcadeTitles[stem.lowercased()] ?? stem) : namedStem(stem, url: url, system: system)
+            let title = homebrewTitle ?? cleanTitle(named)
             games.append(Game(id: url.path, url: url, title: title, fileName: url.lastPathComponent, stem: stem,
                               systemId: system.id, size: Int64(values?.fileSize ?? 0), baseDir: url.deletingLastPathComponent()))
         }
+    }
+
+    /// Homebrew often ships as “game.dol” or “boot.elf” in a folder named after the game – then the folder names it.
+    static let genericStems: Set<String> = ["game", "boot", "main", "default", "start", "program", "homebrew", "release"]
+
+    static func namedStem(_ stem: String, url: URL, system: SystemConfig) -> String {
+        guard genericStems.contains(stem.lowercased()) else { return stem }
+        let parent = url.deletingLastPathComponent().lastPathComponent
+        let lower = parent.lowercased()
+        if lower == "homebrew" || lower == system.folder.lowercased() || (system.aliases ?? []).contains(lower) { return stem }
+        return parent
     }
 
     /// Folder holds at least one regular (non-hidden) file – group folders with only subfolders don't count.

@@ -28,7 +28,7 @@ Ziel: Grundlagen ohne sichtbare Änderung. Alles läuft wie vorher; neue Dinge s
 - `emulator-history.json` (`Services/EmulatorHistory.swift`): jede Emulator-Installation mit Version, Pfad, Quelle, Datum – Grundlage für Update-Prüfung und Rollback.
 
 ## Nächste Schritte, die hierauf aufbauen
-- Updates-Bereich: Sparkle für die App, Katalog-Updates über `CatalogStore.install`, Emulator-Updates/Rollback über `EmulatorHistory` (für Rollback zusätzlich die alte .app aufbewahren).
+- ✅ Updates-Bereich (6.21.0): Sparkle für die App, Katalog-Updates über `CatalogStore.install`, Emulator-Updates/Rollback über `EmulatorHistory` + `EmulatorRollback` (alte .app unter `Emulators/Previous/<key>`), Code in `Services/Updates/`.
 - Theme-Kit: `assets.background`/`logo`/`fonts` in `Theme` auswerten.
 - TV/Couch-Modus: eigenes Layout, das `AppRouter` und `LaunchCoordinator` nutzt.
 - Emulator-Fähigkeiten als Flags statt `control == "retroarch"` (Aufräumliste Punkt 4) – noch offen.

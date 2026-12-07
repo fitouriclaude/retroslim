@@ -186,14 +186,8 @@ struct GameBarView: View {
     }
 
     private func cheatButton(_ cheat: CheatEntry) -> some View {
-        Button {
+        MenuCheck(title: cheat.title, checked: session.enabledCheats.contains(cheat.index)) {
             session.toggleCheat(cheat)
-        } label: {
-            if session.enabledCheats.contains(cheat.index) {
-                Label(cheat.title, systemImage: "checkmark")
-            } else {
-                Text(cheat.title)
-            }
         }
     }
 
@@ -222,14 +216,8 @@ struct GameBarView: View {
                 if !presets.isEmpty {
                     Section(kind.rawValue) {
                         ForEach(presets) { preset in
-                            Button {
+                            MenuCheck(title: preset.name, checked: preset.id == session.shaderID) {
                                 session.setShader(preset)
-                            } label: {
-                                if preset.id == session.shaderID {
-                                    Label(preset.name, systemImage: "checkmark")
-                                } else {
-                                    Text(preset.name)
-                                }
                             }
                         }
                     }
@@ -249,14 +237,9 @@ struct GameBarView: View {
         Menu {
             Section("Internal resolution (briefly restarts the game)") {
                 ForEach(1...6, id: \.self) { value in
-                    Button {
+                    MenuCheck(title: value == 1 ? "Original" : "\(value)× · approx. \(480 * value)p",
+                              checked: value == session.factor) {
                         session.setFactor(value)
-                    } label: {
-                        if value == session.factor {
-                            Label(value == 1 ? "Original" : "\(value)× · approx. \(480 * value)p", systemImage: "checkmark")
-                        } else {
-                            Text(value == 1 ? "Original" : "\(value)× · approx. \(480 * value)p")
-                        }
                     }
                 }
             }

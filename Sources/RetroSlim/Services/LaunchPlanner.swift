@@ -220,6 +220,8 @@ enum LaunchPlanner {
         // Window size for Qt programs (PCSX2): stored window geometry in Qt format
         vars["qtGeometry"] = IniPatcher.qtGeometry(x: Int(vars["winX"] ?? "") ?? 120, y: Int(vars["winY"] ?? "") ?? 80,
                                         width: Int(vars["winW"] ?? "") ?? 1280, height: Int(vars["winH"] ?? "") ?? 960)
+        // The same for QSettings ini files (Dolphin's Qt.ini “[renderwidget] geometry”): @ByteArray(\x01\xd9…)
+        vars["qtGeometryIni"] = IniPatcher.qtByteArray(vars["qtGeometry"] ?? "")
         vars["romDir"] = game.url.deletingLastPathComponent().path
         vars["romName"] = game.stem
         if (system.gameFolders == true && system.emulator == "scummvm") || game.url.pathExtension.lowercased() == "scummvm" {
@@ -421,6 +423,13 @@ enum IniPatcher {
         i32(Int(NSScreen.screens.indices.contains(index) ? NSScreen.screens[index].frame.width : (NSScreen.main?.frame.width ?? 1920)))
         rect(x, y + titleBar, width, height)          // Geometrie
         return data.base64EncodedString()
+    }
+
+    /// Base64 → QSettings' own ini spelling of a QByteArray. Every byte as \xHH: Qt reads hex digits greedily, and the
+    /// next byte always starts with a backslash, so no digit can run into the escape before it.
+    static func qtByteArray(_ base64: String) -> String {
+        guard let data = Data(base64Encoded: base64) else { return "" }
+        return "@ByteArray(" + data.map { String(format: "\\x%x", $0) }.joined() + ")"
     }
 
     /// Removes a key (e.g. an earlier setting that's being reverted).

@@ -37,6 +37,10 @@ enum SelfTest {
               "Earlier N64 video driver override is reverted")
         let qt = Data(base64Encoded: IniPatcher.qtGeometry(x: 100, y: 50, width: 800, height: 600)) ?? Data()
         check(qt.count == 66 && qt.prefix(4) == Data([0x01, 0xD9, 0xD0, 0xCB]), "Window size in Qt format (PCSX2)", "\(qt.count)")
+        let qtIni = IniPatcher.qtByteArray(Data([0x01, 0xD9, 0x00, 0x3A, 0xFF]).base64EncodedString())
+        check(qtIni == #"@ByteArray(\x1\xd9\x0\x3a\xff)"# && config.emulators["dolphin"]?.basePatches?.contains {
+                  $0.file.hasSuffix("Qt.ini") && $0.section == "renderwidget" && $0.value == "{qtGeometryIni}" } == true,
+              "Window size in QSettings spelling (Dolphin's game window)", qtIni)
         var iniLines = ["a = 1", "video_driver = \"glcore\"", "b = 2"]
         check(IniPatcher.remove(&iniLines, section: "", key: "video_driver") && iniLines == ["a = 1", "b = 2"], "INI keys can be removed")
 
@@ -708,6 +712,9 @@ enum SelfTest {
 
         // Foundation 2026: storage, theme format, catalogs, router
         foundationTests(base: base) { condition, name, detail in check(condition, name, detail) }
+
+        // 6.21: Settings → Updates (versions, rollback, cores, lists, release notes), GameCube homebrew
+        updateTests(base: base, config: config) { condition, name, detail in check(condition, name, detail) }
 
         print(failures == 0 ? "All tests passed." : "\(failures) test(s) failed.")
         return failures == 0 ? 0 : 1

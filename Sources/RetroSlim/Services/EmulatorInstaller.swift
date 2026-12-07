@@ -2,6 +2,7 @@ import Foundation
 import Observation
 
 struct GitHubRelease: Decodable {
+    let tag_name: String?
     let assets: [Asset]
     struct Asset: Decodable {
         let name: String
@@ -50,8 +51,11 @@ final class EmulatorInstaller {
         perform { await self.install(key: key, store: store) }
     }
 
-    func startCores(_ cores: [String], store: ConfigStore) {
-        perform { await self.installCores(cores, store: store, force: true) }
+    func startCores(_ cores: [String], store: ConfigStore, then: (@MainActor () async -> Void)? = nil) {
+        perform {
+            await self.installCores(cores, store: store, force: true)
+            await then?()
+        }
     }
 
     func startAssets(store: ConfigStore) {
@@ -124,26 +128,89 @@ final class EmulatorInstaller {
         store.save()
     }
 
-    private func install(key: String, store: ConfigStore) async {
+    /// How an install treats the app that is there: a fresh install replaces it, an update keeps it for
+    /// “Previous version”, a repair puts a clean copy of the same version in its place.
+    enum InstallMode { case fresh, update, repair }
+
+    private func install(key: String, store: ConfigStore, mode: InstallMode = .fresh, from fixed: URL? = nil) async {
         guard let emu = store.config.emulators[key], let spec = emu.install else {
             states[key] = .failed("No download source configured.")
             return
         }
-        states[key] = .working("\(emu.name): looking for the latest version …")
+        if let busy = EmulatorUpdates.blocker(for: key, path: emu.path) {
+            states[key] = .failed(busy)
+            return
+        }
+        states[key] = .working(mode == .repair ? "\(emu.name): fetching a clean copy …" : "\(emu.name): looking for the latest version …")
         do {
-            let url = try await Self.resolveDownloadURL(spec)
+            let url: URL
+            if let fixed { url = fixed } else { url = try await Self.resolveRelease(spec).url }
             let file = try await download(url, label: emu.name, key: key)
             states[key] = .working("\(emu.name): installing …")
             progress = nil
-            let appPath = try await Task.detached { try Self.installApp(from: file) }.value
+            let current = emu.path
+            let keep = mode == .update && LaunchPlanner.executable(inApp: current) != nil
+            let appPath = try await Task.detached { () throws -> String in
+                if keep { try EmulatorRollback.keep(key, currentApp: current) }
+                return try Self.installApp(from: file)
+            }.value
             store.config.emulators[key]?.path = appPath.abbreviatingTilde
             store.save()
             EmulatorHistory.record(emulator: key, appPath: appPath, source: url)
-            states[key] = .done("Installed")
+            let version = EmulatorHistory.version(ofApp: appPath).map(EmulatorVersion.display)
+            switch mode {
+            case .fresh: states[key] = .done("Installed")
+            case .update: states[key] = .done(version.map { "Updated to \($0)" } ?? "Updated")
+            case .repair: states[key] = .done("Repaired – a fresh copy is in place")
+            }
         } catch is CancellationError {
             states[key] = .failed("Cancelled")
         } catch {
             states[key] = .failed(Self.describe(error))
+        }
+    }
+
+    func startUpdate(keys: [String], store: ConfigStore, then: (@MainActor () async -> Void)? = nil) {
+        perform {
+            for key in keys {
+                if Task.isCancelled { return }
+                await self.install(key: key, store: store, mode: .update)
+            }
+            await then?()
+        }
+    }
+
+    /// Fresh copy of the installed version (same download address as back then), else of the newest.
+    func startRepair(key: String, store: ConfigStore) {
+        guard let emu = store.config.emulators[key] else { return }
+        let installed = EmulatorHistory.version(ofApp: emu.path)
+        let same = EmulatorHistory.records(for: key).first { $0.version != nil && $0.version == installed }
+        perform {
+            await self.install(key: key, store: store, mode: .repair, from: same.flatMap { URL(string: $0.source) })
+            if let path = store.config.emulators[key]?.path { UpdateCenter.shared.noteInstalled(key, path: path) }
+        }
+    }
+
+    /// “Previous version”: swaps the app with the kept one (a second time goes forward again).
+    func startRollback(key: String, store: ConfigStore) {
+        guard let emu = store.config.emulators[key] else { return }
+        if let busy = EmulatorUpdates.blocker(for: key, path: emu.path) {
+            states[key] = .failed(busy)
+            return
+        }
+        perform {
+            self.states[key] = .working("\(emu.name): switching versions …")
+            let current = emu.path
+            do {
+                let restored = try await Task.detached { try EmulatorRollback.swap(key, currentApp: current) }.value
+                store.config.emulators[key]?.path = restored.abbreviatingTilde
+                store.save()
+                let version = EmulatorHistory.version(ofApp: restored).map(EmulatorVersion.display)
+                self.states[key] = .done(version.map { "Back on \($0)" } ?? "Switched")
+                UpdateCenter.shared.noteInstalled(key, path: restored)
+            } catch {
+                self.states[key] = .failed(Self.describe(error))
+            }
         }
     }
 
@@ -166,18 +233,22 @@ final class EmulatorInstaller {
         let missing = cores.filter { force || !FileManager.default.fileExists(atPath: coresDir.appendingPathComponent("\($0)_libretro.dylib").path) }
         guard !missing.isEmpty else { return }
         var failed: [String] = []
+        // Which build each core is (buildbot index) – Settings → Updates compares it later
+        let builds = try? await CoreUpdates.fetchIndex(template: template)
         for (index, core) in missing.enumerated() {
             if Task.isCancelled { states["cores"] = .failed("Cancelled"); return }
             do {
                 guard let url = URL(string: template.replacingOccurrences(of: "{core}", with: core)) else { continue }
                 let file = try await download(url, label: "Core \(index + 1)/\(missing.count) \(core)", key: "cores")
                 try await Task.detached { try Self.unzip(file, into: coresDir, flattenSingleFolder: false) }.value
+                CoreUpdates.installed(core, build: builds?[core])
             } catch {
                 failed.append(core)
             }
         }
         progress = nil
-        states["cores"] = failed.isEmpty ? .done("\(missing.count) cores installed") : .failed("Not loaded: \(failed.joined(separator: ", "))")
+        states["cores"] = failed.isEmpty ? .done(missing.count == 1 ? "1 core installed" : "\(missing.count) cores installed")
+            : .failed("Not loaded: \(failed.joined(separator: ", "))")
     }
 
     private func installAssets(key: String, store: ConfigStore, force: Bool) async {
@@ -257,7 +328,7 @@ final class EmulatorInstaller {
         }
     }
 
-    static func describe(_ error: Error) -> String {
+    nonisolated static func describe(_ error: Error) -> String {
         if let urlError = error as? URLError {
             switch urlError.code {
             case .notConnectedToInternet: return "No internet connection"
@@ -291,6 +362,11 @@ final class EmulatorInstaller {
     }
 
     nonisolated static func resolveDownloadURL(_ spec: InstallSpec) async throws -> URL {
+        try await resolveRelease(spec).url
+    }
+
+    /// Newest release: download address and version (Settings → Updates compares it with the installed app).
+    nonisolated static func resolveRelease(_ spec: InstallSpec) async throws -> EmulatorRelease {
         switch spec.type {
         case "github":
             guard let repo = spec.repo, let api = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { break }
@@ -299,28 +375,30 @@ final class EmulatorInstaller {
             let pattern = spec.assetPattern ?? "mac"
             if let asset = release.assets.first(where: { !matches(pattern, in: $0.name).isEmpty }),
                let url = URL(string: asset.browser_download_url) {
-                return url
+                return EmulatorRelease(url: url, version: release.tag_name.map(EmulatorVersion.display))
             }
             throw SimpleError("No macOS file found in the latest release of \(repo).")
         case "page":
             guard let page = spec.url.flatMap({ URL(string: $0) }), let pattern = spec.linkPattern else { break }
             let html = try await fetchText(page)
             if let link = matches(pattern, in: html).first, let url = URL(string: link, relativeTo: page)?.absoluteURL {
-                return url
+                return EmulatorRelease(url: url, version: EmulatorVersion.fromLink(url, pattern: spec.versionPattern))
             }
-            if let fallback = spec.fallbackUrl.flatMap({ URL(string: $0) }) { return fallback }
+            if let fallback = spec.fallbackUrl.flatMap({ URL(string: $0) }) {
+                return EmulatorRelease(url: fallback, version: EmulatorVersion.fromLink(fallback, pattern: spec.versionPattern))
+            }
             throw SimpleError("Download link not found on \(page.host ?? "the page").")
         case "versioned":
             if let listURL = spec.versionsUrl.flatMap({ URL(string: $0) }), let pattern = spec.versionPattern, let template = spec.urlTemplate {
                 let html = (try? await fetchText(listURL)) ?? ""
                 let versions = Set(matches(pattern, in: html, group: 1)).sorted { $0.compare($1, options: .numeric) == .orderedDescending }
                 if let newest = versions.first, let url = URL(string: template.replacingOccurrences(of: "{version}", with: newest)) {
-                    return url
+                    return EmulatorRelease(url: url, version: newest)
                 }
             }
-            if let fallback = spec.fallbackUrl.flatMap({ URL(string: $0) }) { return fallback }
+            if let fallback = spec.fallbackUrl.flatMap({ URL(string: $0) }) { return EmulatorRelease(url: fallback, version: nil) }
         case "url":
-            if let url = spec.url.flatMap({ URL(string: $0) }) { return url }
+            if let url = spec.url.flatMap({ URL(string: $0) }) { return EmulatorRelease(url: url, version: nil) }
         default:
             break
         }

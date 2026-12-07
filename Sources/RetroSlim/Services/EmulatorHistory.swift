@@ -23,9 +23,12 @@ enum EmulatorHistory {
         all().filter { $0.emulator == emulator }.sorted { $0.date > $1.date }
     }
 
-    /// Version an installed app reports.
-    static func version(ofApp path: String) -> String? {
-        Bundle(path: path.expandingTilde)?.infoDictionary?["CFBundleShortVersionString"] as? String
+    /// Version an installed app reports. Read from Info.plist each time – `Bundle(path:)` caches per path and kept
+    /// showing the old version after an update or a switch back at the same path.
+    nonisolated static func version(ofApp path: String) -> String? {
+        let plist = URL(fileURLWithPath: path.expandingTilde).appendingPathComponent("Contents/Info.plist")
+        guard let info = NSDictionary(contentsOf: plist) else { return nil }
+        return (info["CFBundleShortVersionString"] as? String) ?? (info["CFBundleVersion"] as? String)
     }
 
     static func record(emulator: String, appPath: String, source: URL) {

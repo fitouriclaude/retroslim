@@ -4,7 +4,7 @@ import Foundation
 enum DefaultConfig {
     static let json = ###"""
 {
-    "version": 28,
+    "version": 29,
     "hinweise": [
         "RetroSlim configuration. Lives at ~/Library/Application Support/RetroSlim/config.json.",
         "New systems: add an entry to 'systems' and point it to an emulator from 'emulators'. No code needed.",
@@ -119,6 +119,9 @@ enum DefaultConfig {
                 "category": "emulation"
             }
         ]
+    },
+    "updates": {
+        "catalogUrl": "https://raw.githubusercontent.com/fitouriclaude/retroslim/main/Support/Catalogs/{name}.json"
     },
     "homebrew": {
         "enabled": true,
@@ -1638,7 +1641,8 @@ enum DefaultConfig {
                 "gcm",
                 "rvz",
                 "ciso",
-                "gcz"
+                "gcz",
+                "dol"
             ],
             "emulator": "dolphin",
             "libretroName": "Nintendo - GameCube",

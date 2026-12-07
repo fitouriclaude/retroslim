@@ -30,7 +30,7 @@ Prüfe zu Beginn jedes Pakets, ob das Modell passt, und sag es mir in einem Satz
 - Offene Aufgaben stehen in AUFGABEN.md. Abgeschlossene Pakete dort mit ✅ abhaken.
 
 
-Stand: 6. Dezember 2026, Version 6.20.0 + Gesamtprüfung (Bericht: `PRUEFUNG.md`), Konfiguration v22. GitHub-Stand 6.1.3 – Push nur nach Rückfrage.
+Stand: 7. Dezember 2026, Version 6.21.0 (Updates-Zentrale + Sparkle), Konfiguration v30. GitHub-Stand 6.20.0 (main 5ef99dd) – Push nur nach Rückfrage, über Bundle + Cloud-Thread.
 Verlauf (alte „Neu in …“-Abschnitte) liegt in den Backups (`Backups/src-*.tgz`, PROJEKT.md bis 6.12.2026 01:43).
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
@@ -95,6 +95,7 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - App-Icon: `Support/AppIcon-1024.png` (finales Kassetten-Icon „RS“) → `Support/AppIcon.iconset` (per sips), `build-app.sh` macht daraus die .icns.
 - Signatur: lokales Zertifikat „RetroLauncher Local“ (`scripts/setup-signing.sh`), dadurch keine erneuten Ordnerfreigaben nach Neubauten.
 - Test-Start: `scripts/test-launch.sh [App]` – alle App-Fenster (auch Einstellungen, Spielleiste, Spielfenster) landen auf dem Retina (`BuiltInScreenPin`).
+- App-Updates (Sparkle 2.10.1, MIT): `scripts/fetch-sparkle.sh` legt `Vendor/Sparkle.framework` ab (gitignored), Werkzeuge in `~/RetroLauncherDev/tools/sparkle/bin`. Release: nach dem Bau `scripts/make-release.sh` → `build/release/` (DMG + signierter `appcast.xml`, Notizen aus `Support/Catalogs/whats-new.json`), beides an das GitHub-Release `v<Version>` hängen (als „latest“). Privater EdDSA-Schlüssel nur in `Support/local-secrets.json` (`sparklePrivateKey`), öffentlicher in `Support/Info.plist`. Stilprüfung ohne Release: `RETROSLIM_UPDATE_DEMO=offer|whatsnew scripts/test-launch.sh`. Ganzer Ablauf ohne GitHub: zweite Version bauen, als .zip signieren, lokalen Appcast per `python3 -m http.server` anbieten und `RETROSLIM_FEED_URL=http://localhost:8765/appcast.xml` setzen (`SULastCheckTime` löschen erzwingt den stillen Check). Ablauf (Entscheidung 7.12., Entwurf C): still laden → beim Beenden installieren → „What’s new“; die ersetzte Version liegt in `Application Support/RetroSlim/Previous` („Back to …“), danach wird die neuere nur noch von Hand geholt (`updates.heldBack`). Karte A nur, wenn „Update everything by itself“ aus ist.
 - GitHub Actions (`.github/workflows/build.yml`): macOS-Runner oft nicht verfügbar, Bau-Helfer ist der Hauptweg.
 
 ## Technik in Kürze

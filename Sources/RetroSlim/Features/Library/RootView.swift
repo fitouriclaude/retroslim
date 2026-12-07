@@ -170,6 +170,7 @@ struct RootView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.9), value: router.showKeyboard)
             .overlay(alignment: .bottomTrailing) { hintLayer }
             .overlay { revealLayer }
+            .modifier(UpdatePrompts(popup: router.popup, gameRunning: launcher.running != nil))
     }
 
     @ViewBuilder private var testerLayer: some View {

@@ -804,3 +804,18 @@ struct FocusScroll<Content: View>: View {
         ScrollView { content() }
     }
 }
+
+/// A menu entry with AppKit's own check mark (NSMenuItem state). A Label with an SF Symbol "checkmark" was laid out
+/// as image + title; in the game bar's shader menu on a fullscreen Retina game long names came out cut in the middle
+/// ("CRT Gu…dvanced"). With the native state column AppKit sizes the menu itself.
+struct MenuCheck: View {
+    let title: String
+    let checked: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { checked }, set: { _ in action() })) {
+            Text(title)
+        }
+    }
+}

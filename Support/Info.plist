@@ -15,6 +15,10 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.games</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>SUFeedURL</key><string>https://github.com/fitouriclaude/retroslim/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key><string>uUwf1cgJ2gQjp7qLS2A7l5vyE5gCTvCgcSdIpUv3bwQ=</string>
+	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUScheduledCheckInterval</key><integer>86400</integer>
 	<key>GCSupportsControllerUserInteraction</key><true/>
 	<key>GCSupportedGameControllers</key>
 	<array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict></array>

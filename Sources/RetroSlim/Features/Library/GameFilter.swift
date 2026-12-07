@@ -140,10 +140,8 @@ struct GameFilterBar: View {
     }
 
     private func pick(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button {
+        MenuCheck(title: title, checked: selected) {
             withAnimation(.easeInOut(duration: 0.2)) { action() }
-        } label: {
-            if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
 

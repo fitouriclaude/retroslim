@@ -199,5 +199,8 @@ final class LaunchCoordinator {
         s.news.refreshIfStale(config: s.store.config.news)
         s.homebrew.loadIfNeeded(config: s.store.config.homebrew)
         if !s.store.config.libraryFolders.isEmpty { s.library.scan(config: s.store.config) }
+        // Settings → Updates: RetroSlim itself (Sparkle) and the daily look at emulators, cores and lists
+        AppUpdater.shared.start()
+        UpdateCenter.shared.launchRoutine(store: s.store, installer: s.installer, launcher: s.launcher)
     }
 }

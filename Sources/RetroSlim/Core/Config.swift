@@ -3,7 +3,7 @@ import Foundation
 /// Complete configuration – read from config.json.
 /// Everything about paths, systems, emulators and controllers lives there, not in code.
 struct AppConfig: Codable, Equatable {
-    static let currentVersion = 28
+    static let currentVersion = 30
 
     var version: Int
     var hinweise: [String]?
@@ -23,6 +23,8 @@ struct AppConfig: Codable, Equatable {
     var news: NewsConfig?
     /// Homebrew section (free games from Homebrew Hub)
     var homebrew: HomebrewConfig?
+    /// Where updated catalogs come from (Settings → Updates); optional for older configurations
+    var updates: UpdatesConfig?
     var emulators: [String: EmulatorConfig]
     var systems: [SystemConfig]
 }
@@ -73,6 +75,11 @@ struct EmulatorAsset: Codable, Equatable, Hashable {
 }
 
 /// Where the installer downloads the latest version from.
+/// Settings → Updates: `catalogUrl` with {name} = catalog name (news-feeds, top-games …).
+struct UpdatesConfig: Codable, Equatable {
+    var catalogUrl: String
+}
+
 struct InstallSpec: Codable, Equatable {
     /// "github" | "page" | "versioned" | "url"
     var type: String
@@ -81,6 +88,8 @@ struct InstallSpec: Codable, Equatable {
     var url: String?
     var linkPattern: String?
     var versionsUrl: String?
+    /// "versioned": versions on the list page; "page": the version inside the download link (group 1).
+    /// Without it, the first number in the link's path counts (dolphin-2512-universal.dmg → 2512).
     var versionPattern: String?
     var urlTemplate: String?
     var fallbackUrl: String?

@@ -16,6 +16,7 @@ struct SettingsView: View {
             AchievementSettings().tabItem { Label("Achievements", systemImage: "trophy") }
             CoverSettings().tabItem { Label("Covers & info", systemImage: "photo.on.rectangle") }
             TextureSettings().tabItem { Label("Textures", systemImage: "square.stack.3d.up") }
+            UpdatesSettings().tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
             BackupSettings().tabItem { Label("Backup", systemImage: "clock.arrow.circlepath") }
             AboutSettings().tabItem { Label("About", systemImage: "info.circle") }
         }
@@ -315,6 +316,7 @@ struct EmulatorSettings: View {
                     }
                     .disabled(installer.isBusy)
                 }
+                if found { EmulatorMoreMenu(key: key) }
                 if key == "retroarch" && found {
                     let cores = Array(Set(store.config.systems.filter { $0.enabled && $0.emulator == "retroarch" }.compactMap(\.core))).sorted()
                     Button(sized("Download cores", installer.size(cores: cores, store: store))) {
@@ -890,6 +892,7 @@ enum AboutCredits {
         ("Cheats", "libretro cheat database"),
         ("Emulation", "RetroArch & libretro cores"),
         ("DOS & Windows 3.x", "DOSBox Staging (GPL-2.0+), installed separately – eXo collections stay yours, we only read them"),
+        ("Updates", "Sparkle (MIT) · emulators from their official releases · cores from the libretro buildbot"),
     ]
     static let freeGames: [(String, String)] = [
         ("Homebrew Hub", "Game Boy, GBC, GBA and NES homebrew from gbdev.io and nesdev.org"),
