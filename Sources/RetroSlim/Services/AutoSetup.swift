@@ -1,40 +1,92 @@
 import Foundation
 
+/// Where the first setup looks – updatable data (catalog `setup-places`), not code.
+struct SetupPlaces: Decodable, Sendable {
+    /// Folder names that hint at a game collection
+    var folderHints: [String]
+    /// Below the home folder, looked at first
+    var homeFolders: [String]
+    /// Desktop/Documents/Downloads: only when nothing else was found (macOS asks once for each)
+    var protectedRoots: [String]
+    var protectedFolders: [String]
+    /// On external drives (last fallback)
+    var volumeFolders: [String]
+    /// BIOS folders below the home folder
+    var biosFolders: [String]
+    /// BIOS folder names next to or inside a game folder
+    var biosNextToGames: [String]
+
+    static var current: SetupPlaces { CatalogStore.load("setup-places", as: SetupPlaces.self) ?? fallback }
+
+    static let fallback = SetupPlaces(
+        folderHints: ["rom", "game", "emul", "retro"], homeFolders: ["ROMs", "roms", "Games"],
+        protectedRoots: ["Desktop", "Documents", "Downloads"], protectedFolders: ["ROMs", "Games"],
+        volumeFolders: ["ROMs", "roms", "Games"], biosFolders: ["Library/Application Support/RetroArch/system", "BIOS"],
+        biosNextToGames: ["BIOS", "bios", "system"])
+}
+
 /// First launch without questions: finds game folders and BIOS files on this Mac by itself.
 /// Only looks at a few likely places (fast, a couple of folder levels), never copies anything.
+/// Order: usual places in the home folder → Desktop/Documents/Downloads → external drives (each only if the one
+/// before found nothing, so macOS asks for as few folders as possible).
 enum AutoSetup {
-    /// Folder names that hint at a game collection
-    static let hints = ["rom", "game", "spiel", "emul", "retro", "sammlung", "collection", "arcade", "konsole", "console"]
-
-    /// Folders with games, most likely first. Desktop/Documents/Downloads only when nothing else was found
-    /// (macOS asks once for those folders).
-    static func suggestFolders(systems: [SystemConfig], ignoreFolders: [String]) -> [String] {
-        let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+    /// Folders with games, most likely first.
+    static func suggestFolders(systems: [SystemConfig], ignoreFolders: [String], places: SetupPlaces = .current,
+                               home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                               volumes: (() -> [URL])? = nil) -> [String] {
         let matcher = LibraryScanner.Matcher(systems: systems, ignoreFolders: ignoreFolders)
-        var direct = ["ROMs", "roms", "Games", "Emulation/roms", "Emulation/ROMs", "ES-DE/ROMs", "RetroArch/roms", "RetroArch/downloads"]
-            .map { home.appendingPathComponent($0, isDirectory: true) }
-        direct += hinted(in: home)
+        let hints = places.folderHints
+        var direct = places.homeFolders.map { home.appendingPathComponent($0, isDirectory: true) }
+        direct += hinted(in: home, hints: hints)
         var found = pick(direct, matcher: matcher)
         if found.isEmpty {
             var protected: [URL] = []
-            for name in ["Desktop", "Documents", "Downloads"] {
+            for name in places.protectedRoots {
                 let base = home.appendingPathComponent(name, isDirectory: true)
-                protected += [base.appendingPathComponent("ROMs"), base.appendingPathComponent("Games")]
-                protected += hinted(in: base)
+                protected += places.protectedFolders.map { base.appendingPathComponent($0, isDirectory: true) }
+                let named = hinted(in: base, hints: hints)
+                protected += named
                 // one level deeper (e.g. Desktop/Retro-Emulator/ROMs)
-                for folder in hinted(in: base) { protected += hinted(in: folder) }
+                for folder in named { protected += hinted(in: folder, hints: hints) }
             }
             found = pick(protected, matcher: matcher)
         }
-        if let volumes = try? fm.contentsOfDirectory(at: URL(fileURLWithPath: "/Volumes"), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-            found += pick(volumes.flatMap { hinted(in: $0) }, matcher: matcher)
+        if found.isEmpty {
+            let drives = (volumes ?? externalVolumes)()
+            found = pick(drives.flatMap { candidates(onVolume: $0, places: places) }, matcher: matcher)
         }
         return found.map { $0.path.abbreviatingTilde }
     }
 
+    /// Mounted local drives other than the system disk (USB, Thunderbolt, SD cards, disk images).
+    static func externalVolumes() -> [URL] {
+        let keys: Set<URLResourceKey> = [.volumeIsRootFileSystemKey, .volumeIsLocalKey, .volumeIsBrowsableKey]
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys), options: [.skipHiddenVolumes]) ?? []
+        return urls.filter { url in
+            let values = try? url.resourceValues(forKeys: keys)
+            return url.path.hasPrefix("/Volumes/") && values?.volumeIsRootFileSystem != true
+                && values?.volumeIsLocal != false && values?.volumeIsBrowsable != false
+        }
+    }
+
+    /// The drive itself when its name hints at games, its usual folders, and hinted folders two levels down.
+    static func candidates(onVolume volume: URL, places: SetupPlaces) -> [URL] {
+        let hints = places.folderHints
+        var result: [URL] = []
+        let name = volume.lastPathComponent.normalizedKey
+        if hints.contains(where: { name.contains($0) }) { result.append(volume) }
+        result += places.volumeFolders.map { volume.appendingPathComponent($0, isDirectory: true) }
+        let named = hinted(in: volume, hints: hints)
+        result += named
+        for folder in named { result += hinted(in: folder, hints: hints) }
+        return result
+    }
+
+    /// True for a folder on an external drive (for the wording in the setup).
+    static func isOnExternalDrive(_ path: String) -> Bool { path.expandingTilde.hasPrefix("/Volumes/") }
+
     /// Subfolders whose names hint at games
-    private static func hinted(in dir: URL) -> [URL] {
+    private static func hinted(in dir: URL, hints: [String]) -> [URL] {
         let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey],
                                                                  options: [.skipsHiddenFiles, .skipsPackageDescendants])) ?? []
         return items.filter { url in
@@ -49,12 +101,23 @@ enum AutoSetup {
         var result: [URL] = []
         for candidate in candidates {
             guard var url = narrowed(candidate, matcher: matcher) else { continue }
-            url = url.standardizedFileURL
-            if result.contains(where: { url.path == $0.path || url.path.hasPrefix($0.path + "/") }) { continue }
-            result.removeAll { $0.path.hasPrefix(url.path + "/") }
+            url = onDisk(url.standardizedFileURL)
+            // macOS disks ignore case: “ROMs” and “roms” are the same folder
+            let key = url.path.lowercased()
+            if result.contains(where: { key == $0.path.lowercased() || key.hasPrefix($0.path.lowercased() + "/") }) { continue }
+            result.removeAll { $0.path.lowercased().hasPrefix(key + "/") }
             result.append(url)
         }
         return result
+    }
+
+    /// The folder name as it is written on disk (a catalog entry “ROMs” may really be “roms”).
+    private static func onDisk(_ url: URL) -> URL {
+        let parent = url.deletingLastPathComponent()
+        let name = url.lastPathComponent
+        guard let items = try? FileManager.default.contentsOfDirectory(atPath: parent.path), !items.contains(name),
+              let real = items.first(where: { $0.lowercased() == name.lowercased() }) else { return url }
+        return parent.appendingPathComponent(real, isDirectory: true)
     }
 
     private static func narrowed(_ dir: URL, matcher: LibraryScanner.Matcher) -> URL? {
@@ -102,16 +165,13 @@ enum AutoSetup {
     }
 
     /// A folder with known BIOS files (RetroArch, OpenEmu, next to the games …) – nil if none was found.
-    static func suggestBiosDir(libraryFolders: [String]) -> String? {
+    static func suggestBiosDir(libraryFolders: [String], places: SetupPlaces = .current) -> String? {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
-        var candidates = ["Library/Application Support/RetroArch/system", "Documents/RetroArch/system",
-                          "Library/Application Support/OpenEmu/BIOS", "ES-DE/BIOS", "BIOS", "bios", "Emulation/bios",
-                          "Desktop/BIOS", "Desktop/Retro-Emulator/BIOS"]
-            .map { home.appendingPathComponent($0).path }
+        var candidates = places.biosFolders.map { home.appendingPathComponent($0).path }
         for folder in libraryFolders {
             let url = URL(fileURLWithPath: folder.expandingTilde)
-            for name in ["BIOS", "bios", "system"] {
+            for name in places.biosNextToGames {
                 candidates.append(url.appendingPathComponent(name).path)
                 candidates.append(url.deletingLastPathComponent().appendingPathComponent(name).path)
             }
@@ -123,6 +183,30 @@ enum AutoSetup {
             if count > (best?.count ?? 0) { best = (path, count) }
         }
         return best.map { $0.path.abbreviatingTilde }
+    }
+
+    /// BIOS state of the systems that have games: how many known BIOS sets are there, which are missing,
+    /// and which of the missing ones really stop games (no built-in stand-in).
+    struct BiosSummary: Sendable, Equatable {
+        var found = 0
+        var total = 0
+        /// System names whose games won't start without the BIOS
+        var blocking: [String] = []
+        var missing: Int { total - found }
+    }
+
+    static func biosSummary(config: AppConfig, systemsWithGames: Set<String>) -> BiosSummary {
+        var summary = BiosSummary()
+        var blocking: Set<String> = []
+        for result in BiosCheck.run(config: config) where systemsWithGames.contains(result.group.system) {
+            summary.total += 1
+            if result.status != .missing { summary.found += 1; continue }
+            if result.group.required && BiosFallback.replacement(for: result.group.system) == nil {
+                blocking.insert(config.systems.first { $0.id == result.group.system }?.name ?? result.group.system)
+            }
+        }
+        summary.blocking = blocking.sorted()
+        return summary
     }
 
     /// Systems that are switched off but have games in the folders (e.g. 3DS, Wii U) – switched on during the first setup.

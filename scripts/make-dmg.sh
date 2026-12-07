@@ -19,7 +19,7 @@ fi
 
 DMG="build/RetroSlim-$VERSION.dmg"
 rm -f "$DMG"
-hdiutil create -volname "RetroSlim" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+hdiutil create -volname "RetroSlim" -srcfolder "$STAGE" -ov -format ULMO "$DMG"
 hdiutil verify "$DMG"
 rm -rf "$STAGE"
 echo "DMG created: $DMG"

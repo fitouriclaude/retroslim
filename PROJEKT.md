@@ -30,7 +30,7 @@ Prüfe zu Beginn jedes Pakets, ob das Modell passt, und sag es mir in einem Satz
 - Offene Aufgaben stehen in AUFGABEN.md. Abgeschlossene Pakete dort mit ✅ abhaken.
 
 
-Stand: 7. Dezember 2026, Version 6.21.0 (Updates-Zentrale + Sparkle), Konfiguration v30. GitHub-Stand 6.20.0 (main 5ef99dd) – Push nur nach Rückfrage, über Bundle + Cloud-Thread.
+Stand: 7. Dezember 2026, Version 6.22.0 (Ersteinrichtung „One Button“, Aufgabe 10), Konfiguration v30. GitHub-Stand 6.21.0 (main 76460f7, Release v6.21.0) – Push nur nach Rückfrage, über Bundle + Cloud-Thread.
 Verlauf (alte „Neu in …“-Abschnitte) liegt in den Backups (`Backups/src-*.tgz`, PROJEKT.md bis 6.12.2026 01:43).
 Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 
@@ -96,6 +96,7 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - Signatur: lokales Zertifikat „RetroLauncher Local“ (`scripts/setup-signing.sh`), dadurch keine erneuten Ordnerfreigaben nach Neubauten.
 - Test-Start: `scripts/test-launch.sh [App]` – alle App-Fenster (auch Einstellungen, Spielleiste, Spielfenster) landen auf dem Retina (`BuiltInScreenPin`).
 - App-Updates (Sparkle 2.10.1, MIT): `scripts/fetch-sparkle.sh` legt `Vendor/Sparkle.framework` ab (gitignored), Werkzeuge in `~/RetroLauncherDev/tools/sparkle/bin`. Release: nach dem Bau `scripts/make-release.sh` → `build/release/` (DMG + signierter `appcast.xml`, Notizen aus `Support/Catalogs/whats-new.json`), beides an das GitHub-Release `v<Version>` hängen (als „latest“). Privater EdDSA-Schlüssel nur in `Support/local-secrets.json` (`sparklePrivateKey`), öffentlicher in `Support/Info.plist`. Stilprüfung ohne Release: `RETROSLIM_UPDATE_DEMO=offer|whatsnew scripts/test-launch.sh`. Ganzer Ablauf ohne GitHub: zweite Version bauen, als .zip signieren, lokalen Appcast per `python3 -m http.server` anbieten und `RETROSLIM_FEED_URL=http://localhost:8765/appcast.xml` setzen (`SULastCheckTime` löschen erzwingt den stillen Check). Ablauf (Entscheidung 7.12., Entwurf C): still laden → beim Beenden installieren → „What’s new“; die ersetzte Version liegt in `Application Support/RetroSlim/Previous` („Back to …“), danach wird die neuere nur noch von Hand geholt (`updates.heldBack`). Karte A nur, wenn „Update everything by itself“ aus ist.
+- Veröffentlichen ohne den Nutzer (ab 7.12.): Bundle mit Branch `release/<version>` (Ordner `release/<version>/` mit DMG per `git add -f`, appcast.xml, notes.md) → Koordinator pusht aus der Cloud → `.github/workflows/release.yml` legt das GitHub-Release an. Details `docs/RELEASE.md`. Lokaler Klon `retroslim-github` steht auf 76460f7; vor dem Sync per rsync daran denken: `.github` und `docs` liegen auch in RetroSlim.
 - GitHub Actions (`.github/workflows/build.yml`): macOS-Runner oft nicht verfügbar, Bau-Helfer ist der Hauptweg.
 
 ## Technik in Kürze
@@ -127,7 +128,8 @@ Im neuen Chat: „Lies Retro-Emulator/RetroSlim/PROJEKT.md und mach weiter.“
 - **Retronews** (`Features/News`, `NewsService.builtInFeeds`, 19 Feeds): kompakte Liste, Artikel-Popup mit Medienbühne, Speichern per Herz (`saved-news.json`). Quellen werden nur unter Einstellungen → About genannt.
 - **Bonus Round** (`RandomReveal.swift` + `BonusGames.swift`): Hütchenspiel, Türen, Karten (mit „was in den anderen war“) und Mini-Spiele Schere-Stein-Papier, Tic Tac Toe, Trickmünze, Erkennst-du-das-Spiel (verpixelter Screenshot aus Top 100, im Hintergrund vorbereitet), Glücksrad, Würfelduell, Memory, Fake-Absturz. Verlieren = schlechtestbewertetes Spiel (E.T. Atari, falls vorhanden). Überspringen nur mit Esc/Controller-Zurück.
 - **Controller**: `ControllerManager` + `HIDGamepads`, räumlicher Fokus `FocusEngine`, Controller-Modus, Bildschirmtastatur.
-- **Einstellungen** (`Features/Settings`, 11 Reiter inkl. Backup und About), Ersteinrichtung `OnboardingView`/`AutoSetup`, Themes `Support/Skins/*.json`.
+- **Einstellungen** (`Features/Settings`, 11 Reiter inkl. Backup und About), Themes `Support/Skins/*.json`.
+- **Ersteinrichtung** (Aufgabe 10, Entwurf „A · One Button“ + Regal-Finale, Artifact B2H9C7SB2uQospEDuxVF7w): `Features/Onboarding/OnboardingView` (Willkommen → „Set me up“ → Live-Liste → Regal mit Zahlen; leer: „Show me where“ / „Get free games“ → `~/ROMs` + Free games), Ablauf in `FirstRunSetup` (Spiele → BIOS → Emulatoren über `EmulatorInstaller` laufen parallel weiter → Cover → Import OpenEmu/ES-DE, einmal pro Mac). Suchorte als updatebarer Katalog `Support/Catalogs/setup-places.json` (`SetupPlaces`); Reihenfolge Home-Standardorte → Desktop/Dokumente/Downloads → externe Laufwerke (nur als Fallback). Spiel mit noch ladendem Emulator startet automatisch, sobald er da ist (`LaunchCoordinator.play`). Controller: Hauptknopf ist sofort fokussiert. Stilprüfung offscreen: `--snapshot <dir> --page setup-welcome|setup-running|setup-done|setup-empty 1100`.
 - **Selbsttests**: `App/SelfTest.swift` (`RetroSlim --selftest`, 210 Prüfungen; Fundament-Tests in `App/SelfTestFoundation.swift`).
 
 ## Offen

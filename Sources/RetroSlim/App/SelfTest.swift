@@ -716,6 +716,9 @@ enum SelfTest {
         // 6.21: Settings → Updates (versions, rollback, cores, lists, release notes), GameCube homebrew
         updateTests(base: base, config: config) { condition, name, detail in check(condition, name, detail) }
 
+        // Task 10: first start – where the setup looks
+        setupTests(base: base, config: config) { condition, name, detail in check(condition, name, detail) }
+
         print(failures == 0 ? "All tests passed." : "\(failures) test(s) failed.")
         return failures == 0 ? 0 : 1
     }

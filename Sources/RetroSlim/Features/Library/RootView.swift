@@ -14,6 +14,10 @@ struct RootView: View {
     @Environment(HomebrewService.self) private var homebrew
 
     @AppStorage("onboardingDone") private var onboardingDone = false
+    /// The first-start setup is on screen (it sets the folders long before it's done)
+    @State private var inSetup = false
+    /// Owned here: a theme switch rebuilds the body (`.id(skins.revision)`), the running setup must survive that
+    @State private var setup = FirstRunSetup()
     /// Where the app is (page, game page, search, popups) – shared by every layout and the controller
     @State private var router = AppRouter()
     /// Play, Bonus Round and the start-up wiring
@@ -32,8 +36,16 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if !onboardingDone || store.config.libraryFolders.isEmpty {
-                OnboardingView { onboardingDone = true }
+            if inSetup || !onboardingDone || store.config.libraryFolders.isEmpty {
+                OnboardingView(model: setup) { exit in
+                    if exit == .freeGames { router.go(.homebrew) }
+                    onboardingDone = true
+                    inSetup = false
+                    setup = FirstRunSetup()   // “Setup Assistant …” starts from the welcome again
+                }
+                // The setup stays on screen until its last button – even after it has found the first folder
+                .onAppear { inSetup = true }
+                .environment(\.controllerFocusEnabled, true)
             } else {
                 main
                     .overlay {

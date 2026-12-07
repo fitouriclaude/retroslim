@@ -1,8 +1,29 @@
 {
   "catalog": "whats-new",
-  "version": 1,
+  "version": 2,
   "updated": "2026-12-07",
   "items": [
+    {
+      "version": "6.22.0",
+      "headline": "Plug in, play, done.",
+      "items": [
+        {
+          "symbol": "wand.and.stars",
+          "title": "Setup in one click",
+          "text": "First start finds your games, BIOS files and other launchers, installs the emulators and puts everything on the shelf. You click once."
+        },
+        {
+          "symbol": "externaldrive",
+          "title": "Games on an external drive",
+          "text": "Nothing on the Mac itself? The setup now looks on connected drives and SD cards too."
+        },
+        {
+          "symbol": "hourglass",
+          "title": "No waiting for downloads",
+          "text": "Pick a game while its emulator is still downloading – it starts the moment it’s in."
+        }
+      ]
+    },
     {
       "version": "6.21.0",
       "headline": "Fresh out of the cartridge.",

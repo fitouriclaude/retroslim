@@ -53,8 +53,7 @@ struct UpdatesSettings: View {
             .controlSize(.large)
             .disabled(center.checking)
             Button(everythingTitle) { updateEverything() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(PillButtonStyle())
                 .disabled(center.updateCount == 0 || installer.isBusy || blocked)
         }
         .padding(.top, 4)
@@ -185,14 +184,14 @@ private struct AppUpdateHero: View {
         case .available(let offer):
             if offer.informationOnly, let url = offer.infoURL {
                 Button("Open download page") { NSWorkspace.shared.open(url) }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(PillButtonStyle())
             } else {
                 Button("Update & restart") { updater.install() }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(PillButtonStyle())
             }
         case .readyOnQuit:
             Button("Restart now") { updater.install() }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(PillButtonStyle())
                 .disabled(launcher.running != nil)
         case .downloading:
             Button("Cancel") { updater.cancel() }.controlSize(.large)
@@ -230,7 +229,7 @@ private struct EmulatorUpdatesGroup: View {
             UpdateGroupHeader(title: "Emulators", detail: detail(keys.count, pending.count)) {
                 if !pending.isEmpty {   // nothing to do → no button shouting about it
                     Button("Update all") { center.updateEmulators(pending, store: store, installer: installer) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(PillButtonStyle())
                         .disabled(installer.isBusy || launcher.running != nil && notWhilePlaying)
                 }
             }
@@ -288,7 +287,7 @@ private struct EmulatorUpdateRow: View {
             Button(sized("Update", installer.size(emulator: key, store: store))) {
                 center.updateEmulators([key], store: store, installer: installer)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(PillButtonStyle())
             .disabled(installer.isBusy || center.blocked(gameRunning: launcher.running != nil) != nil)
         } else if status?.newer == false {
             UpdateOK(text: "Up to date")
@@ -386,7 +385,7 @@ private struct CoreUpdatesGroup: View {
                 UpdateGroupHeader(title: "RetroArch cores", detail: detail) {
                     if !outdated.isEmpty {
                         Button("Update all") { center.updateCores(store: store, installer: installer) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(PillButtonStyle())
                             .disabled(installer.isBusy || center.blocked(gameRunning: launcher.running != nil) != nil)
                     }
                 }

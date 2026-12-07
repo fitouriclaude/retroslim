@@ -341,6 +341,23 @@ enum BuiltInCatalogs {
   }
 }
 """###,
+        "setup-places": ###"""
+{
+  "catalog": "setup-places",
+  "version": 1,
+  "updated": "2026-12-07",
+  "items": {
+    "folderHints": ["rom", "game", "spiel", "emul", "retro", "sammlung", "collection", "arcade", "konsole", "console"],
+    "homeFolders": ["ROMs", "roms", "Games", "Emulation/roms", "Emulation/ROMs", "ES-DE/ROMs", "RetroArch/roms", "RetroArch/downloads"],
+    "protectedRoots": ["Desktop", "Documents", "Downloads"],
+    "protectedFolders": ["ROMs", "Games"],
+    "volumeFolders": ["ROMs", "roms", "Games", "Emulation/roms", "Emulation/ROMs", "ES-DE/ROMs", "RetroArch/roms"],
+    "biosFolders": ["Library/Application Support/RetroArch/system", "Documents/RetroArch/system", "Library/Application Support/OpenEmu/BIOS",
+                    "ES-DE/BIOS", "BIOS", "bios", "Emulation/bios", "Desktop/BIOS", "Desktop/Retro-Emulator/BIOS"],
+    "biosNextToGames": ["BIOS", "bios", "system"]
+  }
+}
+"""###,
         "shaders": ###"""
 {
   "catalog": "shaders",
@@ -1079,7 +1096,7 @@ enum BuiltInCatalogs {
         {
           "symbol": "arrow.uturn.backward",
           "title": "Previous version, one click away",
-          "text": "An emulator update went sideways? Go back to the one before. Or repair it with a clean copy."
+          "text": "An update went sideways? Go back to the version before – RetroSlim and emulators alike. Or repair an emulator with a clean copy."
         },
         {
           "symbol": "cube",

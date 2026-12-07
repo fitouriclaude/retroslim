@@ -100,6 +100,7 @@ struct PillButtonStyle: ButtonStyle {
         let large: Bool
         @State private var hovering = false
         @Environment(\.focusIDOverride) private var focusID
+        @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
@@ -110,7 +111,8 @@ struct PillButtonStyle: ButtonStyle {
                 .background { pillBackground }
                 .brightness(prominent && hovering ? 0.06 : 0)
                 .fixedSize()
-                .scaleEffect(configuration.isPressed ? 0.96 : (hovering ? 1.03 : 1))
+                .opacity(isEnabled ? 1 : 0.45)
+                .scaleEffect(configuration.isPressed ? 0.96 : (hovering && isEnabled ? 1.03 : 1))
                 .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
                 .onHover { hovering = $0 }

@@ -1,512 +1,419 @@
 import AppKit
 import SwiftUI
 
-/// First launch in the app's own look: RetroSlim sets itself up while you watch – one button at the end.
-/// The detailed cards (folders, emulators, BIOS, controller) wait under “The fine print”.
+/// How the first start was left.
+enum OnboardingExit { case library, freeGames }
+
+/// First start, design “A · One Button” (approved 7.12.): welcome → one click → honest live list → shelf.
+/// Works with mouse, keyboard (Return) and controller (Cross/A on the focused button).
 struct OnboardingView: View {
     @Environment(ConfigStore.self) private var store
     @Environment(LibraryStore.self) private var library
     @Environment(EmulatorInstaller.self) private var installer
     @Environment(ControllerManager.self) private var controller
     @Environment(UserDataStore.self) private var userData
-    let onFinish: () -> Void
+    @Environment(EnrichmentService.self) private var enrichment
+    @State private var model: FirstRunSetup
+    let onFinish: (OnboardingExit) -> Void
 
-    @State private var autoStage = 0   // 0 = not started, 1 = folders/BIOS done, 2 = after-scan steps done
-    @State private var gamesState: SetupState = .working("Looking around your Mac …")
-    @State private var biosState: SetupState = .waiting
-    @State private var emulatorState: SetupState = .waiting
-    @State private var importState: SetupState = .waiting
-    @State private var showDetails = false
-    @State private var appeared = false
+    @MainActor init(model: FirstRunSetup? = nil, onFinish: @escaping (OnboardingExit) -> Void) {
+        _model = State(initialValue: model ?? FirstRunSetup())
+        self.onFinish = onFinish
+    }
 
-    private var detected: [(system: SystemConfig, count: Int)] {
-        store.config.systems.compactMap { system in
-            guard let count = library.games[system.id]?.count, count > 0 else { return nil }
-            return (system, count)
+    private var services: FirstRunSetup.Services {
+        FirstRunSetup.Services(store: store, library: library, installer: installer, userData: userData)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView {
+                ZStack {
+                    switch model.phase {
+                    case .welcome: welcome.transition(Onboard.screenChange)
+                    case .running: running.transition(Onboard.screenChange)
+                    case .done:
+                        if model.noGames { empty.transition(Onboard.screenChange) } else { done.transition(Onboard.screenChange) }
+                    }
+                }
+                .padding(.horizontal, 40)
+                .padding(.vertical, 48)
+                .frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }
+            .scrollIndicators(.never)
+        }
+        .themePage()
+        .animation(.easeOut(duration: 0.5), value: model.phase)
+        .onChange(of: model.phase) { focusPrimary() }
+        .onAppear { focusPrimary() }
+    }
+
+    /// With a controller in hand the main button is focused right away – one press and it goes.
+    private func focusPrimary() {
+        guard controller.connectedName != nil else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(550))
+            FocusEngine.shared.active = true
+            FocusEngine.shared.focusedID = Onboard.primaryID
         }
     }
 
-    private var ready: Bool { !store.config.libraryFolders.isEmpty && library.hasScanned && !library.isScanning }
+    // MARK: Screens
 
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 34) {
-                welcome
-                runCard
-                finishRow
-                finePrint
+    private var welcome: some View {
+        VStack(spacing: 0) {
+            OnboardIcon()
+            Text(Theme.title("Hi. Let’s get you playing."))
+                .font(Theme.hero(40)).tracking(-1)
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 12)
+            Text("RetroSlim finds your games, sets up the emulators and sorts everything. You do nothing. Well, you click this button.")
+                .font(Theme.font(17, .regular))
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 480)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 30)
+            primaryButton("Set me up") { model.start(services) }
+            VStack(spacing: 8) {
+                HStack(spacing: 5) {
+                    Text("Want control?").foregroundStyle(Theme.secondaryText)
+                    linkButton("Choose folders myself") { chooseFolders() }
+                }
+                if !store.config.libraryFolders.isEmpty && library.totalCount > 0 {
+                    linkButton("Back to my games") { onFinish(.library) }
+                }
             }
-            .padding(.horizontal, 40)
-            .padding(.vertical, 56)
-            .frame(maxWidth: .infinity)
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 14)
+            .font(Theme.font(13, .regular))
+            .padding(.top, 18)
+            padHint("start")
         }
-        .themePage()
-        .onAppear { withAnimation(.easeOut(duration: 0.45)) { appeared = true } }
-        .task { await autoSetUpStart() }
-        .onChange(of: library.isScanning) { _, scanning in
-            if !scanning { Task { await autoSetUpAfterScan() } }
+    }
+
+    private var running: some View {
+        VStack(spacing: 0) {
+            Text(Theme.title("On it.")).font(Theme.hero(40)).tracking(-1).padding(.bottom, 10)
+            Text("Grab a drink. This takes about a minute.")
+                .font(Theme.font(17, .regular)).foregroundStyle(Theme.secondaryText)
+                .padding(.bottom, 26)
+            OnboardProgress(value: model.progress(installerProgress: installer.progress))
+                .frame(width: Onboard.listWidth, height: 6)
+                .padding(.bottom, 12)
+            VStack(spacing: 6) {
+                ForEach(FirstRunSetup.StepID.allCases) { id in
+                    OnboardStepRow(step: model.step(id), value: value(for: id))
+                }
+            }
+            .frame(width: Onboard.listWidth)
         }
-        .onChange(of: store.config.libraryFolders) {
-            if !store.config.libraryFolders.isEmpty { gamesState = .working("Counting your games …") }
+    }
+
+    /// The covers row counts live while the library pass runs.
+    private func value(for id: FirstRunSetup.StepID) -> String {
+        guard id == .info else { return model.step(id).value }
+        if enrichment.isRunning && enrichment.total > 0 { return "\(enrichment.done.formatted()) / \(enrichment.total.formatted())" }
+        return model.step(id).state == .waiting ? "" : "in progress"
+    }
+
+    private var done: some View {
+        VStack(spacing: 0) {
+            OnboardShelf(games: model.shelf)
+                .padding(.bottom, 26)
+            Text(Theme.title(doneTitle)).font(Theme.hero(40)).tracking(-1).multilineTextAlignment(.center).padding(.bottom, 22)
+            HStack(spacing: 14) {
+                OnboardStat(value: model.gameCount.formatted(), label: model.gameCount == 1 ? "game" : "games")
+                OnboardStat(value: "\(model.systemCount)", label: model.systemCount == 1 ? "system" : "systems")
+                if model.favoritesKept > 0 {
+                    OnboardStat(value: model.favoritesKept.formatted(), label: "favorites kept")
+                } else {
+                    OnboardStat(value: "\(model.emulatorsReady)", label: model.emulatorsReady == 1 ? "emulator ready" : "emulators ready")
+                }
+            }
+            .padding(.bottom, 28)
+            primaryButton("Let’s play") { onFinish(.library) }
+            VStack(spacing: 4) {
+                ForEach(doneNotes, id: \.self) { line in Text(line) }
+            }
+            .font(Theme.font(13, .regular))
+            .foregroundStyle(Theme.secondaryText)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 520)
+            .padding(.top, 16)
+            padHint("play")
         }
-        .onChange(of: installer.isBusy) { _, busy in
-            if !busy, case .working = emulatorState { emulatorState = .done("All installed. That was the boring part.") }
+    }
+
+    private var doneTitle: String {
+        switch model.gameCount {
+        case ..<20: return "All set. Small but mighty."
+        case ..<2000: return "All set. Nice collection."
+        default: return "All set. That backlog won’t play itself."
+        }
+    }
+
+    /// At most two honest lines: what's still loading, what's missing.
+    private var doneNotes: [String] {
+        var lines: [String] = []
+        let pending = model.stillDownloading.filter { name in
+            store.config.emulators.values.first { $0.name == name }.map { LaunchPlanner.executable(inApp: $0.path) == nil } ?? false
+        }
+        if !pending.isEmpty {
+            lines.append("\(FirstRunSetup.list(pending)) \(pending.count == 1 ? "is" : "are") still downloading. Those games start the moment it’s in.")
+        } else if !model.failedEmulators.isEmpty {
+            lines.append("\(FirstRunSetup.list(model.failedEmulators)) didn’t install. Settings → Updates gives it another go.")
+        }
+        if !model.bios.blocking.isEmpty {
+            lines.append("\(FirstRunSetup.list(model.bios.blocking)) need\(model.bios.blocking.count == 1 ? "s" : "") a BIOS from your own console. Everything else runs.")
+        } else if model.bios.missing > 0 {
+            let n = model.bios.missing
+            lines.append("\(n) BIOS file\(n == 1 ? " is" : "s are") missing – those games still run with built-in stand-ins.")
+        }
+        if lines.isEmpty { lines.append("You can change all of this later in Settings.") }
+        return Array(lines.prefix(2))
+    }
+
+    private var empty: some View {
+        VStack(spacing: 0) {
+            OnboardIcon()
+            Text(Theme.title("Nothing to play yet.")).font(Theme.hero(40)).tracking(-1).padding(.bottom, 12)
+            Text("No games on this Mac – or they’re somewhere clever. Point me to them, or start with free games. 100 % legal, zero guilt.")
+                .font(Theme.font(17, .regular))
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 500)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 30)
+            HStack(spacing: 12) {
+                primaryButton("Show me where") { chooseFolders() }
+                Button { startFresh() } label: { Text("Get free games").frame(minWidth: 150) }
+                    .buttonStyle(PillButtonStyle(prominent: false, large: true))
+            }
+            Text("Free games go to ~/ROMs. Your own games can join them there any time.")
+                .font(Theme.font(13, .regular))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.top, 18)
+            padHint("pick")
         }
     }
 
     // MARK: Parts
 
-    private var welcome: some View {
-        VStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 96, height: 96)
-                .shadow(color: Color.black.opacity(0.25), radius: 18, y: 8)
-            Text("WELCOME TO RETROSLIM").font(Theme.eyebrow).tracking(1.4).foregroundStyle(Theme.accent)
-            Text(Theme.title("Let’s get you playing."))
-                .font(Theme.hero(50))
-                .tracking(-1)
-                .multilineTextAlignment(.center)
-            Text("Sit back. RetroSlim finds your games, sets up the emulators and does all the boring bits. You just watch – or grab a snack.")
-                .font(Theme.font(18, .medium))
-                .foregroundStyle(Theme.secondaryText)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 620)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// The live checklist – every line runs by itself
-    private var runCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SetupLine(icon: "folder.fill", title: "Your games", state: gamesState) {
-                if store.config.libraryFolders.isEmpty || library.hasScanned {
-                    Button(store.config.libraryFolders.isEmpty ? "Show me where" : "Add a folder") { addFolders() }
-                        .buttonStyle(PillButtonStyle(prominent: store.config.libraryFolders.isEmpty))
-                }
-            }
-            if !detected.isEmpty { systemPills.padding(.leading, 50).padding(.bottom, 14) }
-            Divider().opacity(0.5)
-            SetupLine(icon: "cpu.fill", title: "BIOS files", state: biosState) { EmptyView() }
-            Divider().opacity(0.5)
-            SetupLine(icon: "arrow.down.app.fill", title: "Emulators", state: emulatorState) { EmptyView() }
-            if installer.isBusy { InstallerProgress(compact: true).padding(.leading, 50).padding(.bottom, 14) }
-            Divider().opacity(0.5)
-            SetupLine(icon: "heart.fill", title: "Favorites & play time", state: importState) { EmptyView() }
-            Divider().opacity(0.5)
-            SetupLine(icon: "gamecontroller.fill", title: "Controller", state: controllerState) { EmptyView() }
-        }
-        .padding(.horizontal, 26)
-        .padding(.vertical, 10)
-        .frame(maxWidth: 760)
-        .card(radius: 22)
-        .animation(.easeOut(duration: 0.25), value: detected.count)
-    }
-
-    private var systemPills: some View {
-        FlowLayout(spacing: 6) {
-            let entries = detected
-            ForEach(entries.indices, id: \.self) { i in
-                let entry = entries[i]
-                HStack(spacing: 6) {
-                    Circle().fill(Color(hex: entry.system.accent, fallback: .gray)).frame(width: 7, height: 7)
-                    Text(entry.system.name).font(Theme.font(12, .semibold))
-                    Text("\(entry.count)").font(Theme.font(12, .regular)).foregroundStyle(Theme.secondaryText).monospacedDigit()
-                }
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Theme.text.opacity(0.06), in: Capsule())
-            }
-        }
-    }
-
-    private var controllerState: SetupState {
-        if let name = controller.connectedName { return .done("\(name) is ready. Cross plays, Circle goes back.") }
-        return .note("No controller yet – keyboard and mouse work fine. Plug one in whenever.")
-    }
-
-    private var finishRow: some View {
-        VStack(spacing: 10) {
-            Button { onFinish() } label: {
-                Text(ready ? "Let’s play" : store.config.libraryFolders.isEmpty ? "Show me your games first" : "Almost there …")
-                    .frame(minWidth: 200)
-            }
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).frame(minWidth: 168) }
             .buttonStyle(PillButtonStyle(large: true))
-            .disabled(!ready)
             .keyboardShortcut(.defaultAction)
-            Text(installer.isBusy ? "Downloads keep running in the background – no need to wait." : "You can change all of this later in Settings.")
-                .font(Theme.font(12.5, .regular))
-                .foregroundStyle(Theme.secondaryText)
-        }
+            .environment(\.focusIDOverride, Onboard.primaryID)
+            .shadow(color: Theme.accent.opacity(0.35), radius: 18, y: 8)
     }
 
-    private var finePrint: some View {
-        VStack(spacing: 18) {
-            Button {
-                withAnimation(.easeOut(duration: 0.25)) { showDetails.toggle() }
-            } label: {
-                Label(showDetails ? "Hide the fine print" : "The fine print", systemImage: showDetails ? "chevron.up" : "chevron.down")
-                    .font(Theme.font(13, .semibold))
-                    .foregroundStyle(Theme.secondaryText)
-            }
+    private func linkButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).foregroundStyle(Theme.accent).underline(false) }
             .buttonStyle(.plain)
-            if showDetails {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)], spacing: 18) {
-                    step(1, title: "Game folders", symbol: "folder.fill") { foldersStep }
-                    step(2, title: "Emulators", symbol: "arrow.down.app.fill") { emulatorStep }
-                    step(3, title: "BIOS", symbol: "cpu.fill") { biosStep }
-                    step(4, title: "Controller", symbol: "gamecontroller.fill") { controllerStep }
-                }
-                .frame(maxWidth: 980)
-                .transition(.opacity)
-            }
-        }
+            .controllerFocusable(radius: 6, primary: action)
     }
 
-    // MARK: Automatic setup
-
-    /// Step 1 (on appear): find game folders and BIOS files.
-    private func autoSetUpStart() async {
-        guard autoStage == 0 else { return }
-        autoStage = 1
-        let systems = store.config.systems
-        let ignore = store.config.ignoreFolders
-        if store.config.libraryFolders.isEmpty {
-            gamesState = .working("Looking around your Mac …")
-            let found = await Task.detached(priority: .userInitiated) {
-                AutoSetup.suggestFolders(systems: systems, ignoreFolders: ignore)
-            }.value
-            if found.isEmpty {
-                gamesState = .needsYou("Couldn’t find any games. Either you hid them well, or you’re starting fresh.")
-            } else {
-                store.config.libraryFolders = found
-                store.save()
-            }
-        }
-        biosState = .working("Checking …")
-        let folders = store.config.libraryFolders
-        let config = store.config
-        let result = await Task.detached(priority: .utility) { () -> (existing: Bool, found: String?) in
-            if LaunchPlanner.containsBIOS(LaunchPlanner.biosRoot(config: config)) { return (true, nil) }
-            return (false, AutoSetup.suggestBiosDir(libraryFolders: folders))
-        }.value
-        if let bios = result.found {
-            store.config.biosDir = bios
-            store.save()
-            biosState = .done("Found them in \(bios).")
-        } else if result.existing {
-            biosState = .done("Already in place.")
-        } else {
-            biosState = .note("None found – no problem. Most systems use built-in replacements. Only PS2 and PC Engine CD insist on the real thing.")
-        }
-        if !store.config.libraryFolders.isEmpty {
-            gamesState = .working("Counting your games …")
-            if !library.isScanning { library.scan(config: store.config) }
-        }
-    }
-
-    /// Step 2 (after the first scan): switch on detected systems, install emulators, import from other apps.
-    private func autoSetUpAfterScan() async {
-        guard !store.config.libraryFolders.isEmpty, library.hasScanned else { return }
-        guard autoStage == 1 else {
-            // Folder added later by hand: just refresh the count
-            if autoStage == 2 { gamesState = gamesSummary }
-            return
-        }
-        autoStage = 2
-        let folders = store.config.libraryFolders
-        let systems = store.config.systems
-        let ignore = store.config.ignoreFolders
-        let extra = await Task.detached(priority: .userInitiated) {
-            AutoSetup.disabledSystemsWithGames(folders: folders, systems: systems, ignoreFolders: ignore)
-        }.value
-        if !extra.isEmpty {
-            for id in extra {
-                if let index = store.config.systems.firstIndex(where: { $0.id == id }) { store.config.systems[index].enabled = true }
-            }
-            store.save()
-            library.scan(config: store.config)
-            while library.isScanning { try? await Task.sleep(for: .milliseconds(200)) }
-        }
-        gamesState = gamesSummary
-        let withGames = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
-        let missing = neededEmulators.filter { !$0.installed }
-        if withGames.isEmpty {
-            emulatorState = .note("Nothing to install until there are games.")
-        } else if missing.isEmpty && !installer.isBusy {
-            installer.startSetUp(systems: withGames, store: store)   // still fetches missing cores
-            emulatorState = installer.isBusy ? .working("Fetching a few cores …") : .done("Everything’s already here. Show-off.")
-        } else {
-            if !installer.isBusy { installer.startSetUp(systems: withGames, store: store) }
-            emulatorState = .working("Installing \(missing.map(\.name).joined(separator: ", ")) from the official sites …")
-        }
-        importState = .working("Checking OpenEmu and ES-DE …")
-        // Favorites, play counts and last played from other launchers
-        var files: [String: String] = [:]
-        for game in library.allGames { files[game.fileName.lowercased()] = game.id }
-        for (fileId, primary) in library.primaryOf { files[(fileId as NSString).lastPathComponent.lowercased()] = primary }
-        // Only once per Mac – running the assistant again must not add play counts twice
-        let importKey = "autoImportDone"
-        let importAllowed = !UserDefaults.standard.bool(forKey: importKey)
-        if importAllowed { UserDefaults.standard.set(true, forKey: importKey) }
-        var imported: [String] = []
-        for openEmu in [false, true] where importAllowed && (openEmu ? ImportService.openEmuAvailable : ImportService.esdeAvailable) {
-            let entries = await Task.detached(priority: .utility) {
-                openEmu ? ImportService.openEmuEntries() : ImportService.esdeEntries()
-            }.value
-            let matched = userData.importEntries(entries, files: files)
-            if matched > 0 { imported.append("\(matched) from \(openEmu ? "OpenEmu" : "ES-DE")") }
-        }
-        if !imported.isEmpty {
-            importState = .done("Brought over " + imported.joined(separator: " and ") + ". Your old launcher won’t miss them.")
-        } else if !importAllowed {
-            importState = .done("Already imported earlier.")
-        } else {
-            importState = .note("Nothing to bring over – fresh start it is.")
-        }
-    }
-
-    private var gamesSummary: SetupState {
-        let count = library.totalCount
-        guard count > 0 else {
-            return .needsYou("That folder looks empty to me. Got another one?")
-        }
-        let where_ = store.config.libraryFolders.count == 1 ? " in " + (store.config.libraryFolders.first ?? "") : ""
-        return .done("\(count.formatted()) games on \(detected.count) systems\(where_). Nice collection.")
-    }
-
-    private func step<Content: View>(_ number: Int, title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(Theme.blue)
-                Text("\(number). \(title)").font(.system(size: 20, weight: .bold))
-            }
-            content()
-            Spacer(minLength: 0)
-        }
-        .padding(26)
-        .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
-        .card(radius: 24)
-    }
-
-    // MARK: Schritte
-
+    /// Only with a controller: which button does what.
     @ViewBuilder
-    private var foldersStep: some View {
-        Text("One or more folders with your games. Any structure works – RetroSlim recognises systems by folder names and file extensions.")
-            .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
-        ForEach(store.config.libraryFolders, id: \.self) { folder in
-            HStack {
-                Image(systemName: "folder").foregroundStyle(Theme.secondaryText)
-                Text(folder).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button { removeFolder(folder) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(Theme.secondaryText) }
-                    .buttonStyle(.plain)
+    private func padHint(_ verb: String) -> some View {
+        if let name = controller.connectedName {
+            HStack(spacing: 6) {
+                Image(systemName: controller.glyphs.confirm).font(.system(size: 14, weight: .semibold))
+                Text("\(name) ready – press \(controller.glyphs.confirmLabel) to \(verb).")
             }
-        }
-        Button("Choose folder …") { addFolders() }.buttonStyle(PillButtonStyle(prominent: store.config.libraryFolders.isEmpty))
-        if library.isScanning {
-            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Searching games …").font(.callout) }
-        } else if !detected.isEmpty {
-            VStack(alignment: .leading, spacing: 5) {
-                let entries = detected
-                ForEach(entries.indices, id: \.self) { i in
-                    let entry = entries[i]
-                    HStack {
-                        Circle().fill(Color(hex: entry.system.accent, fallback: .gray)).frame(width: 7, height: 7)
-                        Text(entry.system.name).font(.system(size: 13))
-                        Spacer()
-                        Text("\(entry.count)").font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                    }
-                }
-            }
-            .padding(.top, 4)
+            .font(Theme.font(12.5, .medium))
+            .foregroundStyle(Theme.secondaryText)
+            .padding(.top, 22)
+            .transition(.opacity)
         }
     }
 
-    @ViewBuilder
-    private var emulatorStep: some View {
-        let needed = neededEmulators
-        Text("Missing emulators and RetroArch cores are downloaded from the official sites and installed to ~/Applications.")
-            .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
-        if needed.isEmpty {
-            Text(store.config.libraryFolders.isEmpty ? "Choose a folder first." : "No games detected.")
-                .font(.callout).foregroundStyle(Theme.secondaryText)
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(needed.indices, id: \.self) { i in
-                    let item = needed[i]
-                    HStack {
-                        Image(systemName: item.installed ? "checkmark.circle.fill" : "circle.dashed")
-                            .foregroundStyle(item.installed ? .green : Theme.secondaryText)
-                        Text(item.name).font(.system(size: 13))
-                        Spacer()
-                        stateText(installer.state(item.key))
-                    }
-                }
-            }
-            if installer.isBusy {
-                InstallerProgress(compact: true)
-            } else {
-                Button("Set up everything") {
-                    let systems = store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }
-                    installer.startSetUp(systems: systems, store: store)
-                }
-                .buttonStyle(PillButtonStyle(prominent: needed.contains { !$0.installed }))
-            }
-        }
-    }
+    // MARK: Actions
 
-    @ViewBuilder
-    private var biosStep: some View {
-        Text("Most systems start without a BIOS – RetroSlim uses built-in replacements automatically. Only PS2 and PC Engine CD need a dump from your own console.")
-            .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
-        let systems: Set<String> = Set(detected.map(\.system.id))
-        if systems.isEmpty {
-            Text("Choose a folder first.").font(.callout).foregroundStyle(Theme.secondaryText)
-        } else {
-            BiosStatusList(config: store.config, onlySystems: systems)
-                .font(.system(size: 13))
-        }
-        Button("Open BIOS folder") {
-            let url = URL(fileURLWithPath: LaunchPlanner.biosRoot(config: store.config), isDirectory: true)
-            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            NSWorkspace.shared.open(url)
-        }
-        .buttonStyle(PillButtonStyle(prominent: false))
-    }
-
-    @ViewBuilder
-    private var controllerStep: some View {
-        Text("The PS4 profile is preset for all systems. Cross = start, Triangle = details, L1/R1 = switch system.")
-            .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
-        HStack(spacing: 10) {
-            Image(systemName: controller.connectedName == nil ? "gamecontroller" : "checkmark.circle.fill")
-                .foregroundStyle(controller.connectedName == nil ? Theme.secondaryText : .green)
-            Text(controller.connectedName ?? "No controller connected yet").font(.system(size: 13, weight: .medium))
-        }
-        Text("In game: the PS button or Share + Options quits the game and brings you back. L3 + R3 opens the RetroArch menu.")
-            .font(.system(size: 12)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
-        if controller.connectedName == nil {
-            Text("Pairing: hold PS + Share until the light bar flashes, then connect in System Settings → Bluetooth.")
-                .font(.system(size: 12)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: Hilfen
-
-    private var neededEmulators: [(key: String, name: String, installed: Bool)] {
-        let keys = Set(store.config.systems.filter { $0.enabled && !(library.games[$0.id]?.isEmpty ?? true) }.map(\.emulator))
-        return keys.sorted().compactMap { key in
-            guard let emu = store.config.emulators[key] else { return nil }
-            return (key, emu.name, LaunchPlanner.executable(inApp: emu.path) != nil)
-        }
-    }
-
-    @ViewBuilder
-    private func stateText(_ state: EmulatorInstaller.State) -> some View {
-        switch state {
-        case .working: ProgressView().controlSize(.mini)
-        case .done: Image(systemName: "checkmark").foregroundStyle(.green)
-        case .failed(let message): Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(message)
-        case .idle: EmptyView()
-        }
-    }
-
-    private func addFolders() {
+    private func chooseFolders() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "Choose the folder with your games"
-        guard panel.runModal() == .OK else { return }
-        var folders = store.config.libraryFolders
-        for url in panel.urls {
-            let path = url.path.abbreviatingTilde
-            if !folders.contains(path) { folders.append(path) }
-        }
-        store.config.libraryFolders = folders
-        store.save()
+        panel.prompt = "Use these"
+        panel.message = "Pick the folders with your games – RetroSlim sorts out the rest."
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        model.start(chosen: panel.urls.map { $0.path.abbreviatingTilde }, services)
     }
 
-    private func removeFolder(_ folder: String) {
-        store.config.libraryFolders.removeAll { $0 == folder }
+    /// No games yet: a fresh ~/ROMs folder for downloads, then straight to Free games.
+    private func startFresh() {
+        let path = "~/ROMs"
+        try? FileManager.default.createDirectory(at: URL(fileURLWithPath: path.expandingTilde, isDirectory: true),
+                                                 withIntermediateDirectories: true)
+        if !store.config.libraryFolders.contains(path) { store.config.libraryFolders.append(path) }
         store.save()
+        onFinish(.freeGames)
     }
 }
 
-// MARK: Setup checklist
+// MARK: - Look
 
-enum SetupState: Equatable {
-    case waiting
-    case working(String)
-    case done(String)
-    /// Fine as it is, just worth knowing
-    case note(String)
-    /// Only here the user has to do something
-    case needsYou(String)
+enum Onboard {
+    static let listWidth: CGFloat = 560
+    static let primaryID = "onboarding.primary"
+    /// Done green – only for finished steps (with a check mark, never colour alone)
+    static let mint = Color(red: 0.435, green: 0.878, blue: 0.627)
+    /// The old screen leaves quickly, the new one rises in after it – no long cross-fade of two layouts
+    static let screenChange: AnyTransition = .asymmetric(
+        insertion: AnyTransition.opacity.combined(with: .offset(y: 12)).animation(.easeOut(duration: 0.45).delay(0.15)),
+        removal: AnyTransition.opacity.animation(.easeIn(duration: 0.15)))
+    static let row: Color = Color.white.opacity(0.045)
+}
 
-    var text: String {
-        switch self {
-        case .waiting: return "Waiting for its turn …"
-        case .working(let t), .done(let t), .note(let t), .needsYou(let t): return t
-        }
+/// The app icon with a soft accent glow.
+private struct OnboardIcon: View {
+    var body: some View {
+        Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: 110, height: 110)
+            .shadow(color: Theme.accent.opacity(0.45), radius: 24, y: 14)
+            .padding(.bottom, 24)
     }
 }
 
-/// One line of the live setup list: icon, title, what's happening, optional action on the right.
-struct SetupLine<Action: View>: View {
-    let icon: String
-    let title: String
-    let state: SetupState
-    @ViewBuilder var action: () -> Action
+/// Thin bar above the list.
+private struct OnboardProgress: View {
+    let value: Double
+    private static let fill = LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(0.35)], startPoint: .leading, endPoint: .trailing)
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            badge
-                .frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(Theme.font(15, .bold))
-                Text(state.text)
-                    .font(Theme.font(13, .regular))
-                    .foregroundStyle(state == .waiting ? Theme.secondaryText.opacity(0.6) : Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.text.opacity(0.09))
+                Capsule().fill(Theme.accent)
+                    .overlay(Capsule().fill(Self.fill))
+                    .frame(width: max(6, geo.size.width * value))
             }
-            Spacer(minLength: 12)
-            action()
         }
-        .padding(.vertical, 16)
-        .animation(.easeOut(duration: 0.25), value: state)
+        .animation(.easeInOut(duration: 0.6), value: value)
+    }
+}
+
+/// One line of the live list: state dot, what happens, a number on the right.
+private struct OnboardStepRow: View {
+    let step: FirstRunSetup.Step
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            OnboardDot(state: step.state).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step.title).font(Theme.font(15, .semibold))
+                if !step.state.text.isEmpty {
+                    Text(step.state.text)
+                        .font(Theme.font(13, .regular))
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                        .contentTransition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(value)
+                .font(Theme.font(13, .semibold))
+                .foregroundStyle(Theme.accent)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(minHeight: 58)
+        .background(Onboard.row, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .opacity(step.state == .waiting ? 0.35 : 1)
+        .animation(.easeOut(duration: 0.4), value: step)
+    }
+}
+
+private struct OnboardDot: View {
+    let state: SetupState
+
+    var body: some View {
+        ZStack {
+            switch state {
+            case .waiting:
+                Circle().strokeBorder(Theme.text.opacity(0.2), lineWidth: 2)
+            case .working:
+                TimelineView(.animation) { context in
+                    let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8
+                    Circle().trim(from: 0, to: 0.72)
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(turn * 360))
+                        .padding(1)
+                }
+            case .done, .note:
+                Circle().fill(Onboard.mint)
+                    .overlay(Image(systemName: "checkmark").font(.system(size: 11, weight: .black)).foregroundStyle(Color.black.opacity(0.8)))
+                    .transition(.scale.combined(with: .opacity))
+            case .needsYou:
+                Circle().fill(Color.orange)
+                    .overlay(Image(systemName: "exclamationmark").font(.system(size: 11, weight: .black)).foregroundStyle(Color.black.opacity(0.8)))
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+/// A number on the last screen.
+private struct OnboardStat: View {
+    let value: String
+    let label: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(Theme.font(30, .heavy)).tracking(-0.6).monospacedDigit()
+            Text(label).font(Theme.font(13, .regular)).foregroundStyle(Theme.secondaryText)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .frame(minWidth: 130, alignment: .leading)
+        .background(Onboard.row, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// The finale: boxes drop onto the shelf one after another.
+private struct OnboardShelf: View {
+    let games: [Game]
+    @State private var landed = 0
+
+    private static let plank = LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(0.3), Color.white.opacity(0)],
+                                              startPoint: .leading, endPoint: .trailing)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            covers
+            Rectangle().fill(Self.plank)
+                .frame(height: 1)
+                .padding(.horizontal, -36)
+                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 4)
+        }
+        .fixedSize()
     }
 
-    @ViewBuilder
-    private var badge: some View {
-        switch state {
-        case .waiting:
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondaryText.opacity(0.5))
-                .frame(width: 34, height: 34)
-                .background(Theme.text.opacity(0.05), in: Circle())
-        case .working:
-            ProgressView().controlSize(.small)
-                .frame(width: 34, height: 34)
-                .background(Theme.accent.opacity(0.12), in: Circle())
-        case .done:
-            Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(Color.white)
-                .frame(width: 34, height: 34)
-                .background(Color.green, in: Circle())
-                .transition(.scale.combined(with: .opacity))
-        case .note:
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
-                .frame(width: 34, height: 34)
-                .background(Theme.accent.opacity(0.14), in: Circle())
-        case .needsYou:
-            Image(systemName: "hand.point.right.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.white)
-                .frame(width: 34, height: 34)
-                .background(Color.orange, in: Circle())
+    private var covers: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
+                let isIn = index < landed
+                CoverArt(game: game, style: .card, compact: true, cardRadius: 6)
+                    .frame(width: 66, height: 88)
+                    .opacity(isIn ? 1 : 0)
+                    .rotationEffect(.degrees(isIn ? 0 : -10))
+                    .offset(y: isIn ? 0 : -140)
+                    .animation(.spring(response: 0.55, dampingFraction: 0.62), value: isIn)
+            }
+        }
+        .frame(height: 120, alignment: .bottom)
+        .task {
+            try? await Task.sleep(for: .milliseconds(150))
+            for index in games.indices {
+                landed = index + 1
+                try? await Task.sleep(for: .milliseconds(110))
+            }
         }
     }
 }

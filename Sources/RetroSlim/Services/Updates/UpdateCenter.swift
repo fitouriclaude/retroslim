@@ -247,6 +247,7 @@ final class UpdateCenter {
         case "shaders": return (CatalogStore.decode(data, name: name, as: [ShaderPreset].self)?.items.count ?? 0) > 0
         case "free-curated": return CatalogStore.decode(data, name: name, as: FreeCuratedCatalog.self) != nil
         case "whats-new": return CatalogStore.decode(data, name: name, as: [WhatsNew].self) != nil
+        case "setup-places": return (CatalogStore.decode(data, name: name, as: SetupPlaces.self)?.items.homeFolders.count ?? 0) > 0
         default: return false
         }
     }

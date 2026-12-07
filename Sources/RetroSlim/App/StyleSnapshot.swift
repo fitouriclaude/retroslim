@@ -69,10 +69,15 @@ enum StyleSnapshot {
                 let games = deps.library.allGames.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
                 content = AnyView(AllGamesPage(games: games, filter: .constant(""), selection: .constant(nil),
                                                columns: .constant(6), sort: .constant(.title)))
+            case "setup-welcome", "setup-running", "setup-done", "setup-empty":
+                let phase: FirstRunSetup.Phase = name == "setup-welcome" ? .welcome : (name == "setup-running" ? .running : .done)
+                let model = FirstRunSetup.demo(phase, games: deps.library.allGames)
+                model.noGames = name == "setup-empty"
+                content = AnyView(OnboardingView(model: model) { _ in })
             default:
                 return 2
             }
-            let height: CGFloat = 2200
+            let height: CGFloat = name.hasPrefix("setup") ? 820 : 2200
             let host = NSHostingView(rootView: content.modifier(deps).environment(PopupCenter()).environment(DetailNav())
                 .environment(\.pageWidth, width).frame(width: width, height: height).background(Theme.page).preferredColorScheme(.dark))
             let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: width, height: height),

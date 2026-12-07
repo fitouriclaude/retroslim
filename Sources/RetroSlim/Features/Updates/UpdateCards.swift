@@ -39,15 +39,13 @@ struct AppUpdateCard: View {
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
                 Button("Later") { updater.later(); close() }
-                    .controlSize(.large)
+                    .buttonStyle(PillButtonStyle(prominent: false))
                 if offer.informationOnly, let url = offer.infoURL {
                     Button("Open download page") { NSWorkspace.shared.open(url); updater.later(); close() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(PillButtonStyle())
                 } else {
                     Button(busy ? "Updating …" : "Update & restart") { updater.install() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(PillButtonStyle())
                         .keyboardShortcut(.defaultAction)
                         .disabled(busy)
                 }
@@ -98,8 +96,7 @@ struct WhatsNewCard: View {
             HStack {
                 Spacer()
                 Button("Nice, let me play") { close() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(PillButtonStyle(large: true))
                     .keyboardShortcut(.defaultAction)
             }
             .padding(.top, 26)

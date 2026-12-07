@@ -4,7 +4,7 @@ import Foundation
 enum DefaultConfig {
     static let json = ###"""
 {
-    "version": 29,
+    "version": 30,
     "hinweise": [
         "RetroSlim configuration. Lives at ~/Library/Application Support/RetroSlim/config.json.",
         "New systems: add an entry to 'systems' and point it to an emulator from 'emulators'. No code needed.",
@@ -732,31 +732,10 @@ enum DefaultConfig {
             },
             "basePatches": [
                 {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowXPos",
-                    "value": "{winX}",
-                    "create": true
-                },
-                {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowYPos",
-                    "value": "{winY}",
-                    "create": true
-                },
-                {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowWidth",
-                    "value": "{winW}",
-                    "create": true
-                },
-                {
-                    "file": "~/Library/Application Support/Dolphin/Config/Dolphin.ini",
-                    "section": "Display",
-                    "key": "RenderWindowHeight",
-                    "value": "{winH}",
+                    "file": "~/Library/Application Support/Dolphin/Config/Qt.ini",
+                    "section": "renderwidget",
+                    "key": "geometry",
+                    "value": "{qtGeometryIni}",
                     "create": true
                 }
             ]

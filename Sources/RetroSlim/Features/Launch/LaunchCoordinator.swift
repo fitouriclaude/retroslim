@@ -44,6 +44,20 @@ final class LaunchCoordinator {
         router?.selection = chosen.id
         // Core that will actually run (per-game choice, built-in BIOS replacement when the BIOS is missing)
         let effective = BiosFallback.adjust(GameOverrides.apply(to: system, game: game), config: s.store.config).system
+        // Emulator still on its way (first start keeps downloading in the background): start as soon as it's in
+        if let emu = s.store.config.emulators[effective.emulator], LaunchPlanner.executable(inApp: emu.path) == nil, s.installer.isBusy {
+            s.launcher.notice = "\(emu.name) is still on its way – \(game.title) starts the moment it’s in."
+            Task {
+                while s.installer.isBusy { try? await Task.sleep(for: .milliseconds(300)) }
+                s.launcher.notice = nil
+                if LaunchPlanner.executable(inApp: s.store.config.emulators[effective.emulator]?.path ?? "") != nil {
+                    self.play(chosen)
+                } else {
+                    s.launcher.launch(game, system: system, config: s.store.config)   // shows the error with a hint
+                }
+            }
+            return
+        }
         // If the RetroArch core is missing, it's downloaded first and the game launched afterwards
         if effective.emulator == "retroarch", let core = effective.core,
            FileManager.default.fileExists(atPath: (s.store.config.emulators["retroarch"]?.path ?? "").expandingTilde),
