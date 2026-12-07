@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           V="${{ steps.v.outputs.version }}"; D="${{ steps.v.outputs.dir }}"
-          for f in "RetroSlim-$V.dmg" appcast.xml notes.md; do [ -s "$D/$f" ] || { echo "::error::$D/$f missing"; exit 1; }; done
+          for f in "RetroSlim-$V.dmg" appcast.xml notes.md; do [ -s "$D/$f" ] || { echo "::error::$D/$f missing (note: *.dmg is gitignored, add it with git add -f)"; exit 1; }; done
           BASE=$(git merge-base HEAD origin/main)
           echo "Code commit (from main): $BASE"
           if git diff --name-only "$BASE" HEAD | grep -v "^$D/"; then echo "::error::The drop branch may only add $D/ – code goes through main."; exit 1; fi
